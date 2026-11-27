@@ -6,6 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  QuotationTemplateMiniPreview,
+  QuotationTemplatePreviewButton,
+  QuotationTemplatePreviewModal,
+} from "@/components/quotations/template-preview";
+import {
   getQuotationTemplate,
   QUOTATION_FIELD_LABELS,
   STANDARD_QUOTATION_TEMPLATES,
@@ -81,6 +86,7 @@ export function QuotationForm({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [previewTemplateId, setPreviewTemplateId] = useState<string | null>(null);
   const [templateId, setTemplateId] = useState<string>(
     String(initial?.template_id || "professional"),
   );
@@ -212,29 +218,56 @@ export function QuotationForm({
     >
       <section className="space-y-3">
         <h3 className="font-display text-lg text-[var(--brand)]">1. Choose template</h3>
+        <p className="text-sm text-[var(--muted)]">
+          Tap a card to select, or use the eye icon to preview style and theme first.
+        </p>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {catalog.map((t) => {
             const meta = getQuotationTemplate(t.id);
             const active = templateId === t.id;
             return (
-              <button
+              <div
                 key={t.id}
-                type="button"
-                onClick={() => applyTemplate(t.id)}
-                className={`rounded-lg border p-4 text-left transition ${
+                className={`relative rounded-lg border p-3 text-left transition ${
                   active
                     ? "border-[var(--brand)] bg-[var(--brand-soft)]"
                     : "border-[var(--line)] hover:border-[var(--brand)]"
                 }`}
               >
-                <p className="font-medium">{t.name}</p>
-                <p className="mt-1 text-xs text-[var(--muted)]">
-                  {t.description || meta.description}
-                </p>
-              </button>
+                <div className="absolute right-2 top-2 z-10">
+                  <QuotationTemplatePreviewButton
+                    templateId={t.id}
+                    onPreview={setPreviewTemplateId}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => applyTemplate(t.id)}
+                  className="w-full pr-10 text-left"
+                >
+                  <QuotationTemplateMiniPreview templateId={t.id} />
+                  <p className="mt-3 font-medium">{t.name}</p>
+                  <p className="mt-1 text-xs text-[var(--muted)]">
+                    {t.description || meta.description}
+                  </p>
+                  <p className="mt-2 text-[10px] uppercase tracking-wide text-[var(--brand)]">
+                    {meta.theme.mood}
+                  </p>
+                </button>
+              </div>
             );
           })}
         </div>
+        {previewTemplateId && (
+          <QuotationTemplatePreviewModal
+            templateId={previewTemplateId}
+            onClose={() => setPreviewTemplateId(null)}
+            onUse={() => {
+              applyTemplate(previewTemplateId);
+              setPreviewTemplateId(null);
+            }}
+          />
+        )}
       </section>
 
       <section className="grid gap-4 md:grid-cols-2">

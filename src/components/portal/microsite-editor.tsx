@@ -5,12 +5,12 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
-const TEMPLATES = [
-  { id: "luxury", name: "Luxury Real Estate", blurb: "Photography-first premium presentation" },
-  { id: "marketplace", name: "Modern Marketplace", blurb: "Search-first filters and grid cards" },
-  { id: "professional", name: "Professional Dealer", blurb: "Local expertise and business focus" },
-];
+import {
+  MICROSITE_TEMPLATE_THEMES,
+  MicrositeTemplateMiniPreview,
+  MicrositeTemplatePreviewButton,
+  MicrositeTemplatePreviewModal,
+} from "@/components/portal/microsite-template-preview";
 
 const SECTION_KEYS = [
   "hero","search","featured","latest","localities","categories","about","why","testimonials","contact","maps",
@@ -25,6 +25,7 @@ export function MicrositeEditor({
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [previewTemplateId, setPreviewTemplateId] = useState<string | null>(null);
   const [form, setForm] = useState({
     template_id: String(initial?.template_id || "luxury"),
     primary_color: String(initial?.primary_color || "#0F3D2E"),
@@ -55,23 +56,49 @@ export function MicrositeEditor({
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-3 md:grid-cols-3">
-        {TEMPLATES.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => set("template_id", t.id)}
-            className={`rounded-xl border p-4 text-left ${
-              form.template_id === t.id
-                ? "border-[var(--brand)] bg-[var(--brand-soft)]"
-                : "border-[var(--line)] bg-white"
-            }`}
-          >
-            <p className="font-semibold">{t.name}</p>
-            <p className="mt-1 text-sm text-[var(--muted)]">{t.blurb}</p>
-          </button>
-        ))}
+      <div>
+        <p className="mb-2 text-sm text-[var(--muted)]">
+          Tap a card to select, or use the eye icon to preview style and theme.
+        </p>
+        <div className="grid gap-3 md:grid-cols-3">
+          {MICROSITE_TEMPLATE_THEMES.map((t) => (
+            <div
+              key={t.id}
+              className={`relative rounded-xl border p-3 text-left ${
+                form.template_id === t.id
+                  ? "border-[var(--brand)] bg-[var(--brand-soft)]"
+                  : "border-[var(--line)] bg-white"
+              }`}
+            >
+              <div className="absolute right-2 top-2 z-10">
+                <MicrositeTemplatePreviewButton
+                  templateId={t.id}
+                  onPreview={setPreviewTemplateId}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => set("template_id", t.id)}
+                className="w-full pr-10 text-left"
+              >
+                <MicrositeTemplateMiniPreview templateId={t.id} />
+                <p className="mt-3 font-semibold">{t.name}</p>
+                <p className="mt-1 text-sm text-[var(--muted)]">{t.blurb}</p>
+              </button>
+            </div>
+          ))}
+        </div>
       </div>
+      {previewTemplateId && (
+        <MicrositeTemplatePreviewModal
+          templateId={previewTemplateId}
+          onClose={() => setPreviewTemplateId(null)}
+          onUse={() => {
+            set("template_id", previewTemplateId);
+            setPreviewTemplateId(null);
+          }}
+        />
+      )}
       <div className="grid gap-4 md:grid-cols-2">
         <label className="space-y-1 text-sm">
           <Label>Primary color</Label>

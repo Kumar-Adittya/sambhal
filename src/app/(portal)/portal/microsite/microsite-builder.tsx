@@ -2,6 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import {
+  MICROSITE_TEMPLATE_THEMES,
+  MicrositeTemplateMiniPreview,
+  MicrositeTemplatePreviewButton,
+  MicrositeTemplatePreviewModal,
+} from "@/components/portal/microsite-template-preview";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,7 +35,17 @@ export function MicrositeBuilder({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
+  const [templateId, setTemplateId] = useState<TemplateId>(initial.template_id);
+  const [previewTemplateId, setPreviewTemplateId] = useState<string | null>(null);
   const sections = (initial.sections || {}) as Record<string, boolean>;
+  const catalog =
+    templates.length > 0
+      ? templates
+      : MICROSITE_TEMPLATE_THEMES.map((t) => ({
+          id: t.id,
+          name: t.name,
+          description: t.blurb,
+        }));
 
   return (
     <form
@@ -47,7 +63,7 @@ export function MicrositeBuilder({
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              template_id: fd.get("template_id") as TemplateId,
+              template_id: templateId,
               primary_color: fd.get("primary_color"),
               accent_color: fd.get("accent_color"),
               hero_title: fd.get("hero_title"),
@@ -71,34 +87,60 @@ export function MicrositeBuilder({
         });
       }}
     >
-      <div>
-        <Label htmlFor="template_id">Template</Label>
-        <select
-          id="template_id"
-          name="template_id"
-          defaultValue={initial.template_id}
-          className="mt-1 flex h-10 w-full rounded-md border border-[var(--line)] px-3 text-sm"
-        >
-          {templates.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
+      <div className="md:col-span-2">
+        <Label>Template</Label>
         <p className="mt-1 text-xs text-[var(--muted)]">
-          Switching template only updates presentation — inventory stays intact.
+          Use the eye icon to preview style and theme. Switching template only updates
+          presentation — inventory stays intact.
         </p>
-      </div>
-      <div className="flex items-end">
+        <div className="mt-3 grid gap-3 md:grid-cols-3">
+          {catalog.map((t) => (
+            <div
+              key={t.id}
+              className={`relative rounded-xl border p-3 text-left ${
+                templateId === t.id
+                  ? "border-[var(--brand)] bg-[var(--brand-soft)]"
+                  : "border-[var(--line)] bg-white"
+              }`}
+            >
+              <div className="absolute right-2 top-2 z-10">
+                <MicrositeTemplatePreviewButton
+                  templateId={t.id}
+                  onPreview={setPreviewTemplateId}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setTemplateId(t.id as TemplateId)}
+                className="w-full pr-10 text-left"
+              >
+                <MicrositeTemplateMiniPreview templateId={t.id} />
+                <p className="mt-3 font-semibold">{t.name}</p>
+                <p className="mt-1 text-sm text-[var(--muted)]">{t.description}</p>
+              </button>
+            </div>
+          ))}
+        </div>
+        <input type="hidden" name="template_id" value={templateId} />
         <a
           href={previewPath}
           target="_blank"
           rel="noreferrer"
-          className="text-sm text-[var(--brand)] underline"
+          className="mt-3 inline-block text-sm text-[var(--brand)] underline"
         >
-          Open preview →
+          Open live microsite preview →
         </a>
       </div>
+      {previewTemplateId && (
+        <MicrositeTemplatePreviewModal
+          templateId={previewTemplateId}
+          onClose={() => setPreviewTemplateId(null)}
+          onUse={() => {
+            setTemplateId(previewTemplateId as TemplateId);
+            setPreviewTemplateId(null);
+          }}
+        />
+      )}
       <div>
         <Label htmlFor="primary_color">Primary color</Label>
         <Input id="primary_color" name="primary_color" defaultValue={initial.primary_color || "#0F3D2E"} />

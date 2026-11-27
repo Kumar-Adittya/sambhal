@@ -52,6 +52,16 @@ export const QUOTATION_FIELD_LABELS: Record<QuotationFieldKey, string> = {
   include_visit_invite: "Include site-visit invite",
 };
 
+export type QuotationTemplateTheme = {
+  accent: string;
+  accentSoft: string;
+  ink: string;
+  paper: string;
+  headingFont: string;
+  mood: string;
+  layout: "formal" | "editorial" | "minimal" | "invite" | "offer";
+};
+
 export const STANDARD_QUOTATION_TEMPLATES: {
   id: QuotationTemplateId;
   name: string;
@@ -59,11 +69,21 @@ export const STANDARD_QUOTATION_TEMPLATES: {
   fields: QuotationFieldKey[];
   defaultTerms: string;
   defaultPaymentTerms: string;
+  theme: QuotationTemplateTheme;
 }[] = [
   {
     id: "professional",
     name: "Professional Property Quotation",
     description: "Full formal quotation for agencies and serious buyers.",
+    theme: {
+      accent: "#0F3D2E",
+      accentSoft: "#E7F0EB",
+      ink: "#1A1F1C",
+      paper: "#FFFFFF",
+      headingFont: "Georgia, serif",
+      mood: "Clean agency letterhead with structured commercials",
+      layout: "formal",
+    },
     fields: [
       "property_price",
       "negotiated_price",
@@ -86,6 +106,15 @@ export const STANDARD_QUOTATION_TEMPLATES: {
     id: "luxury",
     name: "Premium Luxury Property Proposal",
     description: "Elegant proposal covering parking, legal and stamp duty.",
+    theme: {
+      accent: "#6B4F2A",
+      accentSoft: "#F4EBDD",
+      ink: "#2A2118",
+      paper: "#FFFBF5",
+      headingFont: "Palatino, 'Times New Roman', serif",
+      mood: "Warm editorial proposal with premium spacing",
+      layout: "editorial",
+    },
     fields: [
       "property_price",
       "negotiated_price",
@@ -113,6 +142,15 @@ export const STANDARD_QUOTATION_TEMPLATES: {
     id: "simple",
     name: "Simple Property Price Estimate",
     description: "Fast estimate sheet for early-stage interest.",
+    theme: {
+      accent: "#1F4E79",
+      accentSoft: "#E8F1F8",
+      ink: "#1C2430",
+      paper: "#FFFFFF",
+      headingFont: "system-ui, sans-serif",
+      mood: "Lightweight estimate card — price first, less clutter",
+      layout: "minimal",
+    },
     fields: [
       "property_price",
       "negotiated_price",
@@ -128,6 +166,15 @@ export const STANDARD_QUOTATION_TEMPLATES: {
     id: "visit_ready",
     name: "Site Visit Quotation",
     description: "Quote plus WhatsApp-ready invite to schedule a site visit.",
+    theme: {
+      accent: "#0B6E4F",
+      accentSoft: "#E4F6EF",
+      ink: "#14231C",
+      paper: "#FFFFFF",
+      headingFont: "system-ui, sans-serif",
+      mood: "Friendly visit invite with soft quote summary",
+      layout: "invite",
+    },
     fields: [
       "property_price",
       "negotiated_price",
@@ -146,6 +193,15 @@ export const STANDARD_QUOTATION_TEMPLATES: {
     id: "buy_offer",
     name: "Buy Offer Quotation",
     description: "Complete buy offer with token, booking and payment schedule.",
+    theme: {
+      accent: "#8B1E3F",
+      accentSoft: "#F8E8EE",
+      ink: "#241018",
+      paper: "#FFFCFC",
+      headingFont: "Georgia, serif",
+      mood: "Decisive buy-offer sheet with token and booking emphasis",
+      layout: "offer",
+    },
     fields: [
       "property_price",
       "negotiated_price",

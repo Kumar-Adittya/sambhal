@@ -2,6 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import {
+  MICROSITE_TEMPLATE_THEMES,
+  MicrositeTemplateMiniPreview,
+  MicrositeTemplatePreviewButton,
+  MicrositeTemplatePreviewModal,
+} from "@/components/portal/microsite-template-preview";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,6 +36,7 @@ export function OnboardingWizard(props: Props) {
   const [step, setStep] = useState(props.step);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [previewTemplateId, setPreviewTemplateId] = useState<string | null>(null);
   const [profile, setProfile] = useState(props.profile);
   const [config, setConfig] = useState(props.config);
   const [wa, setWa] = useState(props.wa);
@@ -267,17 +274,49 @@ export function OnboardingWizard(props: Props) {
 
         {step === 5 && (
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 sm:col-span-2">
               <Label>Template</Label>
-              <select
-                value={String(microsite.template_id)}
-                onChange={(e) => setMicrosite({ ...microsite, template_id: e.target.value })}
-                className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
-              >
-                <option value="luxury">Luxury</option>
-                <option value="marketplace">Marketplace</option>
-                <option value="professional">Professional</option>
-              </select>
+              <p className="text-xs text-[var(--muted)]">
+                Use the eye icon to preview style and theme before choosing.
+              </p>
+              <div className="mt-2 grid gap-3 sm:grid-cols-3">
+                {MICROSITE_TEMPLATE_THEMES.map((t) => (
+                  <div
+                    key={t.id}
+                    className={`relative rounded-xl border p-3 text-left ${
+                      String(microsite.template_id) === t.id
+                        ? "border-[var(--brand)] bg-[var(--brand-soft)]"
+                        : "border-[var(--line)] bg-white"
+                    }`}
+                  >
+                    <div className="absolute right-2 top-2 z-10">
+                      <MicrositeTemplatePreviewButton
+                        templateId={t.id}
+                        onPreview={setPreviewTemplateId}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMicrosite({ ...microsite, template_id: t.id })}
+                      className="w-full pr-10 text-left"
+                    >
+                      <MicrositeTemplateMiniPreview templateId={t.id} />
+                      <p className="mt-3 font-semibold">{t.name}</p>
+                      <p className="mt-1 text-xs text-[var(--muted)]">{t.blurb}</p>
+                    </button>
+                  </div>
+                ))}
+              </div>
+              {previewTemplateId && (
+                <MicrositeTemplatePreviewModal
+                  templateId={previewTemplateId}
+                  onClose={() => setPreviewTemplateId(null)}
+                  onUse={() => {
+                    setMicrosite({ ...microsite, template_id: previewTemplateId });
+                    setPreviewTemplateId(null);
+                  }}
+                />
+              )}
             </div>
             <div className="space-y-1.5">
               <Label>Primary color</Label>
