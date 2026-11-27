@@ -1,0 +1,330 @@
+// Sambhal — Prisma schema for Postgres migrations + dummy client seed
+// Use with DATABASE_URL. Local Next.js demo still supports PGlite when DATABASE_URL is unset.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug             String   @unique
+  productName      String   @default("Sambhal Property") @map("product_name")
+  status           String   @default("onboarding")
+  ownerEmail       String?  @map("owner_email")
+  ownerUserId      String?  @map("owner_user_id")
+  isDemo           Boolean  @default(false) @map("is_demo")
+  subscriptionPlan String?  @default("starter") @map("subscription_plan")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  profile             DealerProfile?
+  config              AccountConfig?
+  whatsapp            AccountWa?
+  usageCaps           UsageCaps?
+  microsite           MicrositeSettings?
+  notificationPrefs   NotificationPreference?
+  listings            Listing[]
+  leads               Lead[]
+  visits              Visit[]
+  callbacks           CallbackRequest[]
+  qrCodes             PropertyQrCode[]
+  campaigns           MarketingCampaign[]
+
+  @@map("accounts")
+}
+
+model DealerProfile {
+  accountId            String   @id @map("account_id") @db.Uuid
+  businessName         String   @map("business_name")
+  ownerName            String   @map("owner_name")
+  mobile               String
+  whatsappNumber       String?  @map("whatsapp_number")
+  email                String?
+  businessAddress      String?  @map("business_address")
+  city                 String?
+  logoUrl              String?  @map("logo_url")
+  profilePhotoUrl      String?  @map("profile_photo_url")
+  mapsUrl              String?  @map("maps_url")
+  description          String?
+  onboardingStep       Int      @default(1) @map("onboarding_step")
+  onboardingCompleted  Boolean  @default(false) @map("onboarding_completed")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@map("dealer_profiles")
+}
+
+model AccountConfig {
+  accountId         String   @id @map("account_id") @db.Uuid
+  businessType      String?  @map("business_type")
+  propertySegments  String[] @default([]) @map("property_segments")
+  listingIntents    String[] @default([]) @map("listing_intents")
+  citiesServed      String[] @default([]) @map("cities_served")
+  localitiesServed  String[] @default([]) @map("localities_served")
+  businessHours     Json     @default("{}") @map("business_hours")
+  languages         String[] @default(["English", "Hindi"])
+  categories        String[] @default([])
+  timezone          String?  @default("Asia/Kolkata")
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@map("account_config")
+}
+
+model AccountWa {
+  id                        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId                 String   @unique @map("account_id") @db.Uuid
+  wabaId                    String?  @map("waba_id")
+  phoneNumberId             String?  @map("phone_number_id")
+  displayNumber             String?  @map("display_number")
+  connectionStatus          String   @default("disconnected") @map("connection_status")
+  welcomeMessage            String?  @map("welcome_message")
+  autoReplies               Boolean  @default(true) @map("auto_replies")
+  leadQualification         Boolean  @default(true) @map("lead_qualification")
+  appointmentBooking        Boolean  @default(true) @map("appointment_booking")
+  callbackManagement        Boolean  @default(true) @map("callback_management")
+  quotationAutomation       Boolean  @default(true) @map("quotation_automation")
+  humanHandoverPauseMinutes Int      @default(60) @map("human_handover_pause_minutes")
+  createdAt                 DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@map("account_wa")
+}
+
+model UsageCaps {
+  accountId                 String   @id @map("account_id") @db.Uuid
+  maxJobs                   Int      @default(4) @map("max_jobs")
+  maxMessagesPerDay         Int      @default(500) @map("max_messages_per_day")
+  estimatedAutomationCostInr Decimal? @default(0) @map("estimated_automation_cost_inr") @db.Decimal(12, 2)
+  messagesToday             Int      @default(0) @map("messages_today")
+  updatedAt                 DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@map("usage_caps")
+}
+
+model MicrositeTemplate {
+  id          String @id
+  name        String
+  description String
+
+  settings MicrositeSettings[]
+
+  @@map("microsite_templates")
+}
+
+model MicrositeSettings {
+  accountId       String   @id @map("account_id") @db.Uuid
+  templateId      String   @default("luxury") @map("template_id")
+  logoUrl         String?  @map("logo_url")
+  primaryColor    String?  @default("#0F3D2E") @map("primary_color")
+  accentColor     String?  @default("#C4A35A") @map("accent_color")
+  bannerImages    String[] @default([]) @map("banner_images")
+  contactPhone    String?  @map("contact_phone")
+  contactEmail    String?  @map("contact_email")
+  contactWhatsapp String?  @map("contact_whatsapp")
+  websitePath     String?  @map("website_path")
+  customDomain    String?  @map("custom_domain")
+  sections        Json     @default("{}")
+  heroTitle       String?  @map("hero_title")
+  heroSubtitle    String?  @map("hero_subtitle")
+  aboutText       String?  @map("about_text")
+  whyChooseUs     String[] @default([]) @map("why_choose_us")
+  testimonials    Json     @default("[]")
+  seoTitle        String?  @map("seo_title")
+  seoDescription  String?  @map("seo_description")
+  published       Boolean  @default(false)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  account  Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  template MicrositeTemplate @relation(fields: [templateId], references: [id])
+
+  @@map("microsite_settings")
+}
+
+model Listing {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId     String    @map("account_id") @db.Uuid
+  propertyCode  String    @map("property_code")
+  title         String
+  propertyType  String    @map("property_type")
+  listingType   String    @map("listing_type")
+  category      String    @default("residential")
+  city          String
+  locality      String
+  address       String?
+  lat           Decimal?  @db.Decimal(10, 7)
+  lng           Decimal?  @db.Decimal(10, 7)
+  price         Decimal   @db.Decimal(14, 2)
+  negotiable    Boolean   @default(true)
+  bhk           Decimal?  @db.Decimal(4, 1)
+  bathrooms     Decimal?  @db.Decimal(4, 1)
+  area          Decimal?  @db.Decimal(12, 2)
+  areaUnit      String?   @default("sqft") @map("area_unit")
+  carpetArea    Decimal?  @map("carpet_area") @db.Decimal(12, 2)
+  builtupArea   Decimal?  @map("builtup_area") @db.Decimal(12, 2)
+  furnishing    String?
+  floorNo       String?   @map("floor_no")
+  totalFloors   Int?      @map("total_floors")
+  amenities     String[]  @default([])
+  description   String?
+  images        String[]  @default([])
+  videoUrl      String?   @map("video_url")
+  availability  String    @default("available")
+  featured      Boolean   @default(false)
+  expiryDate    DateTime? @map("expiry_date") @db.Date
+  source        String    @default("manual")
+  sheetRowId    String?   @map("sheet_row_id")
+  active        Boolean   @default(true)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  account  Account          @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  leads    Lead[]
+  visits   Visit[]
+  qrCodes  PropertyQrCode[]
+
+  @@unique([accountId, propertyCode])
+  @@index([accountId, city, locality])
+  @@index([accountId, active, featured])
+  @@map("listings")
+}
+
+model Lead {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId         String    @map("account_id") @db.Uuid
+  name              String
+  mobile            String
+  whatsappNumber    String?   @map("whatsapp_number")
+  email             String?
+  interestedType    String?   @map("interested_type")
+  preferredLocation String?   @map("preferred_location")
+  budgetMin         Decimal?  @map("budget_min") @db.Decimal(14, 2)
+  budgetMax         Decimal?  @map("budget_max") @db.Decimal(14, 2)
+  intent            String?
+  message           String?
+  listingId         String?   @map("listing_id") @db.Uuid
+  source            String    @default("website")
+  campaignId        String?   @map("campaign_id") @db.Uuid
+  status            String    @default("new")
+  priority          String    @default("medium")
+  score             Int       @default(0)
+  scoreLabel        String    @default("cold") @map("score_label")
+  scoreExplanation  String?   @map("score_explanation")
+  followUpAt        DateTime? @map("follow_up_at") @db.Timestamptz(6)
+  consent           Boolean   @default(false)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  account   Account            @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  listing   Listing?           @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  campaign  MarketingCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  visits    Visit[]
+  callbacks CallbackRequest[]
+
+  @@index([accountId, status, scoreLabel])
+  @@map("leads")
+}
+
+model Visit {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId       String   @map("account_id") @db.Uuid
+  listingId       String?  @map("listing_id") @db.Uuid
+  leadId          String?  @map("lead_id") @db.Uuid
+  customerName    String   @map("customer_name")
+  customerPhone   String   @map("customer_phone")
+  scheduledAt     DateTime @map("scheduled_at") @db.Timestamptz(6)
+  durationMinutes Int      @default(45) @map("duration_minutes")
+  status          String   @default("scheduled")
+  outcome         String?
+  notes           String?
+  visitorsCount   Int?     @default(1) @map("visitors_count")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  account Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  listing Listing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  lead    Lead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@map("visits")
+}
+
+model CallbackRequest {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId      String    @map("account_id") @db.Uuid
+  leadId         String?   @map("lead_id") @db.Uuid
+  customerName   String    @map("customer_name")
+  phone          String
+  preferredAt    DateTime? @map("preferred_at") @db.Timestamptz(6)
+  query          String?
+  status         String    @default("pending")
+  notes          String?
+  nextFollowUpAt DateTime? @map("next_follow_up_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  lead    Lead?   @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@map("callback_requests")
+}
+
+model PropertyQrCode {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId     String   @map("account_id") @db.Uuid
+  listingId     String?  @map("listing_id") @db.Uuid
+  kind          String
+  targetUrl     String   @map("target_url")
+  templateId    String   @default("classic") @map("template_id")
+  scanCount     Int      @default(0) @map("scan_count")
+  enquiryCount  Int      @default(0) @map("enquiry_count")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  account Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  listing Listing? @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@map("property_qr_codes")
+}
+
+model MarketingCampaign {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId   String   @map("account_id") @db.Uuid
+  name        String
+  source      String
+  medium      String?
+  campaignKey String   @map("campaign_key")
+  listingId   String?  @map("listing_id") @db.Uuid
+  landingPath String?  @map("landing_path")
+  spendInr    Decimal? @default(0) @map("spend_inr") @db.Decimal(12, 2)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  leads   Lead[]
+
+  @@unique([accountId, campaignKey])
+  @@map("marketing_campaigns")
+}
+
+model NotificationPreference {
+  accountId           String  @id @map("account_id") @db.Uuid
+  emailLeads          Boolean @default(true) @map("email_leads")
+  whatsappLeads       Boolean @default(true) @map("whatsapp_leads")
+  visitReminders      Boolean @default(true) @map("visit_reminders")
+  callbackReminders   Boolean @default(true) @map("callback_reminders")
+  quotationAlerts     Boolean @default(true) @map("quotation_alerts")
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}

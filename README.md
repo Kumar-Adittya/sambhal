@@ -220,7 +220,41 @@ Never paste secret values into chat, commits, or client code.
 
 ## Database & migrations
 
-Migrations run in filename order:
+### Option A — Prisma (Postgres, recommended for real DB + dummy clients)
+
+Schema: `prisma/schema.prisma` · Migrations: `prisma/migrations/` · Seed: `prisma/seed.ts`
+
+```bash
+cp .env.example .env   # set DATABASE_URL to your Postgres
+npm install
+npm run db:setup       # prisma migrate deploy + seed 3 dummy clients
+```
+
+| Script | Purpose |
+|---|---|
+| `npm run prisma:migrate` | `prisma migrate dev` (create/apply in development) |
+| `npm run prisma:deploy` | `prisma migrate deploy` (CI / production) |
+| `npm run prisma:seed` | Seed 3 demo clients (skips existing slugs) |
+| `npm run prisma:studio` | Open Prisma Studio |
+| `npm run db:setup` | Deploy migrations + seed |
+
+**Dummy clients (Prisma seed):**
+
+| Slug | Business | City | Template |
+|---|---|---|---|
+| `aura-estates` | Aura Estates | Mumbai | Luxury |
+| `nestfind` | NestFind Realty | Pune | Marketplace |
+| `sharma-properties` | Sharma Properties | Delhi | Professional |
+
+Each gets profile, WhatsApp config, published microsite, 3 listings, lead, visit, callback, campaign, and Property / Microsite / Visiting card QR codes.
+
+Details: [`prisma/README.md`](prisma/README.md)
+
+> Use **either** Prisma migrations **or** the legacy SQL folder on a given database — table names overlap. Do not run both on an empty DB.
+
+### Option B — Legacy SQL + PGlite / migrate.mjs
+
+Migrations run in filename order under `migrations/`:
 
 | File | Contents |
 |---|---|
@@ -231,7 +265,7 @@ Migrations run in filename order:
 | `005_qr_templates.sql` | `property_qr_codes.template_id` (`classic` \| `board` \| `card`) |
 
 **PGlite:** every cold start applies all SQL files, then seeds if `accounts` is empty.  
-**Postgres:** `scripts/migrate.mjs` records applied files in `schema_migrations` and runs only new ones (on `npm run build` / `npm run migrate`).
+**Postgres (legacy):** `scripts/migrate.mjs` records applied files in `schema_migrations` (on `npm run build` / `npm run migrate`).
 
 Tenant key for almost all dealer data: `account_id`.
 
@@ -246,8 +280,9 @@ Tenant key for almost all dealer data: `account_id`.
 3. Use **Publish** from the Cursor agent / Apps UI for this project folder.
 4. Choose visibility: **private**, **team**, or **public**.
 5. `cursor-app.json` requests Postgres (`"database": "postgres"`). When enabled for the account, the platform sets `DATABASE_URL` at build/runtime; migrations run in the build script.
-6. Bind optional secrets (`WHATSAPP_ACCESS_TOKEN`, Supabase keys, `N8N_WEBHOOK_SECRET`) in Cursor Secrets — do not commit `.env` files with real values.
-7. After publish, open the app URL from the Apps pill in Cursor (do not invent the URL).
+6. For Prisma on that Postgres (optional): after `DATABASE_URL` is available, run `npm run db:setup` once (migrate + 3 dummy clients), or wire `prisma migrate deploy` into your release job.
+7. Bind optional secrets (`WHATSAPP_ACCESS_TOKEN`, Supabase keys, `N8N_WEBHOOK_SECRET`) in Cursor Secrets — do not commit `.env` files with real values.
+8. After publish, open the app URL from the Apps pill in Cursor (do not invent the URL).
 
 Identity for private/team apps lives under `cursor/identity.ts` (generated/managed — do not hand-edit the production identity helper).
 
