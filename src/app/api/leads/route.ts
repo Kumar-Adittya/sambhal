@@ -22,12 +22,15 @@ export async function POST(request: Request) {
   const body = (await request.json()) as Record<string, unknown>;
 
   let accountId: string | undefined;
-  if (body.account_id || body.accountId) {
-    accountId = String(body.account_id || body.accountId);
-  } else if (body.slug) {
+  // Prefer slug resolution so public microsite posts work across isolated demo DB instances
+  if (body.slug) {
     const acct = await getAccountBySlug(String(body.slug));
     accountId = acct?.id;
-  } else {
+  }
+  if (!accountId && (body.account_id || body.accountId)) {
+    accountId = String(body.account_id || body.accountId);
+  }
+  if (!accountId) {
     try {
       const ctx = await getDealerContext();
       accountId = ctx.account.id;

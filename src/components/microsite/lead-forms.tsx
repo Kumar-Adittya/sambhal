@@ -59,6 +59,7 @@ function FormStatus({ state, error }: { state: FormState; error: string | null }
 
 export function EnquiryForm({
   accountId,
+  slug,
   listingId,
   source = "website",
   intentDefault = "buy",
@@ -66,6 +67,7 @@ export function EnquiryForm({
   onDone,
 }: {
   accountId: string;
+  slug?: string;
   listingId?: string | null;
   source?: string;
   intentDefault?: string;
@@ -85,6 +87,7 @@ export function EnquiryForm({
     try {
       await submitLead({
         account_id: accountId,
+        slug,
         listing_id: listingId || null,
         name: fd.get("name"),
         mobile: fd.get("mobile"),
@@ -169,10 +172,12 @@ export function EnquiryForm({
 
 export function CallbackForm({
   accountId,
+  slug,
   listingId,
   onDone,
 }: {
   accountId: string;
+  slug?: string;
   listingId?: string | null;
   onDone?: () => void;
 }) {
@@ -189,6 +194,7 @@ export function CallbackForm({
     try {
       await submitLead({
         account_id: accountId,
+        slug,
         listing_id: listingId || null,
         name: fd.get("name"),
         mobile: fd.get("mobile"),
@@ -244,10 +250,12 @@ export function CallbackForm({
 
 export function SiteVisitForm({
   accountId,
+  slug,
   listingId,
   onDone,
 }: {
   accountId: string;
+  slug?: string;
   listingId?: string | null;
   onDone?: () => void;
 }) {
@@ -264,6 +272,7 @@ export function SiteVisitForm({
     try {
       await submitLead({
         account_id: accountId,
+        slug,
         listing_id: listingId || null,
         name: fd.get("name"),
         mobile: fd.get("mobile"),

@@ -50,7 +50,7 @@ export function DealerContactSection({ dealer }: { dealer: PublicDealer }) {
         </ul>
       </div>
       <div className="rounded-xl border border-[var(--line)] bg-white p-5 shadow-sm">
-        <EnquiryForm accountId={dealer.account_id} />
+        <EnquiryForm accountId={dealer.account_id} slug={dealer.slug} />
       </div>
     </section>
   );

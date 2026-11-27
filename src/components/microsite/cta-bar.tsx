@@ -14,6 +14,7 @@ type CtaSource =
 
 async function trackCta(payload: {
   accountId: string;
+  slug: string;
   source: CtaSource;
   listingId?: string | null;
   path?: string;
@@ -22,7 +23,13 @@ async function trackCta(payload: {
     await fetch("/api/cta", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        accountId: payload.accountId,
+        slug: payload.slug,
+        source: payload.source,
+        listingId: payload.listingId,
+        path: payload.path,
+      }),
     });
   } catch {
     /* tracking should never block UX */
@@ -60,7 +67,7 @@ export function CtaBar({
           type="button"
           className="h-11 bg-[#25D366] text-white hover:opacity-90"
           onClick={async () => {
-            await trackCta({ accountId, source: "cta_whatsapp", listingId, path });
+            await trackCta({ accountId, slug, source: "cta_whatsapp", listingId, path });
             window.open(whatsappLink(phone, waMessage), "_blank", "noopener,noreferrer");
           }}
         >
@@ -72,7 +79,7 @@ export function CtaBar({
           variant="outline"
           className="h-11 border-[var(--ms-accent)] text-[var(--ms-ink)]"
           onClick={async () => {
-            await trackCta({ accountId, source: "cta_site_visit", listingId, path });
+            await trackCta({ accountId, slug, source: "cta_site_visit", listingId, path });
             setOpen("visit");
           }}
         >
@@ -84,7 +91,7 @@ export function CtaBar({
           variant="outline"
           className="h-11"
           onClick={async () => {
-            await trackCta({ accountId, source: "cta_callback", listingId, path });
+            await trackCta({ accountId, slug, source: "cta_callback", listingId, path });
             setOpen("callback");
           }}
         >
@@ -95,7 +102,7 @@ export function CtaBar({
           type="button"
           className="h-11 bg-[var(--ms-primary)] text-white hover:opacity-90"
           onClick={async () => {
-            await trackCta({ accountId, source: "cta_quotation", listingId, path });
+            await trackCta({ accountId, slug, source: "cta_quotation", listingId, path });
             setOpen("quote");
           }}
         >
@@ -124,6 +131,7 @@ export function CtaBar({
             {open === "visit" && (
               <SiteVisitForm
                 accountId={accountId}
+                slug={slug}
                 listingId={listingId}
                 onDone={() => setOpen(null)}
               />
@@ -131,6 +139,7 @@ export function CtaBar({
             {open === "callback" && (
               <CallbackForm
                 accountId={accountId}
+                slug={slug}
                 listingId={listingId}
                 onDone={() => setOpen(null)}
               />
@@ -138,6 +147,7 @@ export function CtaBar({
             {open === "quote" && (
               <EnquiryForm
                 accountId={accountId}
+                slug={slug}
                 listingId={listingId}
                 source="quotation"
                 intentDefault="buy"

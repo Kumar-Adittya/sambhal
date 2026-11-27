@@ -179,18 +179,18 @@ export default async function PropertyDetailPage({
               />
               <div className="rounded-xl border border-[var(--line)] bg-white p-5 shadow-sm">
                 <h3 className="mb-3 font-display text-lg">Send an enquiry</h3>
-                <EnquiryForm accountId={dealer.account_id} listingId={listing.id} />
+                <EnquiryForm accountId={dealer.account_id} slug={slug} listingId={listing.id} />
               </div>
               <details className="rounded-xl border border-[var(--line)] bg-white p-5">
                 <summary className="cursor-pointer font-medium">Schedule site visit</summary>
                 <div className="mt-4">
-                  <SiteVisitForm accountId={dealer.account_id} listingId={listing.id} />
+                  <SiteVisitForm accountId={dealer.account_id} slug={slug} listingId={listing.id} />
                 </div>
               </details>
               <details className="rounded-xl border border-[var(--line)] bg-white p-5">
                 <summary className="cursor-pointer font-medium">Request callback</summary>
                 <div className="mt-4">
-                  <CallbackForm accountId={dealer.account_id} listingId={listing.id} />
+                  <CallbackForm accountId={dealer.account_id} slug={slug} listingId={listing.id} />
                 </div>
               </details>
             </div>
