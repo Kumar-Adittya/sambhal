@@ -1,0 +1,521 @@
+import { ensureSeeded, sql, sqlOne } from "./db";
+import type {
+  Brochure,
+  DashboardKpis,
+  Lead,
+  Listing,
+  MicrositeSettings,
+  PropertyComparison,
+  PublicDealer,
+  Quotation,
+} from "./types";
+
+export async function getDashboardKpis(accountId: string): Promise<DashboardKpis> {
+  await ensureSeeded();
+  const row = await sqlOne<{
+    total_properties: number;
+    active_listings: number;
+    total_leads: number;
+    new_leads_today: number;
+    qualified_leads: number;
+    hot_leads: number;
+    visits_scheduled: number;
+    visits_completed: number;
+    pending_callbacks: number;
+    quotations_sent: number;
+    converted_leads: number;
+  }>(
+    `select
+      (select count(*)::int from listings where account_id=$1) as total_properties,
+      (select count(*)::int from listings where account_id=$1 and active and availability not in ('sold','rented','unpublished')) as active_listings,
+      (select count(*)::int from leads where account_id=$1) as total_leads,
+      (select count(*)::int from leads where account_id=$1 and created_at::date = current_date) as new_leads_today,
+      (select count(*)::int from leads where account_id=$1 and status in ('qualified','site_visit_scheduled','site_visit_completed','negotiation','quotation_sent')) as qualified_leads,
+      (select count(*)::int from leads where account_id=$1 and score_label='hot') as hot_leads,
+      (select count(*)::int from visits where account_id=$1 and status='scheduled') as visits_scheduled,
+      (select count(*)::int from visits where account_id=$1 and status='completed') as visits_completed,
+      (select count(*)::int from callback_requests where account_id=$1 and status='pending') as pending_callbacks,
+      (select count(*)::int from quotations where account_id=$1 and status in ('sent','viewed','accepted')) as quotations_sent,
+      (select count(*)::int from leads where account_id=$1 and status='converted') as converted_leads`,
+    [accountId],
+  );
+  const total = row?.total_leads || 0;
+  const converted = row?.converted_leads || 0;
+  return {
+    total_properties: row?.total_properties || 0,
+    active_listings: row?.active_listings || 0,
+    total_leads: total,
+    new_leads_today: row?.new_leads_today || 0,
+    qualified_leads: row?.qualified_leads || 0,
+    hot_leads: row?.hot_leads || 0,
+    visits_scheduled: row?.visits_scheduled || 0,
+    visits_completed: row?.visits_completed || 0,
+    pending_callbacks: row?.pending_callbacks || 0,
+    quotations_sent: row?.quotations_sent || 0,
+    converted_leads: converted,
+    conversion_rate: total ? Math.round((converted / total) * 1000) / 10 : 0,
+  };
+}
+
+export async function getListings(accountId: string, opts?: { q?: string; activeOnly?: boolean }) {
+  await ensureSeeded();
+  const params: unknown[] = [accountId];
+  let where = "account_id = $1";
+  if (opts?.activeOnly) where += " and active = true";
+  if (opts?.q) {
+    params.push(`%${opts.q}%`);
+    where += ` and (title ilike $${params.length} or locality ilike $${params.length} or property_code ilike $${params.length})`;
+  }
+  return sql<Listing>(
+    `select * from listings where ${where} order by featured desc, updated_at desc`,
+    params,
+  );
+}
+
+export async function getListing(accountId: string, id: string) {
+  await ensureSeeded();
+  return sqlOne<Listing>(`select * from listings where account_id=$1 and id=$2`, [accountId, id]);
+}
+
+export async function getLeads(
+  accountId: string,
+  opts?: { status?: string; score?: string; q?: string },
+) {
+  await ensureSeeded();
+  const params: unknown[] = [accountId];
+  let where = "account_id = $1";
+  if (opts?.status) {
+    params.push(opts.status);
+    where += ` and status = $${params.length}`;
+  }
+  if (opts?.score) {
+    params.push(opts.score);
+    where += ` and score_label = $${params.length}`;
+  }
+  if (opts?.q) {
+    params.push(`%${opts.q}%`);
+    where += ` and (name ilike $${params.length} or mobile ilike $${params.length})`;
+  }
+  return sql<Lead>(
+    `select * from leads where ${where} order by
+      case score_label when 'hot' then 0 when 'warm' then 1 else 2 end,
+      created_at desc`,
+    params,
+  );
+}
+
+export async function getLead(accountId: string, id: string) {
+  await ensureSeeded();
+  return sqlOne<Lead>(`select * from leads where account_id=$1 and id=$2`, [accountId, id]);
+}
+
+export async function getLeadActivities(accountId: string, leadId: string) {
+  await ensureSeeded();
+  return sql<{
+    id: string;
+    activity_type: string;
+    body: string | null;
+    created_at: string;
+  }>(
+    `select id, activity_type, body, created_at from lead_activities
+     where account_id=$1 and lead_id=$2 order by created_at desc`,
+    [accountId, leadId],
+  );
+}
+
+export async function getMicrosite(accountId: string) {
+  await ensureSeeded();
+  return sqlOne<MicrositeSettings>(`select * from microsite_settings where account_id=$1`, [
+    accountId,
+  ]);
+}
+
+export async function getQuotations(accountId: string) {
+  await ensureSeeded();
+  return sql<Quotation>(
+    `select * from quotations where account_id=$1 order by created_at desc`,
+    [accountId],
+  );
+}
+
+export async function getQuotation(accountId: string, id: string) {
+  await ensureSeeded();
+  return sqlOne<Quotation>(`select * from quotations where account_id=$1 and id=$2`, [
+    accountId,
+    id,
+  ]);
+}
+
+export async function getVisits(accountId: string) {
+  await ensureSeeded();
+  return sql<{
+    id: string;
+    customer_name: string;
+    customer_phone: string;
+    scheduled_at: string;
+    status: string;
+    outcome: string | null;
+    notes: string | null;
+    listing_id: string | null;
+    listing_title: string | null;
+  }>(
+    `select v.*, l.title as listing_title
+     from visits v
+     left join listings l on l.id = v.listing_id
+     where v.account_id=$1
+     order by v.scheduled_at asc`,
+    [accountId],
+  );
+}
+
+export async function getCallbacks(accountId: string, status?: string) {
+  await ensureSeeded();
+  const params: unknown[] = [accountId];
+  let where = "account_id = $1";
+  if (status) {
+    params.push(status);
+    where += ` and status = $${params.length}`;
+  }
+  return sql<{
+    id: string;
+    customer_name: string;
+    phone: string;
+    preferred_at: string | null;
+    query: string | null;
+    status: string;
+    notes: string | null;
+    created_at: string;
+  }>(
+    `select * from callback_requests where ${where} order by preferred_at nulls last, created_at desc`,
+    params,
+  );
+}
+
+export async function getConversations(accountId: string) {
+  await ensureSeeded();
+  return sql<{
+    id: string;
+    wa_id: string;
+    customer_name: string | null;
+    status: string;
+    unread_count: number;
+    human_takeover_until: string | null;
+    last_message_at: string | null;
+  }>(
+    `select id, wa_id, customer_name, status, unread_count, human_takeover_until, last_message_at
+     from conversations where account_id=$1
+     order by coalesce(last_message_at, created_at) desc`,
+    [accountId],
+  );
+}
+
+export async function getConversationMessages(accountId: string, conversationId: string) {
+  await ensureSeeded();
+  return sql<{
+    id: string;
+    direction: string;
+    body: string;
+    is_automated: boolean;
+    created_at: string;
+  }>(
+    `select id, direction, body, is_automated, created_at
+     from conversation_messages
+     where account_id=$1 and conversation_id=$2
+     order by created_at asc`,
+    [accountId, conversationId],
+  );
+}
+
+export async function getQuickReplies(accountId: string) {
+  await ensureSeeded();
+  return sql<{ id: string; title: string; body: string }>(
+    `select id, title, body from quick_replies where account_id=$1 order by title`,
+    [accountId],
+  );
+}
+
+export async function getAutomationRules(accountId: string) {
+  await ensureSeeded();
+  return sql<{
+    id: string;
+    name: string;
+    trigger_key: string;
+    wait_hours: number;
+    template_name: string | null;
+    enabled: boolean;
+  }>(
+    `select id, name, trigger_key, wait_hours, template_name, enabled
+     from automation_rules where account_id=$1 order by created_at`,
+    [accountId],
+  );
+}
+
+export async function getAutomationLogs(accountId: string) {
+  await ensureSeeded();
+  return sql<{
+    id: string;
+    rule_id: string | null;
+    status: string;
+    detail: string | null;
+    created_at: string;
+    rule_name: string | null;
+  }>(
+    `select l.*, r.name as rule_name
+     from automation_execution_logs l
+     left join automation_rules r on r.id = l.rule_id
+     where l.account_id=$1
+     order by l.created_at desc
+     limit 50`,
+    [accountId],
+  );
+}
+
+export async function getComparisons(accountId: string) {
+  await ensureSeeded();
+  return sql<{
+    id: string;
+    share_token: string;
+    listing_ids: string[];
+    created_at: string;
+  }>(
+    `select id, share_token, listing_ids, created_at
+     from property_comparisons where account_id=$1 order by created_at desc`,
+    [accountId],
+  );
+}
+
+export async function getBrochures(accountId: string) {
+  await ensureSeeded();
+  return sql<{
+    id: string;
+    listing_id: string;
+    public_token: string;
+    download_count: number;
+    generated_at: string;
+    listing_title: string | null;
+  }>(
+    `select b.*, l.title as listing_title
+     from brochures b
+     left join listings l on l.id = b.listing_id
+     where b.account_id=$1
+     order by b.generated_at desc`,
+    [accountId],
+  );
+}
+
+export async function getQrCodes(accountId: string) {
+  await ensureSeeded();
+  return sql<{
+    id: string;
+    listing_id: string | null;
+    kind: string;
+    target_url: string;
+    scan_count: number;
+    enquiry_count: number;
+    created_at: string;
+    listing_title: string | null;
+  }>(
+    `select q.*, l.title as listing_title
+     from property_qr_codes q
+     left join listings l on l.id = q.listing_id
+     where q.account_id=$1
+     order by q.created_at desc`,
+    [accountId],
+  );
+}
+
+export async function getCampaigns(accountId: string) {
+  await ensureSeeded();
+  return sql<{
+    id: string;
+    name: string;
+    source: string;
+    medium: string | null;
+    campaign_key: string;
+    spend_inr: number;
+    created_at: string;
+    event_count: number;
+    lead_count: number;
+  }>(
+    `select c.*,
+      (select count(*)::int from campaign_events e where e.campaign_id=c.id) as event_count,
+      (select count(*)::int from leads ld where ld.campaign_id=c.id) as lead_count
+     from marketing_campaigns c
+     where c.account_id=$1
+     order by c.created_at desc`,
+    [accountId],
+  );
+}
+
+export async function getLeadChart(accountId: string, days = 14) {
+  await ensureSeeded();
+  return sql<{ day: string; count: number }>(
+    `select to_char(created_at::date, 'YYYY-MM-DD') as day, count(*)::int as count
+     from leads
+     where account_id=$1 and created_at >= current_date - ($2::int || ' days')::interval
+     group by created_at::date
+     order by day`,
+    [accountId, days],
+  );
+}
+
+export async function getWebsiteEventStats(accountId: string) {
+  await ensureSeeded();
+  return sql<{ event_type: string; count: number }>(
+    `select event_type, count(*)::int as count
+     from website_events where account_id=$1
+     group by event_type order by count desc`,
+    [accountId],
+  );
+}
+
+export async function getPublicDealer(slug: string) {
+  await ensureSeeded();
+  return sqlOne<PublicDealer>(
+    `select
+       a.id as account_id,
+       a.slug,
+       p.business_name,
+       p.owner_name,
+       p.mobile,
+       p.whatsapp_number,
+       p.email,
+       p.business_address,
+       p.city,
+       coalesce(m.logo_url, p.logo_url) as logo_url,
+       p.profile_photo_url,
+       p.maps_url,
+       p.description,
+       m.template_id,
+       m.primary_color,
+       m.accent_color,
+       m.banner_images,
+       m.contact_phone,
+       m.contact_email,
+       m.contact_whatsapp,
+       m.website_path,
+       m.sections,
+       m.hero_title,
+       m.hero_subtitle,
+       m.about_text,
+       m.why_choose_us,
+       m.testimonials,
+       m.seo_title,
+       m.seo_description,
+       m.published
+     from accounts a
+     join dealer_profiles p on p.account_id = a.id
+     join microsite_settings m on m.account_id = a.id
+     where a.slug = $1 and m.published = true`,
+    [slug],
+  );
+}
+
+export async function getPublicListings(
+  accountId: string,
+  filters?: Record<string, string | undefined>,
+) {
+  await ensureSeeded();
+  const params: unknown[] = [accountId];
+  let where =
+    "account_id = $1 and active = true and availability not in ('sold','rented','unpublished')";
+
+  const add = (clause: string, value?: string) => {
+    if (!value) return;
+    params.push(value);
+    where += ` and ${clause.replace("?", `$${params.length}`)}`;
+  };
+
+  add("city ilike ?", filters?.city ? `%${filters.city}%` : undefined);
+  add("locality ilike ?", filters?.locality ? `%${filters.locality}%` : undefined);
+  add("property_type ilike ?", filters?.property_type ? `%${filters.property_type}%` : undefined);
+  add("listing_type = ?", filters?.listing_type);
+  add("category = ?", filters?.category);
+  add("bhk = ?", filters?.bhk);
+  add("furnishing ilike ?", filters?.furnishing ? `%${filters.furnishing}%` : undefined);
+  add("availability = ?", filters?.availability);
+
+  if (filters?.min_budget) {
+    params.push(Number(filters.min_budget));
+    where += ` and price >= $${params.length}`;
+  }
+  if (filters?.max_budget) {
+    params.push(Number(filters.max_budget));
+    where += ` and price <= $${params.length}`;
+  }
+
+  if (filters?.q) {
+    params.push(`%${filters.q}%`);
+    where += ` and (title ilike $${params.length} or locality ilike $${params.length} or property_code ilike $${params.length} or city ilike $${params.length})`;
+  }
+
+  let order = "featured desc, created_at desc";
+  if (filters?.sort === "price_asc") order = "price asc";
+  if (filters?.sort === "price_desc") order = "price desc";
+  if (filters?.sort === "newest") order = "created_at desc";
+
+  return sql<Listing>(`select * from listings where ${where} order by ${order}`, params);
+}
+
+export async function getPublicListing(accountId: string, id: string) {
+  await ensureSeeded();
+  return sqlOne<Listing>(
+    `select * from listings
+     where account_id = $1 and id = $2 and active = true
+       and availability not in ('sold','rented','unpublished')`,
+    [accountId, id],
+  );
+}
+
+export async function getComparisonByToken(accountId: string, token: string) {
+  await ensureSeeded();
+  return sqlOne<PropertyComparison>(
+    `select * from property_comparisons where account_id = $1 and share_token = $2`,
+    [accountId, token],
+  );
+}
+
+export async function getBrochureByToken(accountId: string, token: string) {
+  await ensureSeeded();
+  return sqlOne<Brochure>(
+    `select * from brochures where account_id = $1 and public_token = $2`,
+    [accountId, token],
+  );
+}
+
+export async function getListingsByIds(accountId: string, ids: string[]) {
+  await ensureSeeded();
+  if (!ids.length) return [] as Listing[];
+  const params: unknown[] = [accountId, ...ids];
+  const placeholders = ids.map((_, i) => `$${i + 2}`).join(",");
+  return sql<Listing>(
+    `select * from listings where account_id = $1 and id in (${placeholders})`,
+    params,
+  );
+}
+
+export async function trackWebsiteEvent(input: {
+  accountId: string;
+  eventType: string;
+  path?: string;
+  listingId?: string | null;
+  source?: string | null;
+  campaignKey?: string | null;
+  meta?: Record<string, unknown>;
+}) {
+  await ensureSeeded();
+  await sql(
+    `insert into website_events (account_id, event_type, path, listing_id, source, campaign_key, meta)
+     values ($1,$2,$3,$4,$5,$6,$7::jsonb)`,
+    [
+      input.accountId,
+      input.eventType,
+      input.path ?? null,
+      input.listingId ?? null,
+      input.source ?? "website",
+      input.campaignKey ?? null,
+      JSON.stringify(input.meta ?? {}),
+    ],
+  );
+}
+

@@ -1,0 +1,31 @@
+import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
+import { randomUUID } from "node:crypto";
+import { ensureSeeded, sql, sqlOne } from "@/lib/db";
+import { getDealerContext } from "@/lib/session";
+
+export async function POST(request: Request) {
+  await ensureSeeded();
+  const { account } = await getDealerContext();
+  const body = (await request.json()) as { listing_id?: string };
+  if (!body.listing_id) {
+    return NextResponse.json({ error: "listing_id required" }, { status: 400 });
+  }
+
+  const listing = await sqlOne(`select id from listings where account_id=$1 and id=$2`, [
+    account.id,
+    body.listing_id,
+  ]);
+  if (!listing) return NextResponse.json({ error: "listing not found" }, { status: 404 });
+
+  const token = randomUUID().replace(/-/g, "").slice(0, 16);
+  const brochure = await sqlOne(
+    `insert into brochures (account_id, listing_id, public_token, pdf_url)
+     values ($1,$2,$3,$4)
+     returning *`,
+    [account.id, body.listing_id, token, `/api/brochures/${token}`],
+  );
+
+  revalidatePath("/portal/brochures");
+  return NextResponse.json({ brochure }, { status: 201 });
+}

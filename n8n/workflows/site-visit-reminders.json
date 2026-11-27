@@ -1,0 +1,43 @@
+{
+  "name": "Sambhal — Site Visit Reminders",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "hours", "hoursInterval": 1 }] } },
+      "name": "Every Hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{$env.SAMBHAL_API_URL}}/api/webhooks/n8n?action=due_visits"
+      },
+      "name": "Fetch Due Visits",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [240, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.SAMBHAL_API_URL}}/api/webhooks/n8n",
+        "jsonBody": "={{ { action: 'visit_reminder', visit_id: $json.id, account_id: $json.account_id } }}"
+      },
+      "name": "Send Reminder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [480, 0]
+    }
+  ],
+  "connections": {
+    "Every Hour": { "main": [[{ "node": "Fetch Due Visits", "type": "main", "index": 0 }]] },
+    "Fetch Due Visits": { "main": [[{ "node": "Send Reminder", "type": "main", "index": 0 }]] }
+  },
+  "meta": {
+    "sambhal": {
+      "respectsMessagingWindow": true,
+      "templateRequiredOutsideWindow": true
+    }
+  }
+}

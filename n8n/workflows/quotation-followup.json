@@ -1,0 +1,40 @@
+{
+  "name": "Sambhal — Quotation Follow-up",
+  "nodes": [
+    {
+      "parameters": { "httpMethod": "POST", "path": "sambhal/quotation-followup" },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": { "amount": 48, "unit": "hours" },
+      "name": "Wait 48h",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.SAMBHAL_API_URL}}/api/webhooks/n8n",
+        "jsonBody": "={{ { action: 'quotation_nudge', quotation_id: $json.quotation_id, account_id: $json.account_id } }}"
+      },
+      "name": "Nudge Customer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [440, 0]
+    }
+  ],
+  "connections": {
+    "Webhook": { "main": [[{ "node": "Wait 48h", "type": "main", "index": 0 }]] },
+    "Wait 48h": { "main": [[{ "node": "Nudge Customer", "type": "main", "index": 0 }]] }
+  },
+  "meta": {
+    "sambhal": {
+      "stopConditions": ["accepted", "rejected", "opted_out", "human_takeover"],
+      "maxAttempts": 2
+    }
+  }
+}

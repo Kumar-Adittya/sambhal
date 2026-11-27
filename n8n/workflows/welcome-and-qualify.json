@@ -1,0 +1,46 @@
+{
+  "name": "Sambhal — Welcome & Qualify",
+  "nodes": [
+    {
+      "parameters": { "httpMethod": "POST", "path": "sambhal/welcome", "responseMode": "responseNode" },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{$json.consent}}", "value2": true }]
+        }
+      },
+      "name": "Has Consent",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.SAMBHAL_API_URL}}/api/webhooks/n8n",
+        "jsonBody": "={{ { account_id: $json.account_id, action: 'welcome', wa_id: $json.wa_id, template: 'welcome_qualify' } }}"
+      },
+      "name": "Send Welcome Template",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [460, -80]
+    }
+  ],
+  "connections": {
+    "Webhook": { "main": [[{ "node": "Has Consent", "type": "main", "index": 0 }]] },
+    "Has Consent": { "main": [[{ "node": "Send Welcome Template", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "sambhal": {
+      "respectsMessagingWindow": true,
+      "requiresOptIn": true,
+      "description": "Sends welcome + qualification questions for new WhatsApp contacts."
+    }
+  }
+}

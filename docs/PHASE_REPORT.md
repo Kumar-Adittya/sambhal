@@ -1,0 +1,35 @@
+# Sambhal phase completion report
+
+## Inspection findings
+
+- New Origin project was empty; existing Sambhal portal/Supabase/n8n sources were not reachable from this session.
+- Marketing site sambhalhub.in is live; property dealers marked “Coming soon”.
+- Built a compatible greenfield platform with demo seed data and importable n8n JSON.
+
+## Features completed (Phases 1–7 slice)
+
+- Architecture docs + SQL migrations (core + CRM + growth + compat RPCs)
+- Dealer onboarding wizard with resume
+- Portal dashboard KPIs + charts + widgets
+- Inventory CRUD with source tracking (manual/sheet/csv)
+- Lead CRM + scoring engine
+- WhatsApp inbox + human takeover + quick replies
+- Automations list + n8n webhook stubs + versioned workflows
+- Site visits + callbacks + quotations
+- Microsite builder with 3 distinct templates
+- Public search + property detail + CTAs + lead forms
+- Comparisons, brochures, QR codes, campaigns, reports
+- Dealer settings + usage monitoring
+- Super admin dealer overview
+
+## Database
+
+- `migrations/001_foundation.sql`
+- `migrations/002_compat_rpcs.sql` (`get_context`, `save_turn`, `sync_listings` protecting manual listings, `enforce_job_limit`)
+
+## Known limitations
+
+- Live Supabase / Meta WhatsApp / n8n Cloud credentials not available here — demo/PGlite mode with simulated sends.
+- PDF quotation/brochure printing uses browser print / public HTML views; server PDF polish can deepen later.
+- Meta Ads API intentionally not wired (future-ready).
+- No dealer multi-user RBAC (Phase 0 decision preserved).

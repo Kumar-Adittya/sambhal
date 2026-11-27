@@ -1,0 +1,37 @@
+{
+  "name": "Sambhal — Callback Reminders",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "minutes", "minutesInterval": 30 }] } },
+      "name": "Every 30 min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{$env.SAMBHAL_API_URL}}/api/webhooks/n8n?action=due_callbacks"
+      },
+      "name": "Fetch Callbacks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [240, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.SAMBHAL_API_URL}}/api/webhooks/n8n",
+        "jsonBody": "={{ { action: 'callback_reminder', callback_id: $json.id, account_id: $json.account_id } }}"
+      },
+      "name": "Notify Dealer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [480, 0]
+    }
+  ],
+  "connections": {
+    "Every 30 min": { "main": [[{ "node": "Fetch Callbacks", "type": "main", "index": 0 }]] },
+    "Fetch Callbacks": { "main": [[{ "node": "Notify Dealer", "type": "main", "index": 0 }]] }
+  }
+}

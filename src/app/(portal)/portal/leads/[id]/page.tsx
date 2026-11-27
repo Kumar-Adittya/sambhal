@@ -1,0 +1,117 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { getLead, getLeadActivities } from "@/lib/queries";
+import { getDealerContext } from "@/lib/session";
+import { formatDateTime, formatInr, whatsappLink } from "@/lib/utils";
+import { LeadActions } from "./lead-actions";
+
+export default async function LeadDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const { account } = await getDealerContext();
+  const lead = await getLead(account.id, id);
+  if (!lead) notFound();
+  const activities = await getLeadActivities(account.id, id);
+
+  return (
+    <div className="space-y-5 animate-rise">
+      <div>
+        <Link href="/portal/leads" className="text-sm text-[var(--muted)] hover:underline">
+          ← Leads
+        </Link>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <h1 className="font-display text-3xl text-[var(--brand)]">{lead.name}</h1>
+          <Badge tone={lead.score_label}>
+            {lead.score_label} · {lead.score}
+          </Badge>
+          <Badge>{lead.status.replaceAll("_", " ")}</Badge>
+        </div>
+        <p className="mt-1 text-sm text-[var(--muted)]">
+          {lead.mobile}
+          {lead.email ? ` · ${lead.email}` : ""} · source {lead.source}
+        </p>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle className="font-display">Lead details</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3 text-sm md:grid-cols-2">
+            <div>
+              <p className="text-[var(--muted)]">Intent</p>
+              <p className="font-medium capitalize">{lead.intent || "—"}</p>
+            </div>
+            <div>
+              <p className="text-[var(--muted)]">Preferred location</p>
+              <p className="font-medium">{lead.preferred_location || "—"}</p>
+            </div>
+            <div>
+              <p className="text-[var(--muted)]">Budget</p>
+              <p className="font-medium">
+                {lead.budget_min || lead.budget_max
+                  ? `${formatInr(Number(lead.budget_min || 0))} – ${formatInr(Number(lead.budget_max || 0))}`
+                  : "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-[var(--muted)]">Created</p>
+              <p className="font-medium">{formatDateTime(lead.created_at)}</p>
+            </div>
+            <div className="md:col-span-2">
+              <p className="text-[var(--muted)]">Message</p>
+              <p className="font-medium">{lead.message || "—"}</p>
+            </div>
+            <div className="md:col-span-2 rounded-lg bg-[var(--brand-soft)] p-3">
+              <p className="text-xs uppercase tracking-wide text-[var(--brand)]">Score explanation</p>
+              <p className="mt-1 text-sm">{lead.score_explanation || "No signals yet"}</p>
+            </div>
+            {lead.whatsapp_number || lead.mobile ? (
+              <a
+                className="text-[var(--brand)] underline"
+                href={whatsappLink(lead.whatsapp_number || lead.mobile, `Hi ${lead.name}, following up on your property enquiry.`)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open WhatsApp
+              </a>
+            ) : null}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-display">Update</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <LeadActions id={lead.id} status={lead.status} />
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="font-display">Activity timeline</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {activities.length === 0 ? (
+            <p className="text-sm text-[var(--muted)]">No activities yet.</p>
+          ) : (
+            activities.map((a) => (
+              <div key={a.id} className="border-l-2 border-[var(--brand)] pl-3">
+                <p className="text-sm font-medium capitalize">{a.activity_type.replaceAll("_", " ")}</p>
+                <p className="text-sm text-[var(--muted)]">{a.body}</p>
+                <p className="text-xs text-[var(--muted)]">{formatDateTime(a.created_at)}</p>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

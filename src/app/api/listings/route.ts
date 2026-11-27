@@ -1,0 +1,90 @@
+import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
+import { ensureSeeded, sql, sqlOne } from "@/lib/db";
+import { getDealerContext } from "@/lib/session";
+import { getListings } from "@/lib/queries";
+
+export async function GET(request: Request) {
+  await ensureSeeded();
+  const { account } = await getDealerContext();
+  const url = new URL(request.url);
+  const q = url.searchParams.get("q") || undefined;
+  const listings = await getListings(account.id, { q });
+  return NextResponse.json({ listings });
+}
+
+export async function POST(request: Request) {
+  await ensureSeeded();
+  const { account } = await getDealerContext();
+  const body = (await request.json()) as Record<string, unknown>;
+
+  const property_code = String(body.property_code || "").trim();
+  const title = String(body.title || "").trim();
+  if (!property_code || !title) {
+    return NextResponse.json({ error: "property_code and title required" }, { status: 400 });
+  }
+
+  const row = await sqlOne(
+    `insert into listings (
+      account_id, property_code, title, property_type, listing_type, category,
+      city, locality, address, price, negotiable, bhk, bathrooms, area, area_unit,
+      carpet_area, builtup_area, furnishing, floor_no, total_floors, amenities,
+      description, images, video_url, availability, featured, source, active
+    ) values (
+      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,'manual',$27
+    ) returning *`,
+    [
+      account.id,
+      property_code,
+      title,
+      String(body.property_type || "Apartment"),
+      String(body.listing_type || "sell"),
+      String(body.category || "residential"),
+      String(body.city || ""),
+      String(body.locality || ""),
+      body.address ?? null,
+      Number(body.price || 0),
+      body.negotiable !== false,
+      body.bhk != null ? Number(body.bhk) : null,
+      body.bathrooms != null ? Number(body.bathrooms) : null,
+      body.area != null ? Number(body.area) : null,
+      body.area_unit ?? "sqft",
+      body.carpet_area != null ? Number(body.carpet_area) : null,
+      body.builtup_area != null ? Number(body.builtup_area) : null,
+      body.furnishing ?? null,
+      body.floor_no ?? null,
+      body.total_floors != null ? Number(body.total_floors) : null,
+      Array.isArray(body.amenities) ? body.amenities : [],
+      body.description ?? null,
+      Array.isArray(body.images) ? body.images : [],
+      body.video_url ?? null,
+      String(body.availability || "available"),
+      Boolean(body.featured),
+      body.active !== false,
+    ],
+  );
+
+  revalidatePath("/portal/properties");
+  revalidatePath("/portal");
+  return NextResponse.json({ listing: row }, { status: 201 });
+}
+
+export async function PATCH(request: Request) {
+  // Bulk publish helpers via query: ?id=&active=
+  await ensureSeeded();
+  const { account } = await getDealerContext();
+  const body = (await request.json()) as { id?: string; active?: boolean; availability?: string };
+  if (!body.id) return NextResponse.json({ error: "id required" }, { status: 400 });
+
+  await sql(
+    `update listings set
+      active = coalesce($3, active),
+      availability = coalesce($4, availability),
+      updated_at = now()
+     where account_id=$1 and id=$2`,
+    [account.id, body.id, typeof body.active === "boolean" ? body.active : null, body.availability ?? null],
+  );
+
+  revalidatePath("/portal/properties");
+  return NextResponse.json({ ok: true });
+}

@@ -1,0 +1,49 @@
+{
+  "name": "Sambhal — Lead Nurture",
+  "nodes": [
+    {
+      "parameters": { "httpMethod": "POST", "path": "sambhal/nurture" },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            { "name": "day0", "value": "enquiry_ack" },
+            { "name": "day1", "value": "need_more_details" },
+            { "name": "day3", "value": "matching_properties" },
+            { "name": "day5", "value": "offer_site_visit" }
+          ]
+        }
+      },
+      "name": "Cadence",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.SAMBHAL_API_URL}}/api/webhooks/n8n",
+        "jsonBody": "={{ $json }}"
+      },
+      "name": "Execute Step",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [440, 0]
+    }
+  ],
+  "connections": {
+    "Webhook": { "main": [[{ "node": "Cadence", "type": "main", "index": 0 }]] },
+    "Cadence": { "main": [[{ "node": "Execute Step", "type": "main", "index": 0 }]] }
+  },
+  "meta": {
+    "sambhal": {
+      "exampleCadence": ["Day0 ack", "Day1 details", "Day3 matches", "Day5 visit offer"],
+      "optOutHandling": true
+    }
+  }
+}
