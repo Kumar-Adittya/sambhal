@@ -1,16 +1,33 @@
 import { AddAutomationRuleForm } from "@/components/automations/add-rule-form";
 import { ExecutionExplainedList } from "@/components/automations/execution-explained";
 import { AutomationRulesList } from "@/components/automations/rules-list";
+import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { STANDARD_AUTOMATION_TEMPLATES } from "@/lib/automation-templates";
+import {
+  AUTOMATION_CATEGORIES,
+  STANDARD_AUTOMATION_TEMPLATES,
+} from "@/lib/automation-templates";
 import {
   ensureStandardAutomationRules,
   seedDemoAutomationLogs,
 } from "@/lib/automation-install";
+import { matchesQuery, paginate, parsePage, spGet } from "@/lib/list-query";
 import { getAutomationLogs, getAutomationRules } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
 
-export default async function AutomationsPage() {
+export default async function AutomationsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const sp = await searchParams;
+  const q = spGet(sp, "q");
+  const category = spGet(sp, "category", "all");
+  const enabled = spGet(sp, "enabled", "all");
+  const logStatus = spGet(sp, "log_status", "all");
+  const { page, pageSize } = parsePage(sp, 10, "page");
+  const { page: logPage } = parsePage(sp, 10, "log_page");
+
   const { account } = await getDealerContext();
   await ensureStandardAutomationRules(account.id);
   await seedDemoAutomationLogs(account.id);
@@ -19,6 +36,20 @@ export default async function AutomationsPage() {
     getAutomationRules(account.id),
     getAutomationLogs(account.id),
   ]);
+
+  const filteredRules = rules.filter((r) => {
+    if (category !== "all" && (r.category || "general") !== category) return false;
+    if (enabled === "on" && !r.enabled) return false;
+    if (enabled === "off" && r.enabled) return false;
+    return matchesQuery([r.name, r.trigger_key, r.description, r.template_key, r.channel], q);
+  });
+  const rulesPage = paginate(filteredRules, page, pageSize);
+
+  const filteredLogs = logs.filter((l) => {
+    if (logStatus !== "all" && l.status !== logStatus) return false;
+    return matchesQuery([l.rule_name, l.detail, l.lead_name, l.trigger_event, l.status], q);
+  });
+  const logsPageData = paginate(filteredLogs, logPage, pageSize);
 
   const enabledCount = rules.filter((r) => r.enabled).length;
 
@@ -51,17 +82,61 @@ export default async function AutomationsPage() {
         ))}
       </div>
 
+      <ListFilters
+        action="/portal/automations"
+        searchParams={sp}
+        searchPlaceholder="Search rules or executions"
+        filters={[
+          {
+            name: "category",
+            label: "Category",
+            options: [
+              { value: "all", label: "All categories" },
+              ...AUTOMATION_CATEGORIES.map((c) => ({ value: c.id, label: c.label })),
+            ],
+          },
+          {
+            name: "enabled",
+            label: "Rule state",
+            options: [
+              { value: "all", label: "All rules" },
+              { value: "on", label: "Enabled" },
+              { value: "off", label: "Disabled" },
+            ],
+          },
+          {
+            name: "log_status",
+            label: "Execution status",
+            options: [
+              { value: "all", label: "All executions" },
+              { value: "success", label: "Success" },
+              { value: "simulated", label: "Simulated" },
+              { value: "skipped", label: "Skipped" },
+              { value: "failed", label: "Failed" },
+            ],
+          },
+        ]}
+      />
+
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Standard rule listing</CardTitle>
           </CardHeader>
-          <CardContent>
-            <p className="mb-4 text-sm text-[var(--muted)]">
-              Click a rule for the explained view (when it runs, what it does, steps). Toggle to
-              enable or disable without deleting.
+          <CardContent className="space-y-4">
+            <p className="text-sm text-[var(--muted)]">
+              Click a rule for the explained view. Toggle to enable or disable without deleting.
             </p>
-            <AutomationRulesList rules={rules} />
+            <AutomationRulesList rules={rulesPage.rows} hideCategoryChips />
+            <ListPagination
+              pathname="/portal/automations"
+              searchParams={sp}
+              page={rulesPage.page}
+              totalPages={rulesPage.totalPages}
+              total={rulesPage.total}
+              from={rulesPage.from}
+              to={rulesPage.to}
+            />
           </CardContent>
         </Card>
 
@@ -81,12 +156,22 @@ export default async function AutomationsPage() {
         <CardHeader>
           <CardTitle>Execution log — explained view</CardTitle>
         </CardHeader>
-        <CardContent>
-          <p className="mb-4 text-sm text-[var(--muted)]">
+        <CardContent className="space-y-4">
+          <p className="text-sm text-[var(--muted)]">
             Each run expands into a plain-language explanation: trigger, steps taken, message
             preview, and recommended next action.
           </p>
-          <ExecutionExplainedList logs={logs} />
+          <ExecutionExplainedList logs={logsPageData.rows} />
+          <ListPagination
+            pathname="/portal/automations"
+            searchParams={sp}
+            page={logsPageData.page}
+            totalPages={logsPageData.totalPages}
+            total={logsPageData.total}
+            from={logsPageData.from}
+            to={logsPageData.to}
+            pageKey="log_page"
+          />
         </CardContent>
       </Card>
     </div>

@@ -1,4 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
+import { LeadChart } from "@/components/portal/lead-chart";
+import { matchesQuery, paginate, parsePage, spGet } from "@/lib/list-query";
 import { getDealerContext } from "@/lib/session";
 import {
   getCampaigns,
@@ -7,9 +10,18 @@ import {
   getWebsiteEventStats,
 } from "@/lib/queries";
 import { formatInr } from "@/lib/utils";
-import { LeadChart } from "@/components/portal/lead-chart";
 
-export default async function ReportsPage() {
+export default async function ReportsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const sp = await searchParams;
+  const q = spGet(sp, "q");
+  const source = spGet(sp, "source", "all");
+  const eventType = spGet(sp, "event", "all");
+  const { page, pageSize } = parsePage(sp);
+
   const { account, profile } = await getDealerContext();
   const [kpis, chart, events, campaigns] = await Promise.all([
     getDashboardKpis(account.id),
@@ -22,6 +34,19 @@ export default async function ReportsPage() {
     day: r.day.slice(5),
     count: r.count,
   }));
+
+  const filteredCampaigns = campaigns.filter((c) => {
+    if (source !== "all" && c.source !== source) return false;
+    return matchesQuery([c.name, c.campaign_key, c.source], q);
+  });
+  const campaignPage = paginate(filteredCampaigns, page, pageSize);
+
+  const filteredEvents = events.filter((e) => {
+    if (eventType !== "all" && e.event_type !== eventType) return false;
+    return matchesQuery([e.event_type], q);
+  });
+  const sources = Array.from(new Set(campaigns.map((c) => c.source).filter(Boolean))).sort();
+  const eventTypes = events.map((e) => e.event_type);
 
   return (
     <div className="space-y-6 animate-rise">
@@ -50,6 +75,30 @@ export default async function ReportsPage() {
         ))}
       </div>
 
+      <ListFilters
+        action="/portal/reports"
+        searchParams={sp}
+        searchPlaceholder="Search campaigns or events"
+        filters={[
+          {
+            name: "source",
+            label: "Campaign source",
+            options: [
+              { value: "all", label: "All sources" },
+              ...sources.map((s) => ({ value: s, label: s })),
+            ],
+          },
+          {
+            name: "event",
+            label: "Event type",
+            options: [
+              { value: "all", label: "All events" },
+              ...eventTypes.map((e) => ({ value: e, label: e })),
+            ],
+          },
+        ]}
+      />
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
@@ -66,11 +115,11 @@ export default async function ReportsPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Website events</CardTitle>
+            <CardTitle>Website events ({filteredEvents.length})</CardTitle>
           </CardHeader>
           <CardContent>
-            {events.length === 0 ? (
-              <p className="text-sm text-[var(--muted)]">No website events recorded.</p>
+            {filteredEvents.length === 0 ? (
+              <p className="text-sm text-[var(--muted)]">No website events match.</p>
             ) : (
               <div className="table-wrap">
                 <table className="data-table">
@@ -81,7 +130,7 @@ export default async function ReportsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {events.map((e) => (
+                    {filteredEvents.map((e) => (
                       <tr key={e.event_type}>
                         <td>{e.event_type}</td>
                         <td>{e.count}</td>
@@ -99,36 +148,47 @@ export default async function ReportsPage() {
         <CardHeader>
           <CardTitle>Campaign ROI snapshot</CardTitle>
         </CardHeader>
-        <CardContent>
-          {campaigns.length === 0 ? (
-            <p className="text-sm text-[var(--muted)]">No campaigns to report.</p>
+        <CardContent className="space-y-4">
+          {filteredCampaigns.length === 0 ? (
+            <p className="text-sm text-[var(--muted)]">No campaigns match.</p>
           ) : (
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Campaign</th>
-                    <th>Spend</th>
-                    <th>Leads</th>
-                    <th>Cost / lead</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {campaigns.map((c) => (
-                    <tr key={c.id}>
-                      <td>{c.name}</td>
-                      <td>{formatInr(c.spend_inr)}</td>
-                      <td>{c.lead_count}</td>
-                      <td>
-                        {c.lead_count
-                          ? formatInr(Math.round(c.spend_inr / c.lead_count))
-                          : "—"}
-                      </td>
+            <>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Campaign</th>
+                      <th>Spend</th>
+                      <th>Leads</th>
+                      <th>Cost / lead</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {campaignPage.rows.map((c) => (
+                      <tr key={c.id}>
+                        <td>{c.name}</td>
+                        <td>{formatInr(c.spend_inr)}</td>
+                        <td>{c.lead_count}</td>
+                        <td>
+                          {c.lead_count
+                            ? formatInr(Math.round(c.spend_inr / c.lead_count))
+                            : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <ListPagination
+                pathname="/portal/reports"
+                searchParams={sp}
+                page={campaignPage.page}
+                totalPages={campaignPage.totalPages}
+                total={campaignPage.total}
+                from={campaignPage.from}
+                to={campaignPage.to}
+              />
+            </>
           )}
         </CardContent>
       </Card>

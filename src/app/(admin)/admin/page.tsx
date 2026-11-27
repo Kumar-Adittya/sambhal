@@ -1,11 +1,22 @@
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
 import { ensureSeeded, sql } from "@/lib/db";
+import { matchesQuery, paginate, parsePage, spGet } from "@/lib/list-query";
 import { formatDate } from "@/lib/utils";
 
-export default async function AdminPage() {
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await ensureSeeded();
+  const sp = await searchParams;
+  const q = spGet(sp, "q");
+  const status = spGet(sp, "status", "all");
+  const demo = spGet(sp, "demo", "all");
+  const { page, pageSize } = parsePage(sp);
 
   const accounts = await sql<{
     id: string;
@@ -42,6 +53,14 @@ export default async function AdminPage() {
   );
   const t = totals[0];
 
+  const filtered = accounts.filter((a) => {
+    if (status !== "all" && a.status !== status) return false;
+    if (demo === "demo" && !a.is_demo) return false;
+    if (demo === "live" && a.is_demo) return false;
+    return matchesQuery([a.business_name, a.slug, a.city, a.owner_email], q);
+  });
+  const pageData = paginate(filtered, page, pageSize);
+
   return (
     <div className="space-y-6 animate-rise">
       <div>
@@ -65,62 +84,103 @@ export default async function AdminPage() {
         ))}
       </div>
 
+      <ListFilters
+        action="/admin"
+        searchParams={sp}
+        searchPlaceholder="Search dealer, slug, city, email"
+        filters={[
+          {
+            name: "status",
+            label: "Status",
+            options: [
+              { value: "all", label: "All statuses" },
+              { value: "active", label: "Active" },
+              { value: "onboarding", label: "Onboarding" },
+              { value: "suspended", label: "Suspended" },
+              { value: "demo", label: "Demo status" },
+            ],
+          },
+          {
+            name: "demo",
+            label: "Account type",
+            options: [
+              { value: "all", label: "All accounts" },
+              { value: "demo", label: "Demo only" },
+              { value: "live", label: "Non-demo" },
+            ],
+          },
+        ]}
+      />
+
       <Card>
         <CardHeader>
-          <CardTitle>Dealers</CardTitle>
+          <CardTitle>
+            Dealers · {filtered.length} of {accounts.length}
+          </CardTitle>
         </CardHeader>
-        <CardContent>
-          {accounts.length === 0 ? (
-            <p className="text-sm text-[var(--muted)]">No accounts seeded.</p>
+        <CardContent className="space-y-4">
+          {filtered.length === 0 ? (
+            <p className="text-sm text-[var(--muted)]">No accounts match.</p>
           ) : (
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Dealer</th>
-                    <th>Status</th>
-                    <th>Listings</th>
-                    <th>Leads</th>
-                    <th>Created</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {accounts.map((a) => (
-                    <tr key={a.id}>
-                      <td>
-                        <p className="font-medium">{a.business_name || a.slug}</p>
-                        <p className="text-xs text-[var(--muted)]">
-                          {a.slug}
-                          {a.city ? ` · ${a.city}` : ""}
-                          {a.is_demo ? " · demo" : ""}
-                        </p>
-                      </td>
-                      <td>
-                        <Badge tone={a.status === "active" ? "success" : "warning"}>
-                          {a.status}
-                        </Badge>
-                      </td>
-                      <td>{a.listing_count}</td>
-                      <td>{a.lead_count}</td>
-                      <td>{formatDate(a.created_at)}</td>
-                      <td className="space-x-2 whitespace-nowrap text-sm">
-                        <Link
-                          href={`/site/${a.slug}`}
-                          className="text-[var(--brand)] underline"
-                          target="_blank"
-                        >
-                          Site
-                        </Link>
-                        <Link href="/portal" className="text-[var(--muted)] underline">
-                          Portal
-                        </Link>
-                      </td>
+            <>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Dealer</th>
+                      <th>Status</th>
+                      <th>Listings</th>
+                      <th>Leads</th>
+                      <th>Created</th>
+                      <th></th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {pageData.rows.map((a) => (
+                      <tr key={a.id}>
+                        <td>
+                          <p className="font-medium">{a.business_name || a.slug}</p>
+                          <p className="text-xs text-[var(--muted)]">
+                            {a.slug}
+                            {a.city ? ` · ${a.city}` : ""}
+                            {a.is_demo ? " · demo" : ""}
+                          </p>
+                        </td>
+                        <td>
+                          <Badge tone={a.status === "active" ? "success" : "warning"}>
+                            {a.status}
+                          </Badge>
+                        </td>
+                        <td>{a.listing_count}</td>
+                        <td>{a.lead_count}</td>
+                        <td>{formatDate(a.created_at)}</td>
+                        <td className="space-x-2 whitespace-nowrap text-sm">
+                          <Link
+                            href={`/site/${a.slug}`}
+                            className="text-[var(--brand)] underline"
+                            target="_blank"
+                          >
+                            Site
+                          </Link>
+                          <Link href="/portal" className="text-[var(--muted)] underline">
+                            Portal
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <ListPagination
+                pathname="/admin"
+                searchParams={sp}
+                page={pageData.page}
+                totalPages={pageData.totalPages}
+                total={pageData.total}
+                from={pageData.from}
+                to={pageData.to}
+              />
+            </>
           )}
         </CardContent>
       </Card>

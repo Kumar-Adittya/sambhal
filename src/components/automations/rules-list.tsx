@@ -24,14 +24,20 @@ type Rule = {
   config: Record<string, unknown> | null;
 };
 
-export function AutomationRulesList({ rules }: { rules: Rule[] }) {
+export function AutomationRulesList({
+  rules,
+  hideCategoryChips = false,
+}: {
+  rules: Rule[];
+  hideCategoryChips?: boolean;
+}) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [category, setCategory] = useState<string>("all");
 
   const filtered = useMemo(() => {
-    if (category === "all") return rules;
+    if (hideCategoryChips || category === "all") return rules;
     return rules.filter((r) => (r.category || "general") === category);
-  }, [rules, category]);
+  }, [rules, category, hideCategoryChips]);
 
   const categories = [
     { id: "all", label: "All" },
@@ -44,22 +50,24 @@ export function AutomationRulesList({ rules }: { rules: Rule[] }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        {categories.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            onClick={() => setCategory(c.id)}
-            className={`rounded-md border px-3 py-1.5 text-xs ${
-              category === c.id
-                ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)]"
-                : "border-[var(--line)] text-[var(--muted)]"
-            }`}
-          >
-            {c.label}
-          </button>
-        ))}
-      </div>
+      {!hideCategoryChips && (
+        <div className="flex flex-wrap gap-2">
+          {categories.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setCategory(c.id)}
+              className={`rounded-md border px-3 py-1.5 text-xs ${
+                category === c.id
+                  ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)]"
+                  : "border-[var(--line)] text-[var(--muted)]"
+              }`}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="space-y-3">
         {filtered.map((r) => {

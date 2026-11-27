@@ -2,8 +2,9 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
 import { PublishToggle } from "@/components/portal/publish-toggle";
+import { paginate, parsePage, spGet } from "@/lib/list-query";
 import { getListings } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
 import { formatInr } from "@/lib/utils";
@@ -11,35 +12,76 @@ import { formatInr } from "@/lib/utils";
 export default async function PropertiesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { q } = await searchParams;
+  const sp = await searchParams;
+  const q = spGet(sp, "q");
+  const status = spGet(sp, "status", "all");
+  const listingType = spGet(sp, "listing_type", "all");
+  const { page, pageSize } = parsePage(sp);
   const { account } = await getDealerContext();
   const listings = await getListings(account.id, { q: q || undefined });
+
+  const filtered = listings.filter((l) => {
+    if (status === "active" && !l.active) return false;
+    if (status === "unpublished" && l.active) return false;
+    if (status !== "all" && status !== "active" && status !== "unpublished") {
+      if (!l.active || l.availability !== status) return false;
+    }
+    if (listingType !== "all" && l.listing_type !== listingType) return false;
+    return true;
+  });
+
+  const pageData = paginate(filtered, page, pageSize);
 
   return (
     <div className="space-y-5 animate-rise">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl text-[var(--brand)]">Inventory</h1>
-          <p className="text-sm text-[var(--muted)]">{listings.length} properties</p>
+          <p className="text-sm text-[var(--muted)]">
+            {filtered.length} of {listings.length} properties
+          </p>
         </div>
         <Button asChild>
           <Link href="/portal/properties/new">Add property</Link>
         </Button>
       </div>
 
+      <ListFilters
+        action="/portal/properties"
+        searchParams={sp}
+        searchPlaceholder="Search title, locality, code"
+        filters={[
+          {
+            name: "status",
+            label: "Status",
+            options: [
+              { value: "all", label: "All statuses" },
+              { value: "active", label: "Active" },
+              { value: "available", label: "Available" },
+              { value: "sold", label: "Sold" },
+              { value: "rented", label: "Rented" },
+              { value: "unpublished", label: "Unpublished" },
+            ],
+          },
+          {
+            name: "listing_type",
+            label: "Type",
+            options: [
+              { value: "all", label: "Buy & rent" },
+              { value: "sell", label: "Sell" },
+              { value: "rent", label: "Rent" },
+            ],
+          },
+        ]}
+      />
+
       <Card>
-        <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
+        <CardHeader>
           <CardTitle className="font-display">All listings</CardTitle>
-          <form className="flex gap-2">
-            <Input name="q" placeholder="Search title, locality, code" defaultValue={q || ""} className="w-64" />
-            <Button type="submit" variant="secondary" size="sm">
-              Search
-            </Button>
-          </form>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
           <div className="table-wrap">
             <table className="data-table">
               <thead>
@@ -54,11 +96,14 @@ export default async function PropertiesPage({
                 </tr>
               </thead>
               <tbody>
-                {listings.map((l) => (
+                {pageData.rows.map((l) => (
                   <tr key={l.id}>
                     <td className="font-mono text-xs">{l.property_code}</td>
                     <td>
-                      <Link href={`/portal/properties/${l.id}`} className="font-medium text-[var(--brand)] hover:underline">
+                      <Link
+                        href={`/portal/properties/${l.id}`}
+                        className="font-medium text-[var(--brand)] hover:underline"
+                      >
                         {l.title}
                       </Link>
                       <div className="text-xs text-[var(--muted)]">
@@ -88,6 +133,15 @@ export default async function PropertiesPage({
               </tbody>
             </table>
           </div>
+          <ListPagination
+            pathname="/portal/properties"
+            searchParams={sp}
+            page={pageData.page}
+            totalPages={pageData.totalPages}
+            total={pageData.total}
+            from={pageData.from}
+            to={pageData.to}
+          />
         </CardContent>
       </Card>
     </div>

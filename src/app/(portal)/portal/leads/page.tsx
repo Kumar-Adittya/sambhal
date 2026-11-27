@@ -2,80 +2,93 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
+import { matchesQuery, paginate, parsePage, spGet } from "@/lib/list-query";
 import { getLeads } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
 import { formatDateTime, formatInr } from "@/lib/utils";
-import type { LeadStatus, ScoreLabel } from "@/lib/types";
-
-const STATUSES: Array<LeadStatus | "all"> = [
-  "all",
-  "new",
-  "contacted",
-  "interested",
-  "qualified",
-  "site_visit_scheduled",
-  "negotiation",
-  "quotation_sent",
-  "converted",
-  "lost",
-];
-
-const SCORES: Array<ScoreLabel | "all"> = ["all", "hot", "warm", "cold"];
 
 export default async function LeadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; score?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const sp = await searchParams;
-  const status = sp.status && sp.status !== "all" ? sp.status : undefined;
-  const score = sp.score && sp.score !== "all" ? sp.score : undefined;
+  const status = spGet(sp, "status", "all");
+  const score = spGet(sp, "score", "all");
+  const source = spGet(sp, "source", "all");
+  const q = spGet(sp, "q");
+  const { page, pageSize } = parsePage(sp);
   const { account } = await getDealerContext();
-  const leads = await getLeads(account.id, { status, score });
+  const leads = await getLeads(account.id, {
+    status: status !== "all" ? status : undefined,
+    score: score !== "all" ? score : undefined,
+    q: q || undefined,
+  });
+
+  const filtered = leads.filter((l) => {
+    if (source !== "all" && l.source !== source) return false;
+    return matchesQuery([l.name, l.mobile, l.preferred_location, l.email], q);
+  });
+  const pageData = paginate(filtered, page, pageSize);
+  const sources = Array.from(new Set(leads.map((l) => l.source).filter(Boolean))).sort();
 
   return (
     <div className="space-y-5 animate-rise">
       <div>
         <h1 className="font-display text-3xl text-[var(--brand)]">Leads CRM</h1>
-        <p className="text-sm text-[var(--muted)]">{leads.length} leads in pipeline</p>
+        <p className="text-sm text-[var(--muted)]">
+          {filtered.length} of {leads.length} leads in pipeline
+        </p>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {STATUSES.map((s) => (
-          <Link
-            key={s}
-            href={`/portal/leads?status=${s}${score ? `&score=${score}` : ""}`}
-            className={`rounded-md px-3 py-1 text-xs ${
-              (status || "all") === s
-                ? "bg-[var(--brand)] text-white"
-                : "border border-[var(--line)] bg-white"
-            }`}
-          >
-            {s.replaceAll("_", " ")}
-          </Link>
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {SCORES.map((s) => (
-          <Link
-            key={s}
-            href={`/portal/leads?score=${s}${status ? `&status=${status}` : ""}`}
-            className={`rounded-md px-3 py-1 text-xs ${
-              (score || "all") === s
-                ? "bg-[var(--accent)] text-white"
-                : "border border-[var(--line)] bg-white"
-            }`}
-          >
-            {s}
-          </Link>
-        ))}
-      </div>
+      <ListFilters
+        action="/portal/leads"
+        searchParams={sp}
+        searchPlaceholder="Search name, mobile, locality"
+        filters={[
+          {
+            name: "status",
+            label: "Status",
+            options: [
+              { value: "all", label: "All statuses" },
+              { value: "new", label: "New" },
+              { value: "contacted", label: "Contacted" },
+              { value: "interested", label: "Interested" },
+              { value: "qualified", label: "Qualified" },
+              { value: "site_visit_scheduled", label: "Site visit scheduled" },
+              { value: "negotiation", label: "Negotiation" },
+              { value: "quotation_sent", label: "Quotation sent" },
+              { value: "converted", label: "Converted" },
+              { value: "lost", label: "Lost" },
+            ],
+          },
+          {
+            name: "score",
+            label: "Score",
+            options: [
+              { value: "all", label: "All scores" },
+              { value: "hot", label: "Hot" },
+              { value: "warm", label: "Warm" },
+              { value: "cold", label: "Cold" },
+            ],
+          },
+          {
+            name: "source",
+            label: "Source",
+            options: [
+              { value: "all", label: "All sources" },
+              ...sources.map((s) => ({ value: s, label: s })),
+            ],
+          },
+        ]}
+      />
 
       <Card>
         <CardHeader>
           <CardTitle className="font-display">Pipeline</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
           <div className="table-wrap">
             <table className="data-table">
               <thead>
@@ -90,7 +103,7 @@ export default async function LeadsPage({
                 </tr>
               </thead>
               <tbody>
-                {leads.map((l) => (
+                {pageData.rows.map((l) => (
                   <tr key={l.id}>
                     <td>
                       <div className="font-medium">{l.name}</div>
@@ -102,9 +115,7 @@ export default async function LeadsPage({
                       </Badge>
                     </td>
                     <td className="capitalize">{l.status.replaceAll("_", " ")}</td>
-                    <td>
-                      {l.budget_max ? formatInr(Number(l.budget_max)) : "—"}
-                    </td>
+                    <td>{l.budget_max ? formatInr(Number(l.budget_max)) : "—"}</td>
                     <td>{l.source}</td>
                     <td>{formatDateTime(l.created_at)}</td>
                     <td>
@@ -117,6 +128,15 @@ export default async function LeadsPage({
               </tbody>
             </table>
           </div>
+          <ListPagination
+            pathname="/portal/leads"
+            searchParams={sp}
+            page={pageData.page}
+            totalPages={pageData.totalPages}
+            total={pageData.total}
+            from={pageData.from}
+            to={pageData.to}
+          />
         </CardContent>
       </Card>
     </div>
