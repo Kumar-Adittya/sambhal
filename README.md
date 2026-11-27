@@ -232,7 +232,8 @@ Portal: `/portal` · Admin: `/admin`
 |---|---|---|
 | Dev (PGlite) | `npm run dev` | Next on **3847**, no `DATABASE_URL` |
 | Dev (alias) | `npm run dev:safe` | Same as above |
-| Build | `npm run build` | `next build` + legacy SQL migrate if `DATABASE_URL` set |
+| Build | `npm run build` | SQL migrate via `scripts/migrate.mjs` (if `DATABASE_URL`) + `next build` — used by Vercel |
+| Postinstall | `npm run postinstall` | `prisma generate` (Vercel/CI) |
 | Start | `npm start` | Serve on **3847** |
 | Lint | `npm run lint` | ESLint |
 | Legacy migrate | `npm run migrate` | Apply `migrations/*.sql` via `scripts/migrate.mjs` |
@@ -341,15 +342,41 @@ npm start              # :3847
 
 Put TLS reverse proxy (Caddy / Nginx) in front.
 
-### C. Vercel / similar
+### C. Vercel (current deploy target)
 
-1. Connect `Kumar-Adittya/sambhal`.
-2. Set `DATABASE_URL` (+ optional WhatsApp / Supabase / n8n secrets).
-3. Build: `prisma generate && prisma migrate deploy && next build` (recommended) **or** `npm run build` for legacy SQL migrate.
-4. After first deploy, run `npm run prisma:seed` once if you want the 3 dummy clients, or rely on empty-DB app seed.
+This project is set up for **Vercel** (`vercel.json` + `npm run build`).
+
+1. Import GitHub repo `Kumar-Adittya/sambhal` (branch `main`).
+2. Framework preset: **Next.js** (auto).
+3. Add environment variables (Production + Preview):
+
+| Variable | Required on Vercel | Notes |
+|---|---|---|
+| `DATABASE_URL` | **Yes** | Postgres (Vercel Postgres, Neon, Supabase, etc.). Serverless cannot use PGlite. |
+| `WHATSAPP_ACCESS_TOKEN` | Optional | WhatsApp API |
+| `N8N_WEBHOOK_SECRET` | Optional | n8n webhooks |
+| `NEXT_PUBLIC_SUPABASE_URL` / `ANON_KEY` | Optional | Only if using Supabase client |
+| `SUPABASE_SERVICE_ROLE_KEY` | Optional | Server-only |
+
+4. Build command: `npm run build`  
+   - `postinstall` → `prisma generate`  
+   - build → `scripts/migrate.mjs` (full `migrations/*.sql`) when `DATABASE_URL` is set, then `next build`
+5. Redeploy after setting env vars.
+6. Demo data: on first request, empty DBs are seeded automatically (`ensureSeeded`).  
+   Optional Prisma seed (subset schema tooling): `DATABASE_URL="…" npm run prisma:seed`
+7. Open your Vercel URL from the Vercel dashboard → `/portal` and `/site/aura-estates`.
+
+**Vercel notes**
+
+- Always set `DATABASE_URL` — PGlite does not work on Vercel serverless.
+- Production build applies the **full SQL** migrations the app needs. Use Prisma (`npm run db:setup`) when you intentionally manage a Prisma-first database separately.
+- Port `3847` is local/Node only; Vercel provides its own HTTPS host.
 
 ### Post-deploy checklist
 
+- [ ] Vercel build is green with `DATABASE_URL` set  
+- [ ] SQL migrations applied during build  
+- [ ] `/portal` loads (demo seed runs if DB was empty)  
 - [ ] `/` marketing page loads  
 - [ ] `/portal` shows dealer dashboard  
 - [ ] `/site/aura-estates` (or your slug) published with brand colors  

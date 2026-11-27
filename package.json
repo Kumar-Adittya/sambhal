@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "env -u DATABASE_URL next dev -p 3847",
-    "build": "next build && node scripts/migrate.mjs",
+    "postinstall": "prisma generate",
+    "build": "node scripts/build.mjs",
     "start": "next start -p 3847",
     "lint": "next lint",
     "migrate": "node scripts/migrate.mjs",
