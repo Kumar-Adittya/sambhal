@@ -20,13 +20,12 @@ export default async function VisitsPage({
   const { page, pageSize } = parsePage(sp);
   const { account } = await getDealerContext();
   const visitsRaw = await getVisits(account.id);
-  const visits = visitsRaw.map((v) => ({
-    ...v,
-    scheduled_at:
-      v.scheduled_at instanceof Date
-        ? v.scheduled_at.toISOString()
-        : String(v.scheduled_at),
-  }));
+  const visits = visitsRaw.map((v) => {
+    const raw = v.scheduled_at as unknown;
+    const scheduled_at =
+      raw instanceof Date ? raw.toISOString() : String(raw ?? "");
+    return { ...v, scheduled_at };
+  });
 
   const filtered = visits.filter((v) => {
     if (status !== "all" && v.status !== status) return false;
