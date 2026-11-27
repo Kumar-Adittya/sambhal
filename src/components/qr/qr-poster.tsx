@@ -39,15 +39,22 @@ export function QrPoster({
   const image =
     data.propertyImage ||
     "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=900&q=80";
-  const title =
-    data.listingTitle || data.heroTitle || data.businessName || "Scan for details";
-  const subtitle = [
-    data.listingCode,
-    data.listingLocality || data.city,
-    data.listingType,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const isProperty = data.kind === "property" && Boolean(data.listingTitle);
+  const scanLabel = isProperty
+    ? "Scan for property"
+    : data.kind === "visiting_card"
+      ? "Scan visiting card"
+      : "Scan microsite";
+  const title = isProperty
+    ? data.listingTitle!
+    : data.kind === "visiting_card"
+      ? data.ownerName || data.businessName || "Dealer contact"
+      : data.businessName || data.heroTitle || "Visit our microsite";
+  const subtitle = isProperty
+    ? [data.listingCode, data.listingLocality || data.city, data.listingType]
+        .filter(Boolean)
+        .join(" · ")
+    : [data.city, data.phone || data.whatsapp].filter(Boolean).join(" · ");
 
   if (data.templateId === "board") {
     return (
@@ -74,15 +81,19 @@ export function QrPoster({
           </div>
           <div className="flex items-end justify-between gap-4">
             <div className="min-w-0 flex-1">
-              <p className="text-xs uppercase tracking-wide text-white/70">{data.kind}</p>
+              <p className="text-xs uppercase tracking-wide text-white/70">{scanLabel}</p>
               <h3 className="mt-1 font-display text-2xl leading-tight">{title}</h3>
               {subtitle ? <p className="mt-1 text-sm text-white/80">{subtitle}</p> : null}
-              {data.listingPrice != null ? (
+              {isProperty && data.listingPrice != null ? (
                 <p className="mt-3 text-xl font-semibold" style={{ color: theme.soft }}>
                   {formatInr(data.listingPrice)}
                 </p>
               ) : null}
-              <p className="mt-3 text-xs text-white/70">Scan to open microsite details</p>
+              <p className="mt-3 text-xs text-white/70">
+                {isProperty
+                  ? "Opens property images & dealer details"
+                  : "Opens microsite with listings & contact"}
+              </p>
             </div>
             <div className="shrink-0 rounded-lg bg-white p-2 shadow-lg">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -134,13 +145,13 @@ export function QrPoster({
           <div className="flex flex-1 flex-col justify-between p-4">
             <div>
               <p className="text-[10px] uppercase tracking-[0.16em] text-[var(--muted)]">
-                Scan for property
+                {scanLabel}
               </p>
               <h3 className="mt-1 font-display text-lg leading-snug" style={{ color: accent }}>
                 {title}
               </h3>
               {subtitle ? <p className="mt-1 text-xs text-[var(--muted)]">{subtitle}</p> : null}
-              {data.listingPrice != null ? (
+              {isProperty && data.listingPrice != null ? (
                 <p className="mt-2 text-sm font-semibold">{formatInr(data.listingPrice)}</p>
               ) : null}
             </div>
@@ -193,7 +204,7 @@ export function QrPoster({
           </div>
         </div>
 
-        {data.listingPrice != null ? (
+        {isProperty && data.listingPrice != null ? (
           <p className="text-2xl font-semibold">{formatInr(data.listingPrice)}</p>
         ) : null}
 
@@ -210,12 +221,14 @@ export function QrPoster({
 
         <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--line)] p-3">
           <div className="min-w-0">
-            <p className="text-xs uppercase tracking-wide text-[var(--muted)]">Scan to open</p>
+            <p className="text-xs uppercase tracking-wide text-[var(--muted)]">{scanLabel}</p>
             <p className="mt-1 truncate font-mono text-[10px] text-[var(--muted)]">
               {data.targetUrl}
             </p>
             <p className="mt-2 text-xs text-[var(--muted)]">
-              Property images & full microsite details
+              {isProperty
+                ? "Property images & full microsite details"
+                : "Microsite listings, branding & contact"}
             </p>
           </div>
           <div className="shrink-0 rounded-md bg-white p-1 shadow-sm">
