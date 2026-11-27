@@ -26,12 +26,20 @@ export function ListFilters({
     ? searchParams[searchName]?.[0] || ""
     : searchParams[searchName] || "";
 
+  const managedKeys = new Set([searchName, ...filters.map((f) => f.name), "page"]);
+
   return (
     <form
       action={action}
       method="get"
       className="flex flex-col gap-3 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-3 md:flex-row md:flex-wrap md:items-end"
     >
+      {Object.entries(searchParams).map(([key, value]) => {
+        if (managedKeys.has(key) || value == null || value === "") return null;
+        const serialized = Array.isArray(value) ? value[0] : value;
+        if (!serialized) return null;
+        return <input key={key} type="hidden" name={key} value={serialized} />;
+      })}
       <div className="min-w-[180px] flex-1 space-y-1">
         <label className="text-xs font-medium text-[var(--muted)]" htmlFor={searchName}>
           Search

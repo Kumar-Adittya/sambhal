@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
+import { VisitsCalendar } from "@/components/visits/visits-calendar";
 import { matchesQuery, paginate, parsePage, spGet } from "@/lib/list-query";
 import { getVisits } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
@@ -15,15 +16,26 @@ export default async function VisitsPage({
   const sp = await searchParams;
   const q = spGet(sp, "q");
   const status = spGet(sp, "status", "all");
+  const date = spGet(sp, "date");
   const { page, pageSize } = parsePage(sp);
   const { account } = await getDealerContext();
-  const visits = await getVisits(account.id);
+  const visitsRaw = await getVisits(account.id);
+  const visits = visitsRaw.map((v) => ({
+    ...v,
+    scheduled_at:
+      v.scheduled_at instanceof Date
+        ? v.scheduled_at.toISOString()
+        : String(v.scheduled_at),
+  }));
 
   const filtered = visits.filter((v) => {
     if (status !== "all" && v.status !== status) return false;
+    if (date) {
+      const scheduled = String(v.scheduled_at).slice(0, 10);
+      if (scheduled !== date) return false;
+    }
     return matchesQuery([v.customer_name, v.customer_phone, v.listing_title, v.outcome], q);
   });
-  const upcoming = filtered.filter((v) => v.status === "scheduled").slice(0, 8);
   const pageData = paginate(filtered, page, pageSize);
 
   return (
@@ -32,6 +44,7 @@ export default async function VisitsPage({
         <h1 className="font-display text-3xl text-[var(--brand)]">Site visits</h1>
         <p className="text-sm text-[var(--muted)]">
           {filtered.length} of {visits.length} visits
+          {date ? ` · ${date}` : ""}
         </p>
       </div>
 
@@ -54,39 +67,21 @@ export default async function VisitsPage({
         ]}
       />
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
+      <div className="grid gap-4 lg:grid-cols-[2fr_3fr]">
+        <Card className="lg:sticky lg:top-4 lg:self-start">
           <CardHeader>
-            <CardTitle className="font-display">Calendar / upcoming</CardTitle>
+            <CardTitle className="font-display">Visit calendar</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
-            {upcoming.length === 0 ? (
-              <p className="text-sm text-[var(--muted)]">No upcoming visits in this filter.</p>
-            ) : (
-              upcoming.map((v) => (
-                <div key={v.id} className="rounded-lg border border-[var(--line)] p-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-medium">{v.customer_name}</p>
-                      <p className="text-xs text-[var(--muted)]">
-                        {formatDateTime(v.scheduled_at)} · {v.listing_title || "General visit"}
-                      </p>
-                      <p className="text-xs text-[var(--muted)]">{v.customer_phone}</p>
-                    </div>
-                    <Badge tone="brand">{v.status}</Badge>
-                  </div>
-                  <div className="mt-2">
-                    <VisitActions id={v.id} />
-                  </div>
-                </div>
-              ))
-            )}
+          <CardContent>
+            <VisitsCalendar visits={visits} selectedDate={date || undefined} searchParams={sp} />
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle className="font-display">Visit list</CardTitle>
+            <CardTitle className="font-display">
+              Visit list{date ? ` · ${date}` : ""}
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="table-wrap">
@@ -98,18 +93,25 @@ export default async function VisitsPage({
                     <th>Property</th>
                     <th>Status</th>
                     <th>Outcome</th>
+                    <th />
                   </tr>
                 </thead>
                 <tbody>
                   {pageData.rows.map((v) => (
                     <tr key={v.id}>
                       <td>{formatDateTime(v.scheduled_at)}</td>
-                      <td>{v.customer_name}</td>
+                      <td>
+                        <div className="font-medium">{v.customer_name}</div>
+                        <div className="text-xs text-[var(--muted)]">{v.customer_phone}</div>
+                      </td>
                       <td>{v.listing_title || "—"}</td>
                       <td>
                         <Badge>{v.status}</Badge>
                       </td>
                       <td>{v.outcome || "—"}</td>
+                      <td>
+                        {v.status === "scheduled" ? <VisitActions id={v.id} /> : null}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
