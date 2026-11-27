@@ -1,6 +1,8 @@
 "use client";
 
 import { Eye } from "lucide-react";
+import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import {
   getQuotationTemplate,
   QUOTATION_FIELD_LABELS,
@@ -184,9 +186,26 @@ export function QuotationTemplatePreviewModal({
   onUse: () => void;
 }) {
   const template = getQuotationTemplate(templateId);
-  return (
+
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [onClose]);
+
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/45 p-4"
+      style={{ top: 0, left: 0, right: 0, bottom: 0 }}
       role="dialog"
       aria-modal="true"
       aria-label={`${template.name} preview`}
@@ -227,6 +246,7 @@ export function QuotationTemplatePreviewModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
