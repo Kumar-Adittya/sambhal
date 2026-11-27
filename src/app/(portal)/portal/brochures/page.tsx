@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
 import { BrochureActions } from "@/components/portal/brochure-actions";
+import { ViewLink } from "@/components/portal/view-link";
 import { ensureSeeded, sql } from "@/lib/db";
 import { matchesQuery, paginate, parsePage, spGet } from "@/lib/list-query";
 import { getDealerContext } from "@/lib/session";
@@ -94,13 +94,11 @@ export default async function BrochuresPage({
                     <td>{b.title}</td>
                     <td>{b.download_count}</td>
                     <td>
-                      <Link
-                        className="text-[var(--brand)]"
+                      <ViewLink
                         href={`/site/${account.slug}/brochure/${b.public_token}`}
-                        target="_blank"
-                      >
-                        Open
-                      </Link>
+                        label={`View brochure ${b.title}`}
+                        external
+                      />
                     </td>
                   </tr>
                 ))}

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
+import { Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { QrPoster, type QrPosterData } from "@/components/qr/qr-poster";
 import { getQrTemplate } from "@/lib/qr-templates";
@@ -202,8 +203,16 @@ export function QrViewButton({ qrId }: { qrId: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
-        View
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        className="h-8 w-8 p-0"
+        aria-label="View QR poster"
+        title="View"
+        onClick={() => setOpen(true)}
+      >
+        <Eye className="h-4 w-4" />
       </Button>
       {open ? <QrViewDialog qrId={qrId} onClose={() => setOpen(false)} /> : null}
     </>

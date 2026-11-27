@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
+import { ViewLink } from "@/components/portal/view-link";
 import { matchesQuery, paginate, parsePage, spGet } from "@/lib/list-query";
 import { getQuotations } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
@@ -109,9 +110,10 @@ export default async function QuotationsPage({
                     </td>
                     <td>{formatDate(item.validity_date)}</td>
                     <td>
-                      <Button asChild size="sm" variant="ghost">
-                        <Link href={`/portal/quotations/${item.id}`}>Open</Link>
-                      </Button>
+                      <ViewLink
+                        href={`/portal/quotations/${item.id}`}
+                        label={`View ${item.quotation_number}`}
+                      />
                     </td>
                   </tr>
                 ))}
