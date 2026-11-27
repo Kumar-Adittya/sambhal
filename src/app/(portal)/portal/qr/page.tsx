@@ -34,16 +34,14 @@ export default async function QrPage({
     );
   });
   const pageData = paginate(filtered, page, pageSize);
-  const kinds = Array.from(new Set(codes.map((c) => c.kind).filter(Boolean))).sort();
 
   return (
     <div className="space-y-6 animate-rise">
       <div>
         <h1 className="font-display text-3xl text-[var(--ink)]">QR codes</h1>
         <p className="text-[var(--muted)]">
-          Create poster templates, preview before choosing, then view and download JPEG or PDF.
-          Scanning opens the property microsite with images and dealer details. {filtered.length}{" "}
-          matching.
+          Create a Property, Microsite, or Visiting card QR. Preview poster templates, then view and
+          download JPEG or PDF. Scanning opens the matching microsite URL. {filtered.length} matching.
         </p>
       </div>
 
@@ -54,15 +52,17 @@ export default async function QrPage({
         filters={[
           {
             name: "kind",
-            label: "Kind",
+            label: "Filter kind",
             options: [
               { value: "all", label: "All kinds" },
-              ...kinds.map((k) => ({ value: k, label: k.replace(/_/g, " ") })),
+              { value: "property", label: "Property" },
+              { value: "microsite", label: "Microsite" },
+              { value: "visiting_card", label: "Visiting card" },
             ],
           },
           {
             name: "template",
-            label: "Template",
+            label: "Filter template",
             options: [
               { value: "all", label: "All templates" },
               { value: "classic", label: "Classic flyer" },

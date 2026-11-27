@@ -1,13 +1,46 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { Building2, CreditCard, Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { QrTemplatePicker } from "@/components/qr/qr-template-preview";
 import { QrViewDialog } from "@/components/qr/qr-view-dialog";
 import type { QrTemplateId } from "@/lib/qr-templates";
+
+type QrKind = "property" | "microsite" | "visiting_card";
+
+const KIND_OPTIONS: {
+  id: QrKind;
+  label: string;
+  blurb: string;
+  icon: typeof Building2;
+  defaultTemplate: QrTemplateId;
+}[] = [
+  {
+    id: "property",
+    label: "Property",
+    blurb: "Opens one listing with photos, price, and enquiry CTAs.",
+    icon: Building2,
+    defaultTemplate: "classic",
+  },
+  {
+    id: "microsite",
+    label: "Microsite",
+    blurb: "Opens your full dealer microsite home page.",
+    icon: Globe,
+    defaultTemplate: "board",
+  },
+  {
+    id: "visiting_card",
+    label: "Visiting card",
+    blurb: "Dealer contact card that scans to your microsite.",
+    icon: CreditCard,
+    defaultTemplate: "card",
+  },
+];
 
 export function QrCreateForm({
   slug,
@@ -17,27 +50,28 @@ export function QrCreateForm({
   listings: { id: string; title: string }[];
 }) {
   const router = useRouter();
-  const [kind, setKind] = useState<"property" | "microsite" | "visiting_card">("property");
+  const [kind, setKind] = useState<QrKind>("property");
   const [templateId, setTemplateId] = useState<QrTemplateId>("classic");
   const [listingId, setListingId] = useState(listings[0]?.id || "");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdId, setCreatedId] = useState<string | null>(null);
 
-  const suggestedUrl = useMemo(() => {
-    if (kind === "property" && listingId) return `/site/${slug}/property/${listingId}`;
-    return `/site/${slug}`;
-  }, [kind, listingId, slug]);
-
-  const [targetUrl, setTargetUrl] = useState(suggestedUrl);
-
-  function onKindChange(next: typeof kind) {
-    setKind(next);
-    if (next === "property" && listingId) {
-      setTargetUrl(`/site/${slug}/property/${listingId}`);
-    } else {
-      setTargetUrl(`/site/${slug}`);
+  function targetFor(nextKind: QrKind, nextListingId: string) {
+    if (nextKind === "property" && nextListingId) {
+      return `/site/${slug}/property/${nextListingId}`;
     }
+    return `/site/${slug}`;
+  }
+
+  const [targetUrl, setTargetUrl] = useState(targetFor("property", listingId));
+  const selectedKind = KIND_OPTIONS.find((k) => k.id === kind) || KIND_OPTIONS[0];
+
+  function onKindChange(next: QrKind) {
+    const meta = KIND_OPTIONS.find((k) => k.id === next) || KIND_OPTIONS[0];
+    setKind(next);
+    setTemplateId(meta.defaultTemplate);
+    setTargetUrl(targetFor(next, listingId));
   }
 
   async function submit(e: React.FormEvent) {
@@ -70,37 +104,62 @@ export function QrCreateForm({
   return (
     <>
       <form onSubmit={submit} className="space-y-4">
-        <div className="space-y-1.5">
-          <Label>QR poster template</Label>
+        <div className="space-y-2">
+          <Label>QR kind</Label>
           <p className="text-xs text-[var(--muted)]">
+            Choose what the scan opens — property page, full microsite, or visiting card.
+          </p>
+          <div className="grid gap-2">
+            {KIND_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              const selected = kind === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onKindChange(opt.id)}
+                  className={`flex items-start gap-3 rounded-lg border p-3 text-left transition ${
+                    selected
+                      ? "border-[var(--brand)] bg-[var(--brand-soft)]"
+                      : "border-[var(--line)] hover:border-[var(--brand)]"
+                  }`}
+                >
+                  <span
+                    className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md ${
+                      selected ? "bg-[var(--brand)] text-white" : "bg-[var(--surface-2)] text-[var(--brand)]"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium">{opt.label}</span>
+                    <span className="mt-0.5 block text-[11px] text-[var(--muted)]">{opt.blurb}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label>Poster template</Label>
+          <p className="text-xs text-[var(--muted)]">
+            Suggested for {selectedKind.label}:{" "}
+            <span className="font-medium text-[var(--ink)]">{selectedKind.defaultTemplate}</span>.
             Preview with the eye icon before choosing.
           </p>
           <QrTemplatePicker value={templateId} onChange={setTemplateId} />
         </div>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="kind">Kind</Label>
-          <select
-            id="kind"
-            value={kind}
-            onChange={(e) => onKindChange(e.target.value as typeof kind)}
-            className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
-          >
-            <option value="property">Property</option>
-            <option value="microsite">Microsite</option>
-            <option value="visiting_card">Visiting card</option>
-          </select>
-        </div>
-
         {kind === "property" && (
           <div className="space-y-1.5">
-            <Label htmlFor="listing_id">Property</Label>
+            <Label htmlFor="create_listing_id">Property</Label>
             <select
-              id="listing_id"
+              id="create_listing_id"
               value={listingId}
               onChange={(e) => {
                 setListingId(e.target.value);
-                setTargetUrl(`/site/${slug}/property/${e.target.value}`);
+                setTargetUrl(targetFor("property", e.target.value));
               }}
               className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
               required
@@ -118,22 +177,41 @@ export function QrCreateForm({
           </div>
         )}
 
+        {kind === "microsite" && (
+          <div className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-3 text-xs text-[var(--muted)]">
+            Scan opens <span className="font-mono text-[var(--ink)]">/site/{slug}</span> — your
+            published microsite with listings and branding.
+          </div>
+        )}
+
+        {kind === "visiting_card" && (
+          <div className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-3 text-xs text-[var(--muted)]">
+            Prints as a dealer contact card. Scan still opens{" "}
+            <span className="font-mono text-[var(--ink)]">/site/{slug}</span> so customers see your
+            microsite details.
+          </div>
+        )}
+
         <div className="space-y-1.5">
-          <Label htmlFor="target_url">Target URL (scanned)</Label>
+          <Label htmlFor="create_target_url">Target URL (scanned)</Label>
           <Input
-            id="target_url"
+            id="create_target_url"
             value={targetUrl}
             onChange={(e) => setTargetUrl(e.target.value)}
             required
           />
-          <p className="text-[11px] text-[var(--muted)]">
-            Opens property images and microsite dealer details when scanned.
-          </p>
+          <p className="text-[11px] text-[var(--muted)]">{selectedKind.blurb}</p>
         </div>
 
         {error && <p className="text-sm text-red-600">{error}</p>}
-        <Button type="submit" disabled={pending || (kind === "property" && !listingId)} className="w-full">
-          {pending ? "Creating…" : "Create QR"}
+        <Button
+          type="submit"
+          disabled={pending || (kind === "property" && !listingId)}
+          className="w-full"
+        >
+          {pending
+            ? "Creating…"
+            : `Create ${selectedKind.label} QR`}
         </Button>
       </form>
 
