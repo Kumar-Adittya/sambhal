@@ -357,14 +357,11 @@ export async function seedDemoData() {
       [accountId],
     );
 
-    await sql(
-      `insert into automation_rules (account_id, name, trigger_key, wait_hours, template_name, max_attempts)
-       values
-       ($1,'No reply after enquiry','enquiry_no_reply',24,'followup_day1',3),
-       ($1,'Quotation silence','quotation_no_reply',48,'quotation_nudge',2),
-       ($1,'Post visit nurture','visit_completed_no_decision',72,'visit_followup',3)`,
-      [accountId],
+    const { ensureStandardAutomationRules, seedDemoAutomationLogs } = await import(
+      "./automation-install"
     );
+    await ensureStandardAutomationRules(accountId);
+    await seedDemoAutomationLogs(accountId);
 
     await sql(
       `insert into brochures (account_id, listing_id, public_token, download_count)

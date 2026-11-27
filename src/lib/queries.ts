@@ -243,9 +243,18 @@ export async function getAutomationRules(accountId: string) {
     wait_hours: number;
     template_name: string | null;
     enabled: boolean;
+    template_key: string | null;
+    category: string | null;
+    description: string | null;
+    channel: string | null;
+    max_attempts: number;
+    stop_on: string[] | null;
+    config: Record<string, unknown> | null;
   }>(
-    `select id, name, trigger_key, wait_hours, template_name, enabled
-     from automation_rules where account_id=$1 order by created_at`,
+    `select id, name, trigger_key, wait_hours, template_name, enabled,
+            template_key, category, description, channel, max_attempts, stop_on, config
+     from automation_rules where account_id=$1
+     order by category nulls last, name`,
     [accountId],
   );
 }
@@ -259,13 +268,20 @@ export async function getAutomationLogs(accountId: string) {
     detail: string | null;
     created_at: string;
     rule_name: string | null;
+    template_key: string | null;
+    trigger_event: string | null;
+    channel: string | null;
+    message_preview: string | null;
+    lead_name: string | null;
+    next_action: string | null;
+    explanation: Record<string, unknown> | null;
   }>(
-    `select l.*, r.name as rule_name
+    `select l.*, r.name as rule_name, r.template_key
      from automation_execution_logs l
      left join automation_rules r on r.id = l.rule_id
      where l.account_id=$1
      order by l.created_at desc
-     limit 50`,
+     limit 80`,
     [accountId],
   );
 }

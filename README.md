@@ -40,6 +40,15 @@ In **Portal → Quotations → New quotation**:
 4. Fill template fields, then **Save** or **Save & send on WhatsApp** (opens `wa.me`).
 5. On the quotation page, download **Excel** (`.xlsx`) or **Word** (`.docx`).
 
+### Automations
+
+In **Portal → Automations**:
+
+1. All standard rules install automatically (leads, WhatsApp, visits, callbacks, quotations, inventory, campaigns, scoring, conversion).
+2. Add more from the **Rule template** dropdown (grouped by category) or create a custom rule.
+3. Click a rule for an explained view (when it runs, what it does, steps, sample message).
+4. Expand any execution log for a step-by-step explained view of that run.
+
 Demo dealers (switch from the portal header):
 
 | Dealer | Microsite | Template |
