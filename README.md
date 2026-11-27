@@ -2,7 +2,7 @@
 
 Sambhal is a multi-tenant SaaS for Indian property dealers. Each dealer gets a branded public microsite, inventory CRM, WhatsApp inbox, site visits, quotations, QR posters, campaigns, automations, and a super-admin overview — from one Next.js app.
 
-This repository is the greenfield implementation of that product. Schema names and RPCs are kept compatible with the broader Sambhal platform so production cutover can merge rather than rename.
+Schema names stay compatible with the broader Sambhal platform so production cutover can merge rather than rename.
 
 | Surface | Path | Purpose |
 |---|---|---|
@@ -11,51 +11,85 @@ This repository is the greenfield implementation of that product. Schema names a
 | Public microsite | `/site/[slug]/*` | Customer-facing dealer website |
 | Super admin | `/admin` | Cross-dealer ops console |
 
-**Canonical Git remote:** `https://github.com/Kumar-Adittya/sambhal.git` (`main`)
+**GitHub:** [Kumar-Adittya/sambhal](https://github.com/Kumar-Adittya/sambhal) (`main`)
 
 ---
 
 ## Table of contents
 
-1. [Product context](#product-context)
-2. [Features (complete map)](#features-complete-map)
-3. [Tech stack](#tech-stack)
-4. [Repository map](#repository-map)
-5. [Demo dealers](#demo-dealers)
-6. [Run locally](#run-locally)
-7. [Environment & secrets](#environment--secrets)
-8. [Database & migrations](#database--migrations)
-9. [Deployment](#deployment)
-10. [Feature playbooks](#feature-playbooks)
-11. [API overview](#api-overview)
-12. [n8n workflows](#n8n-workflows)
-13. [Security notes](#security-notes)
-14. [Further docs](#further-docs)
+1. [Quick start](#quick-start)
+2. [Product context](#product-context)
+3. [Features](#features)
+4. [Tech stack](#tech-stack)
+5. [Repository map](#repository-map)
+6. [Demo dealers (3 clients)](#demo-dealers-3-clients)
+7. [Run locally](#run-locally)
+8. [Environment & secrets](#environment--secrets)
+9. [Database — Prisma & legacy SQL](#database--prisma--legacy-sql)
+10. [Deployment](#deployment)
+11. [Feature playbooks](#feature-playbooks)
+12. [API overview](#api-overview)
+13. [n8n workflows](#n8n-workflows)
+14. [Security notes](#security-notes)
+15. [Further docs](#further-docs)
+
+---
+
+## Quick start
+
+### A. Explore without Postgres (PGlite demo)
+
+```bash
+git clone https://github.com/Kumar-Adittya/sambhal.git
+cd sambhal
+npm install
+npm run dev
+```
+
+Open:
+
+- Portal → [http://127.0.0.1:3847/portal](http://127.0.0.1:3847/portal)
+- Microsite → [http://127.0.0.1:3847/site/aura-estates](http://127.0.0.1:3847/site/aura-estates)
+
+`npm run dev` unsets `DATABASE_URL` and uses in-memory **PGlite** with auto SQL migrations + demo seed.
+
+### B. Postgres + Prisma (3 dummy clients)
+
+```bash
+cp .env.example .env
+# set DATABASE_URL=postgresql://USER:PASS@HOST:5432/sambhal
+
+npm install
+npm run db:setup          # prisma migrate deploy + seed 3 clients
+npm run build && npm start
+```
+
+See [Database — Prisma & legacy SQL](#database--prisma--legacy-sql) and [`prisma/README.md`](prisma/README.md).
 
 ---
 
 ## Product context
 
-**Problem:** Property dealers need a professional online presence, inventory control, lead follow-up, WhatsApp conversations, site-visit scheduling, and quotations — usually spread across tools.
+**Problem:** Dealers juggle inventory, WhatsApp, visits, quotations, and a weak online presence across tools.
 
 **What Sambhal provides:**
 
 - One account (`account_id`) per dealer — all data is tenant-scoped
-- Public microsite that shares inventory with the portal (same listings, different UI)
-- Demo mode with three seeded dealers (no secrets required to explore)
-- Optional production wiring to Postgres / Supabase and WhatsApp / n8n secrets
+- Public microsite that shares the same inventory as the portal
+- Three seeded demo dealers (no secrets required to explore)
+- Optional Postgres / Supabase / WhatsApp / n8n wiring for production
 
-**Design principles baked into this codebase:**
+**Design principles:**
 
 - Switching microsite templates never deletes inventory
 - Manual listings are protected from sheet/CSV sync deactivation
 - WhatsApp tokens stay server-side only
-- Portal listings use search + filters + pagination
-- Automations and QR/quotation templates are previewable before use
+- Listings use search, filters, and pagination
+- Automations, quotation styles, and QR posters are previewable before use
 
 ---
 
-## Features (complete map)
+## Features
 
 ### Portal modules
 
@@ -70,10 +104,10 @@ This repository is the greenfield implementation of that product. Schema names a
 | Site visits | `/portal/visits` | Color-coded calendar (40/60 layout), outcomes |
 | Callbacks | `/portal/callbacks` | Callback queue and status |
 | Quotations | `/portal/quotations` | Templates, inventory pick, WhatsApp, Excel/Word |
-| Microsite studio | `/portal/microsite` | Template, colors, images, content, publish |
+| Microsite studio | `/portal/microsite` | Template, color pickers, images, content, publish |
 | Comparisons | `/portal/compare` | Shareable property comparison links |
 | Brochures | `/portal/brochures` | Shareable brochure tokens |
-| QR codes | `/portal/qr` | 3 poster templates, View, JPEG/PDF, scan tracking |
+| QR codes | `/portal/qr` | Kinds + poster templates, View, JPEG/PDF, scan tracking |
 | Campaigns | `/portal/campaigns` | UTM / campaign spend and events |
 | Reports | `/portal/reports` | Charts and website event breakdowns |
 | Settings | `/portal/settings` | Dealer profile / account settings |
@@ -83,22 +117,42 @@ This repository is the greenfield implementation of that product. Schema names a
 
 | Route | Purpose |
 |---|---|
-| `/site/[slug]` | Home (Luxury / Marketplace / Professional templates) |
+| `/site/[slug]` | Home — Luxury / Marketplace / Professional |
 | `/site/[slug]/search` | Search / filter listings |
 | `/site/[slug]/property/[id]` | Property detail — images, specs, dealer, CTAs |
 | `/site/[slug]/compare/[token]` | Public comparison |
 | `/site/[slug]/brochure/[token]` | Public brochure |
 
-CTAs on microsites: WhatsApp chat, schedule site visit, request callback, get quotation, enquiry form (with consent).
+CTAs: WhatsApp, schedule site visit, request callback, get quotation, enquiry form (consent required).
 
-### Cross-cutting capabilities
+### QR system (kinds × templates)
 
-- **Multi-tenant isolation** via `account_id` on every dealer-owned row
-- **Demo dealer switcher** in the portal header
-- **List toolbars** — search, filters, pagination on listings
-- **Lead scoring** with explanation on lead detail
-- **Website events** — page views, QR scans, CTAs, form submits
-- **Compatible SQL migrations** under `migrations/`
+**Kinds** (what the scan opens) — always-visible cards in Create QR:
+
+| Kind | Opens |
+|---|---|
+| Property | One listing page with photos, price, CTAs |
+| Microsite | Full dealer microsite home |
+| Visiting card | Contact-card poster → microsite URL |
+
+**Poster templates** (print layout) — preview with eye icon before choosing:
+
+| Template | Best for |
+|---|---|
+| Classic flyer | Handouts / desks |
+| Outdoor board | Gates / hoardings |
+| Visiting card | Pocket networking cards |
+
+Listing **View** → poster with property image + dealer/microsite details → download **JPEG** or **PDF**. Scans use `?qr=` and increment scan count.
+
+### Cross-cutting
+
+- Multi-tenant isolation via `account_id`
+- Demo dealer switcher in the portal header
+- List toolbars (search, filters, pagination)
+- Lead scoring with explanation
+- Website events (page views, QR scans, CTAs, form submits)
+- Dual DB paths: **Prisma** (Postgres) or **PGlite / legacy SQL**
 
 ---
 
@@ -108,52 +162,59 @@ CTAs on microsites: WhatsApp chat, schedule site visit, request callback, get qu
 |---|---|
 | App | Next.js App Router, React 19, TypeScript |
 | UI | Tailwind CSS + Radix / shadcn-style primitives |
-| Local DB | **PGlite** (in-memory) when `DATABASE_URL` is unset |
-| Production DB | Postgres via `DATABASE_URL` (`cursor-app.json` requests Postgres on Cursor Apps) |
+| Local demo DB | **PGlite** when `DATABASE_URL` is unset |
+| Production DB | **Postgres** via `DATABASE_URL` |
+| ORM / migrate | **Prisma 5** (`prisma/`) for Postgres schema + seed |
 | QR / exports | `qrcode`, `html2canvas`, `jspdf`, `xlsx`, `docx` |
-| Automations | In-app rule engine + importable n8n JSON stubs |
+| Automations | In-app rules + n8n JSON stubs |
 | Charts | Recharts |
 
-**Dev port:** `3847` (avoids clashing with 3000 / 5173).
+**Dev / prod port:** `3847`
 
 ---
 
 ## Repository map
 
 ```
-├── migrations/           SQL schema (001–005), applied on boot (PGlite) or build (Postgres)
-├── n8n/workflows/        Importable n8n workflow JSON
-├── docs/                 Architecture + phase reports
+├── prisma/
+│   ├── schema.prisma              Prisma models (Postgres)
+│   ├── seed.ts                    3 dummy clients
+│   ├── migrations/                Prisma SQL migrations
+│   └── README.md                  Prisma how-to
+├── migrations/                    Legacy SQL (001–005) for PGlite / migrate.mjs
+├── n8n/workflows/                 Importable n8n workflow JSON
+├── docs/                          Architecture + phase reports
 ├── scripts/
-│   ├── migrate.mjs       Apply migrations when DATABASE_URL is set
-│   └── seed.ts           Demo seed entry (also auto-runs when DB empty)
-├── cursor/               Cursor Apps identity helpers (published private/team apps)
-├── cursor-app.json       { "database": "postgres" }
+│   ├── migrate.mjs                Legacy SQL apply when DATABASE_URL is set
+│   └── seed.ts                    Legacy seed entry
+├── cursor/                        Cursor Apps identity helpers
+├── cursor-app.json                { "database": "postgres" }
+├── .env.example                   DATABASE_URL template for Prisma
 ├── src/
-│   ├── app/
-│   │   ├── (portal)/portal/   Dealer portal pages
-│   │   ├── (admin)/admin/     Super admin
-│   │   ├── site/[slug]/       Public microsites
-│   │   └── api/               REST handlers
-│   ├── components/            Portal, microsite, QR, quotation UI
-│   └── lib/                   DB, session, queries, seeds, templates
+│   ├── app/(portal)/portal/       Dealer portal
+│   ├── app/(admin)/admin/         Super admin
+│   ├── app/site/[slug]/           Public microsites
+│   ├── app/api/                   REST handlers
+│   ├── components/                Portal, microsite, QR, quotation UI
+│   └── lib/                       DB, session, queries, seeds, templates
 └── package.json
 ```
 
 ---
 
-## Demo dealers
+## Demo dealers (3 clients)
 
-Switch dealers from the portal header. Sample inventory, leads, visits, QR codes, and microsite content are seeded automatically.
+Same three clients are used by PGlite auto-seed and Prisma seed. Switch from the portal header.
 
-| Dealer | Slug | Microsite template | Open |
-|---|---|---|---|
-| Aura Estates | `aura-estates` | Luxury | `/site/aura-estates` |
-| NestFind Realty | `nestfind` | Marketplace | `/site/nestfind` |
-| Sharma Properties | `sharma-properties` | Professional | `/site/sharma-properties` |
+| Dealer | Slug | City | Microsite | Open |
+|---|---|---|---|---|
+| Aura Estates | `aura-estates` | Mumbai | Luxury | `/site/aura-estates` |
+| NestFind Realty | `nestfind` | Pune | Marketplace | `/site/nestfind` |
+| Sharma Properties | `sharma-properties` | Delhi | Professional | `/site/sharma-properties` |
 
-Portal entry: `/portal`  
-Admin: `/admin`
+Each seeded client includes: profile, WhatsApp config, published microsite, listings, a hot lead, visit, callback, campaign, and **Property / Microsite / Visiting card** QR rows.
+
+Portal: `/portal` · Admin: `/admin`
 
 ---
 
@@ -161,164 +222,146 @@ Admin: `/admin`
 
 ### Requirements
 
-- Node.js 20+ recommended
+- Node.js 20+
 - npm
+- Postgres only if using Prisma (`npm run db:setup`)
 
-### Install & develop
-
-```bash
-npm install
-npm run dev
-```
-
-Open [http://127.0.0.1:3847](http://127.0.0.1:3847).
-
-`npm run dev` unsets `DATABASE_URL` so the app uses **PGlite** with auto-migrations + demo seed. No Postgres install required for local exploration.
-
-### Other scripts
+### Scripts
 
 | Script | Command | Purpose |
 |---|---|---|
-| Dev (safe / PGlite) | `npm run dev` or `npm run dev:safe` | Next on port 3847 without `DATABASE_URL` |
-| Production build | `npm run build` | `next build` + migrate when `DATABASE_URL` is set |
-| Start | `npm start` | Serve built app on 3847 |
-| Migrate only | `npm run migrate` | Apply `migrations/*.sql` to Postgres |
+| Dev (PGlite) | `npm run dev` | Next on **3847**, no `DATABASE_URL` |
+| Dev (alias) | `npm run dev:safe` | Same as above |
+| Build | `npm run build` | `next build` + legacy SQL migrate if `DATABASE_URL` set |
+| Start | `npm start` | Serve on **3847** |
 | Lint | `npm run lint` | ESLint |
-| Seed | `npm run seed` | Re-run demo seed (when wired to DB) |
+| Legacy migrate | `npm run migrate` | Apply `migrations/*.sql` via `scripts/migrate.mjs` |
+| Legacy seed | `npm run seed` | `tsx scripts/seed.ts` |
+| Prisma generate | `npm run prisma:generate` | Regenerate Prisma Client |
+| Prisma migrate (dev) | `npm run prisma:migrate` | `prisma migrate dev` |
+| Prisma deploy | `npm run prisma:deploy` | `prisma migrate deploy` |
+| Prisma seed | `npm run prisma:seed` | Seed / skip-existing 3 clients |
+| Prisma Studio | `npm run prisma:studio` | Browse Postgres data |
+| DB setup | `npm run db:setup` | `migrate deploy` + `db seed` |
 
-### Local with real Postgres (optional)
+### Local with Postgres + Prisma
 
 ```bash
-export DATABASE_URL="postgres://USER:PASS@HOST:5432/DB"
-npm run migrate
+cp .env.example .env
+# DATABASE_URL="postgresql://postgres:postgres@localhost:5432/sambhal?schema=public"
+
+npm install
+npm run db:setup
+npx prisma generate
 npm run build
 npm start
 ```
-
-If the database is empty, seed runs on first request via `ensureSeeded()`.
 
 ---
 
 ## Environment & secrets
 
-Never paste secret values into chat, commits, or client code.
+Never paste secret values into chat, commits, or client bundles. Copy `.env.example` → `.env` for local Prisma only (`.env` is gitignored).
 
 | Variable | Required | Where used |
 |---|---|---|
-| `DATABASE_URL` | Prod / Cursor Apps | Postgres connection; omit locally for PGlite |
-| `DATABASE_URL_UNPOOLED` | Optional | Used by migrate script if set |
-| `WHATSAPP_ACCESS_TOKEN` | Optional | Server WhatsApp API calls |
-| `N8N_WEBHOOK_SECRET` | Optional | Verify n8n webhook signatures |
-| `NEXT_PUBLIC_SUPABASE_URL` | Optional | Supabase client wiring |
+| `DATABASE_URL` | Prisma / prod Postgres | Connection string; omit for PGlite demo |
+| `DATABASE_URL_UNPOOLED` | Optional | Legacy migrate script if set |
+| `WHATSAPP_ACCESS_TOKEN` | Optional | Server WhatsApp API |
+| `N8N_WEBHOOK_SECRET` | Optional | Verify n8n webhooks |
+| `NEXT_PUBLIC_SUPABASE_URL` | Optional | Supabase client |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Optional | Public Supabase key |
 | `SUPABASE_SERVICE_ROLE_KEY` | Optional | Server-only Supabase admin |
 
-**Local / demo:** works with sample data and no secrets.  
-**Cursor Apps:** bind secrets in the publish / Secrets UI; declare names with the platform bind flow — values never land in this VM.
+**Demo:** no secrets needed.  
+**Cursor Apps:** bind secrets in the platform Secrets UI — values never land in this repo.
 
 ---
 
-## Database & migrations
+## Database — Prisma & legacy SQL
 
-### Option A — Prisma (Postgres, recommended for real DB + dummy clients)
+### Option A — Prisma (recommended for real Postgres)
 
-Schema: `prisma/schema.prisma` · Migrations: `prisma/migrations/` · Seed: `prisma/seed.ts`
+| Piece | Path |
+|---|---|
+| Schema | `prisma/schema.prisma` |
+| Migrations | `prisma/migrations/` |
+| Seed (3 clients) | `prisma/seed.ts` |
+| Guide | [`prisma/README.md`](prisma/README.md) |
 
 ```bash
-cp .env.example .env   # set DATABASE_URL to your Postgres
-npm install
-npm run db:setup       # prisma migrate deploy + seed 3 dummy clients
+cp .env.example .env      # set DATABASE_URL
+npm run db:setup          # deploy + seed
 ```
 
-| Script | Purpose |
-|---|---|
-| `npm run prisma:migrate` | `prisma migrate dev` (create/apply in development) |
-| `npm run prisma:deploy` | `prisma migrate deploy` (CI / production) |
-| `npm run prisma:seed` | Seed 3 demo clients (skips existing slugs) |
-| `npm run prisma:studio` | Open Prisma Studio |
-| `npm run db:setup` | Deploy migrations + seed |
+Models cover accounts, dealer profiles, microsite, listings, leads, visits, callbacks, QR codes (`template_id`: classic \| board \| card), campaigns, and related config.
 
-**Dummy clients (Prisma seed):**
+> **Important:** Use **either** Prisma migrations **or** the legacy `migrations/*.sql` folder on a given empty database — table names overlap. Do not apply both.
 
-| Slug | Business | City | Template |
-|---|---|---|---|
-| `aura-estates` | Aura Estates | Mumbai | Luxury |
-| `nestfind` | NestFind Realty | Pune | Marketplace |
-| `sharma-properties` | Sharma Properties | Delhi | Professional |
+### Option B — Legacy SQL + PGlite
 
-Each gets profile, WhatsApp config, published microsite, 3 listings, lead, visit, callback, campaign, and Property / Microsite / Visiting card QR codes.
-
-Details: [`prisma/README.md`](prisma/README.md)
-
-> Use **either** Prisma migrations **or** the legacy SQL folder on a given database — table names overlap. Do not run both on an empty DB.
-
-### Option B — Legacy SQL + PGlite / migrate.mjs
-
-Migrations run in filename order under `migrations/`:
+Used automatically by `npm run dev` (PGlite) and optionally by `scripts/migrate.mjs` when `DATABASE_URL` is set on build.
 
 | File | Contents |
 |---|---|
-| `001_foundation.sql` | Accounts, profiles, listings, leads, visits, microsite, QR, campaigns, events, … |
+| `001_foundation.sql` | Core + dealer + CRM + QR + campaigns |
 | `002_compat_rpcs.sql` | Compatibility RPC stubs |
-| `003_quotation_builder.sql` | Quotation builder fields / tables |
-| `004_automation_explained.sql` | Automation catalog / explained execution support |
-| `005_qr_templates.sql` | `property_qr_codes.template_id` (`classic` \| `board` \| `card`) |
+| `003_quotation_builder.sql` | Quotation fields / templates |
+| `004_automation_explained.sql` | Automation explained logs |
+| `005_qr_templates.sql` | QR `template_id` column |
 
-**PGlite:** every cold start applies all SQL files, then seeds if `accounts` is empty.  
-**Postgres (legacy):** `scripts/migrate.mjs` records applied files in `schema_migrations` (on `npm run build` / `npm run migrate`).
-
-Tenant key for almost all dealer data: `account_id`.
+PGlite: cold start applies all SQL, then seeds if `accounts` is empty.  
+Tenant key: `account_id`.
 
 ---
 
 ## Deployment
 
-### A. Cursor Apps (recommended for this project)
+### A. Cursor Apps (recommended)
 
-1. Ensure the app builds and runs locally (`npm run build` with or without `DATABASE_URL`).
-2. Commit and push to `main` (this repo already tracks GitHub).
-3. Use **Publish** from the Cursor agent / Apps UI for this project folder.
-4. Choose visibility: **private**, **team**, or **public**.
-5. `cursor-app.json` requests Postgres (`"database": "postgres"`). When enabled for the account, the platform sets `DATABASE_URL` at build/runtime; migrations run in the build script.
-6. For Prisma on that Postgres (optional): after `DATABASE_URL` is available, run `npm run db:setup` once (migrate + 3 dummy clients), or wire `prisma migrate deploy` into your release job.
-7. Bind optional secrets (`WHATSAPP_ACCESS_TOKEN`, Supabase keys, `N8N_WEBHOOK_SECRET`) in Cursor Secrets — do not commit `.env` files with real values.
-8. After publish, open the app URL from the Apps pill in Cursor (do not invent the URL).
+1. Commit and push to `main`.
+2. Publish from the Cursor Apps / agent UI for this project folder.
+3. Choose visibility: **private**, **team**, or **public**.
+4. `cursor-app.json` requests Postgres; platform may set `DATABASE_URL` at build/runtime.
+5. Prefer Prisma for that Postgres: run `npm run db:setup` once when `DATABASE_URL` is available (or add `prisma migrate deploy` to release).
+6. Bind optional secrets in Cursor Secrets (never commit real `.env` values).
+7. Open the live app from the Apps pill in Cursor (do not invent the URL).
 
-Identity for private/team apps lives under `cursor/identity.ts` (generated/managed — do not hand-edit the production identity helper).
+Identity helpers for private/team apps live under `cursor/` — do not hand-edit the production identity file.
 
-### B. Node host / VPS / Docker-style
+### B. Node host / VPS
 
 ```bash
 npm ci
-export DATABASE_URL="postgres://…"
-npm run build          # next build + migrate
-npm start              # listens on 3847
+cp .env.example .env   # set DATABASE_URL + secrets
+npm run db:setup       # Prisma migrate + 3 clients (or skip seed in prod)
+npm run build
+npm start              # :3847
 ```
 
-Put a reverse proxy (Caddy / Nginx) in front with TLS. Point the public host at the Node process. Set secrets in the process environment.
+Put TLS reverse proxy (Caddy / Nginx) in front.
 
-### C. Vercel / similar Next hosts
+### C. Vercel / similar
 
-1. Connect the GitHub repo `Kumar-Adittya/sambhal`.
-2. Set env: `DATABASE_URL` (and optional WhatsApp / Supabase / n8n secrets).
-3. Build command: `npm run build`
-4. Start / output: standard Next.js.
-5. Ensure the Postgres provider allows the host’s egress IPs.
-6. After first deploy, hit `/portal` once so empty-DB seed can run (or run seed in a one-off job).
+1. Connect `Kumar-Adittya/sambhal`.
+2. Set `DATABASE_URL` (+ optional WhatsApp / Supabase / n8n secrets).
+3. Build: `prisma generate && prisma migrate deploy && next build` (recommended) **or** `npm run build` for legacy SQL migrate.
+4. After first deploy, run `npm run prisma:seed` once if you want the 3 dummy clients, or rely on empty-DB app seed.
 
 ### Post-deploy checklist
 
 - [ ] `/` marketing page loads  
-- [ ] `/portal` shows demo or real dealer dashboard  
-- [ ] `/site/aura-estates` (or your slug) is published and branded  
-- [ ] Create a test lead / enquiry from the microsite  
+- [ ] `/portal` shows dealer dashboard  
+- [ ] `/site/aura-estates` (or your slug) published with brand colors  
+- [ ] Microsite studio save updates live site  
+- [ ] Create Property, Microsite, and Visiting card QR; View → JPEG/PDF  
 - [ ] Quotation Excel/Word download works  
-- [ ] QR View → JPEG/PDF download works; scan opens `?qr=` URL  
-- [ ] Secrets bound only where needed; no tokens in browser bundles  
+- [ ] Enquiry / WhatsApp CTA from microsite works  
+- [ ] No secrets in client bundles  
 
 ### Rollback
 
-Redeploy the previous Git commit on `main`. Migrations are additive — do not drop columns in hotfixes without a forward migration.
+Redeploy previous `main` commit. Prefer additive Prisma migrations — do not drop columns in hotfixes without a forward migration.
 
 ---
 
@@ -328,58 +371,55 @@ Redeploy the previous Git commit on `main`. Migrations are additive — do not d
 
 **Portal → Microsite**
 
-1. Choose template (Luxury / Marketplace / Professional). Inventory is never deleted on switch.
-2. Set **primary** and **accent** with color pickers or hex.
+1. Choose template (Luxury / Marketplace / Professional) — inventory is never deleted.
+2. Set primary & accent via **color pickers** or hex.
 3. Upload logo/banners or paste image URLs.
 4. Edit hero, about, why-choose-us, testimonials, contact, SEO, section toggles.
-5. Publish → **Preview live site** (`/site/[slug]`).
+5. Publish → Preview live site (`/site/[slug]`).
 
 ### Quotations
 
 **Portal → Quotations → New**
 
-1. Pick a template (Professional, Luxury, Simple, Site Visit, Buy Offer) — eye icon previews style.
+1. Pick template (eye icon previews style).
 2. Select inventory property (prices auto-fill).
 3. Enter WhatsApp / lead.
 4. Save, or Save & open WhatsApp (`wa.me`).
-5. Download **Excel** or **Word** from the quotation detail page.
+5. Download **Excel** or **Word** from the quotation page.
 
 ### QR codes
 
 **Portal → QR codes**
 
-1. Preview **Classic flyer**, **Outdoor board**, or **Visiting card** (eye icon) before choosing.
-2. Kind: property / microsite / visiting card.
-3. **View** on any row → poster with property image + dealer/microsite details.
-4. Download **JPEG** or **PDF**.
-5. Scanned URL opens the microsite/property page with `?qr=` (scan count increments).
+1. Pick **QR kind** card: Property, Microsite, or Visiting card (always visible).
+2. Pick **poster template** (Classic / Outdoor board / Visiting card) — eye icon previews first.
+3. Property kind requires a listing; microsite & visiting card target `/site/[slug]`.
+4. Create → poster opens; or use **View** on any row.
+5. Download **JPEG** or **PDF**.
+6. Scan opens the target URL with `?qr=` (tracked).
 
 ### Automations
 
 **Portal → Automations**
 
-1. Standard rules install automatically (leads, WhatsApp, visits, callbacks, quotations, inventory, campaigns, scoring).
+1. Standard rules install automatically.
 2. Add more from the categorized template dropdown or create custom.
 3. Open a rule for when-it-runs / what-it-does / sample message.
 4. Expand an execution log for a step-by-step explained view.
 
 ### Site visits
 
-**Portal → Site visits**
-
-- Split layout: calendar (~40%) + list/detail (~60%).
-- Color-coded visit states; hover shows visitor preview.
+**Portal → Site visits** — calendar (~40%) + list (~60%), color-coded states, hover visitor preview.
 
 ### Inventory & leads
 
-- Inventory supports filters, search, pagination; detail/edit for individual listings.
-- Leads show score labels; detail page explains score and activity timeline.
+Filters, search, pagination on listings. Lead detail shows score explanation and activity.
 
 ---
 
 ## API overview
 
-Dealer-scoped APIs live under `/api/*` and use the demo/session account context.
+Dealer APIs under `/api/*` use session `account_id`.
 
 | Area | Examples |
 |---|---|
@@ -391,17 +431,15 @@ Dealer-scoped APIs live under `/api/*` and use the demo/session account context.
 | Visits / callbacks | `/api/visits`, `/api/callbacks` |
 | Quotations | `/api/quotations`, `/api/quotations/[id]/export` |
 | QR | `POST /api/qr`, `GET /api/qr/[id]` |
-| CTA / public events | `/api/cta` |
+| CTA | `/api/cta` |
 | Automations | `/api/automations` |
 | n8n webhook | `/api/webhooks/n8n` |
-
-Public microsite pages are server-rendered; lead/CTA posts go through API routes with consent fields.
 
 ---
 
 ## n8n workflows
 
-Import JSON from `n8n/workflows/` into n8n Cloud or self-hosted:
+Import from `n8n/workflows/`:
 
 | File | Intent |
 |---|---|
@@ -411,19 +449,19 @@ Import JSON from `n8n/workflows/` into n8n Cloud or self-hosted:
 | `callback-reminders.json` | Callback reminders |
 | `quotation-followup.json` | Quotation follow-ups |
 
-Point webhooks at `/api/webhooks/n8n` and protect with `N8N_WEBHOOK_SECRET` when configured.
+Webhook: `/api/webhooks/n8n` · protect with `N8N_WEBHOOK_SECRET` when set.
 
 ---
 
 ## Security notes
 
-- Tenant isolation: mutations resolve `account_id` from session — never trust a client-supplied tenant id alone.
+- Resolve `account_id` from session — never trust a client-supplied tenant id alone.
 - WhatsApp / service-role keys: server-only; never `NEXT_PUBLIC_*` for secrets.
-- Microsite lead forms require consent checkbox.
-- QR and brochure/compare links use tokens/paths suitable for sharing; treat scan analytics as operational, not PII stores.
-- For Cursor Apps publish: avoid hardcoded secrets, SQLi (use parameterized SQL), and leaking one dealer’s data to another.
+- Microsite lead forms require consent.
+- QR / brochure / compare links are shareable; treat scan analytics as operational data.
+- Use parameterized SQL; avoid leaking one dealer’s data to another.
 
-See `docs/ARCHITECTURE.md` §8 for the fuller security assessment.
+See `docs/ARCHITECTURE.md` §8 for the fuller assessment.
 
 ---
 
@@ -431,21 +469,8 @@ See `docs/ARCHITECTURE.md` §8 for the fuller security assessment.
 
 | Doc | Contents |
 |---|---|
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Inspection findings, gap analysis, architecture, migrations, security, phases |
-| [`docs/PHASE_REPORT.md`](docs/PHASE_REPORT.md) | What shipped in the initial build phases |
-| [`AGENTS.md`](AGENTS.md) | Agent/Git push policy for this repo |
-
----
-
-## Quick start (cheat sheet)
-
-```bash
-git clone https://github.com/Kumar-Adittya/sambhal.git
-cd sambhal
-npm install
-npm run dev
-# → http://127.0.0.1:3847/portal
-# → http://127.0.0.1:3847/site/aura-estates
-```
-
-Deploy: push `main` → Publish on Cursor Apps (Postgres via `cursor-app.json`) **or** set `DATABASE_URL` and run `npm run build && npm start` on any Node host.
+| [`prisma/README.md`](prisma/README.md) | Prisma migrate, seed, Studio |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Architecture, gaps, security, phases |
+| [`docs/PHASE_REPORT.md`](docs/PHASE_REPORT.md) | Initial build phase report |
+| [`AGENTS.md`](AGENTS.md) | Agent / Git push policy |
+| [`.env.example`](.env.example) | Env template for Postgres / Prisma |
