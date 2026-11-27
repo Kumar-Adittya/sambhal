@@ -32,4 +32,4 @@
 - Live Supabase / Meta WhatsApp / n8n Cloud credentials not available here — demo/PGlite mode with simulated sends.
 - PDF quotation/brochure printing uses browser print / public HTML views; server PDF polish can deepen later.
 - Meta Ads API intentionally not wired (future-ready).
-- No dealer multi-user RBAC (Phase 0 decision preserved).
+- Dealer multi-user RBAC inside one agency is still out of scope (Phase 0). Login auth ships as one `dealer_admin` per account + one `super_admin` (see `migrations/006_auth_sessions.sql`).

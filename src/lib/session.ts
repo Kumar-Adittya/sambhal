@@ -1,12 +1,30 @@
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import {
+  DEMO_ACCOUNT_COOKIE,
+  getSessionUser,
+  requireDealerAccess,
+  type SessionUser,
+} from "@/lib/auth";
 import { ensureSeeded, sqlOne } from "./db";
 import type { Account, DealerProfile } from "./types";
 
-export const DEMO_ACCOUNT_COOKIE = "sambhal_account_slug";
+export { DEMO_ACCOUNT_COOKIE } from "@/lib/auth";
 
 export async function getCurrentAccount() {
   await ensureSeeded();
+  const user = await getSessionUser();
   const jar = await cookies();
+
+  // Dealer admins are locked to their tenant (architecture: account_id isolation)
+  if (user?.role === "dealer_admin" && user.account_id) {
+    return sqlOne<Account>(
+      `select id, slug, product_name, status, owner_email, is_demo from accounts where id = $1`,
+      [user.account_id],
+    );
+  }
+
+  // Super admin (or legacy) may use demo account switcher cookie
   const slug = jar.get(DEMO_ACCOUNT_COOKIE)?.value || "aura-estates";
   const account = await sqlOne<Account>(
     `select id, slug, product_name, status, owner_email, is_demo from accounts where slug = $1`,
@@ -21,13 +39,35 @@ export async function getCurrentAccount() {
 }
 
 export async function getDealerContext() {
+  const user = await requireDealerAccess();
   const account = await getCurrentAccount();
-  if (!account) throw new Error("No demo account available");
+  if (!account) throw new Error("No account available for session");
   const profile = await sqlOne<DealerProfile>(
     `select * from dealer_profiles where account_id = $1`,
     [account.id],
   );
-  return { account, profile };
+  return { account, profile, user };
+}
+
+/** Soft read for pages that should redirect themselves */
+export async function getOptionalDealerContext(): Promise<{
+  account: Account | null;
+  profile: DealerProfile | null;
+  user: SessionUser | null;
+}> {
+  const user = await getSessionUser();
+  if (!user) return { account: null, profile: null, user: null };
+  try {
+    const account = await getCurrentAccount();
+    const profile = account
+      ? await sqlOne<DealerProfile>(`select * from dealer_profiles where account_id = $1`, [
+          account.id,
+        ])
+      : null;
+    return { account, profile, user };
+  } catch {
+    return { account: null, profile: null, user };
+  }
 }
 
 export async function getAccountBySlug(slug: string) {
@@ -39,4 +79,10 @@ export async function getAccountBySlug(slug: string) {
      where a.slug = $1`,
     [slug],
   );
+}
+
+export async function requireLoggedInOrRedirect(nextPath: string) {
+  const user = await getSessionUser();
+  if (!user) redirect(`/login?next=${encodeURIComponent(nextPath)}`);
+  return user;
 }

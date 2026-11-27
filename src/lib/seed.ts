@@ -1,4 +1,5 @@
-import { sql } from "./db";
+import { sql, sqlOne } from "./db";
+import { hashPassword } from "./password";
 import { DEFAULT_SCORING_RULES } from "./scoring";
 
 const IMG = {
@@ -405,10 +406,64 @@ export async function seedDemoData() {
      on conflict (slug) do nothing`,
   );
 
+  await ensurePortalUsers();
+
   await sql(
     `insert into system_errors (source, message, meta)
-     values ('n8n','Demo: template send delayed', '{"severity":true}'::jsonb)`,
+     values ('n8n','Demo: template send delayed', '{"opportunity":true}'::jsonb)`,
   );
+}
+
+/** Demo logins — architecture: dealer_admin locked to account_id; super_admin has no tenant. */
+export async function ensurePortalUsers() {
+  const dealers = [
+    {
+      slug: "aura-estates",
+      email: "meera@auraestates.in",
+      name: "Meera Kapoor",
+      password: "demo1234",
+    },
+    {
+      slug: "nestfind",
+      email: "arjun@nestfind.in",
+      name: "Arjun Patel",
+      password: "demo1234",
+    },
+    {
+      slug: "sharma-properties",
+      email: "rakesh@sharmaproperties.in",
+      name: "Rakesh Sharma",
+      password: "demo1234",
+    },
+  ];
+
+  for (const d of dealers) {
+    const account = await sqlOne<{ id: string }>(`select id from accounts where slug = $1`, [
+      d.slug,
+    ]);
+    if (!account) continue;
+    const existing = await sqlOne(`select id from portal_users where lower(email) = lower($1)`, [
+      d.email,
+    ]);
+    if (existing) continue;
+    await sql(
+      `insert into portal_users (email, name, password_hash, role, account_id, active)
+       values ($1,$2,$3,'dealer_admin',$4,true)`,
+      [d.email, d.name, hashPassword(d.password), account.id],
+    );
+  }
+
+  const adminExisting = await sqlOne(
+    `select id from portal_users where lower(email) = lower($1)`,
+    ["admin@sambhalhub.in"],
+  );
+  if (!adminExisting) {
+    await sql(
+      `insert into portal_users (email, name, password_hash, role, account_id, active)
+       values ($1,$2,$3,'super_admin',null,true)`,
+      ["admin@sambhalhub.in", "Sambhal Super Admin", hashPassword("admin1234")],
+    );
+  }
 }
 
 function listingsFor(d: DealerSeed) {

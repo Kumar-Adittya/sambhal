@@ -145,6 +145,7 @@ Each expects signed webhook payloads with `account_id`, template name, and conse
 - Demo mode clearly labeled; sample data only until Supabase secrets are bound
 - Public forms require consent checkbox + honeypot
 - Account isolation via `account_id` on every dealer row
+- Portal auth: `dealer_admin` (bound to `account_id`) and `super_admin` (no tenant); session cookie `sambhal_session` → `auth_sessions` / `portal_users`; public microsites remain unauthenticated
 
 ---
 

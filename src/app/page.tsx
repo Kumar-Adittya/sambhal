@@ -28,13 +28,13 @@ export default async function HomePage() {
           <div className="font-display text-2xl text-[var(--brand)]">Sambhal</div>
           <div className="flex gap-2">
             <Link
-              href="/portal"
+              href="/login"
               className="rounded-md border border-[var(--line)] bg-white px-4 py-2 text-sm font-medium"
             >
-              Dealer portal
+              Sign in
             </Link>
             <Link
-              href="/admin"
+              href="/login?next=/admin"
               className="rounded-md bg-[var(--brand)] px-4 py-2 text-sm font-medium text-white"
             >
               Super admin
@@ -56,16 +56,16 @@ export default async function HomePage() {
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Link
-                href="/portal/onboarding"
+                href="/login?next=/portal/onboarding"
                 className="rounded-md bg-[var(--brand)] px-5 py-3 text-sm font-semibold text-white"
               >
                 Start dealer onboarding
               </Link>
               <Link
-                href="/portal"
+                href="/login?next=/portal"
                 className="rounded-md border border-[var(--line)] bg-white px-5 py-3 text-sm font-semibold"
               >
-                Open demo dashboard
+                Sign in to dashboard
               </Link>
             </div>
           </div>

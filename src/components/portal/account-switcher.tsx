@@ -14,27 +14,31 @@ export function AccountSwitcher({ current }: { current: string }) {
   const [pending, start] = useTransition();
 
   return (
-    <select
-      className="h-9 rounded-md border border-[var(--line)] bg-white px-2 text-sm"
-      value={current}
-      disabled={pending}
-      onChange={(e) => {
-        const slug = e.target.value;
-        start(async () => {
-          await fetch("/api/session", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ slug }),
+    <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
+      <span className="hidden sm:inline">Preview tenant</span>
+      <select
+        className="h-9 rounded-md border border-[var(--line)] bg-white px-2 text-sm text-[var(--ink)]"
+        value={current}
+        disabled={pending}
+        aria-label="Preview dealer tenant"
+        onChange={(e) => {
+          const slug = e.target.value;
+          start(async () => {
+            await fetch("/api/session", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ slug }),
+            });
+            router.refresh();
           });
-          router.refresh();
-        });
-      }}
-    >
-      {DEALERS.map((d) => (
-        <option key={d.slug} value={d.slug}>
-          {d.label}
-        </option>
-      ))}
-    </select>
+        }}
+      >
+        {DEALERS.map((d) => (
+          <option key={d.slug} value={d.slug}>
+            {d.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

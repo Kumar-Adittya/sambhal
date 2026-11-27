@@ -48,8 +48,8 @@ npm run dev
 
 Open:
 
-- Portal → [http://127.0.0.1:3847/portal](http://127.0.0.1:3847/portal)
-- Microsite → [http://127.0.0.1:3847/site/aura-estates](http://127.0.0.1:3847/site/aura-estates)
+- Sign in → [http://127.0.0.1:3847/login](http://127.0.0.1:3847/login) (demo: `meera@auraestates.in` / `demo1234`)
+- Microsite → [http://127.0.0.1:3847/site/aura-estates](http://127.0.0.1:3847/site/aura-estates) (public, no login)
 
 `npm run dev` unsets `DATABASE_URL` and uses in-memory **PGlite** with auto SQL migrations + demo seed.
 
@@ -86,6 +86,8 @@ See [Database — Prisma & legacy SQL](#database--prisma--legacy-sql) and [`pris
 - WhatsApp tokens stay server-side only
 - Listings use search, filters, and pagination
 - Automations, quotation styles, and QR posters are previewable before use
+- **Auth:** dealer admins are locked to their `account_id`; super admin has no tenant and can preview dealers
+- Public microsites stay open without login
 
 ---
 
@@ -202,9 +204,34 @@ Listing **View** → poster with property image + dealer/microsite details → d
 
 ---
 
+## Auth (dealer admin + super admin)
+
+Matches architecture: session cookie → `portal_users` / `auth_sessions`; dealer mutations resolve `account_id` from the logged-in user.
+
+| Role | Access | Tenant |
+|---|---|---|
+| `dealer_admin` | `/portal/*` | Locked to their account |
+| `super_admin` | `/admin` + `/portal` | No tenant; may preview dealers via switcher |
+
+- Login: `/login`
+- Logout: header **Log out**
+- Middleware redirects unauthenticated `/portal` and `/admin` to `/login`
+- Public `/site/[slug]/*` stays open
+
+### Demo credentials
+
+| Role | Email | Password | Tenant |
+|---|---|---|---|
+| Dealer admin | `meera@auraestates.in` | `demo1234` | Aura Estates |
+| Dealer admin | `arjun@nestfind.in` | `demo1234` | NestFind |
+| Dealer admin | `rakesh@sharmaproperties.in` | `demo1234` | Sharma Properties |
+| Super admin | `admin@sambhalhub.in` | `admin1234` | Platform |
+
+Schema: `migrations/006_auth_sessions.sql` (`portal_users`, `auth_sessions`).
+
 ## Demo dealers (3 clients)
 
-Same three clients are used by PGlite auto-seed and Prisma seed. Switch from the portal header.
+Same three clients are used by PGlite auto-seed and Prisma seed.
 
 | Dealer | Slug | City | Microsite | Open |
 |---|---|---|---|---|
@@ -212,9 +239,9 @@ Same three clients are used by PGlite auto-seed and Prisma seed. Switch from the
 | NestFind Realty | `nestfind` | Pune | Marketplace | `/site/nestfind` |
 | Sharma Properties | `sharma-properties` | Delhi | Professional | `/site/sharma-properties` |
 
-Each seeded client includes: profile, WhatsApp config, published microsite, listings, a hot lead, visit, callback, campaign, and **Property / Microsite / Visiting card** QR rows.
+Each seeded client includes: profile, WhatsApp config, published microsite, listings, a hot lead, visit, callback, campaign, QR rows, and a **dealer_admin** login.
 
-Portal: `/portal` · Admin: `/admin`
+Portal: `/login` → `/portal` · Admin: `/login` → `/admin`
 
 ---
 
@@ -310,6 +337,7 @@ Used automatically by `npm run dev` (PGlite) and optionally by `scripts/migrate.
 | `003_quotation_builder.sql` | Quotation fields / templates |
 | `004_automation_explained.sql` | Automation explained logs |
 | `005_qr_templates.sql` | QR `template_id` column |
+| `006_auth_sessions.sql` | `portal_users` + `auth_sessions` (dealer_admin / super_admin) |
 
 PGlite: cold start applies all SQL, then seeds if `accounts` is empty.  
 Tenant key: `account_id`.
