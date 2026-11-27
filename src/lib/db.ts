@@ -5,8 +5,12 @@ import pg from "pg";
 
 const databaseUrl = process.env.DATABASE_URL?.trim() ?? "";
 let pool: pg.Pool | undefined;
-let local: Promise<PGlite> | undefined;
-let seedPromise: Promise<void> | undefined;
+
+type GlobalDb = typeof globalThis & {
+  __sambhalPglite?: Promise<PGlite>;
+  __sambhalSeed?: Promise<void>;
+};
+const g = globalThis as GlobalDb;
 
 export async function sql<T = Record<string, unknown>>(
   text: string,
@@ -16,11 +20,11 @@ export async function sql<T = Record<string, unknown>>(
     pool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
     return (await pool.query(text, params)).rows as T[];
   }
-  local ??= startLocal().catch((error: unknown) => {
-    local = undefined;
+  g.__sambhalPglite ??= startLocal().catch((error: unknown) => {
+    g.__sambhalPglite = undefined;
     throw error;
   });
-  const db = await local;
+  const db = await g.__sambhalPglite;
   return (await db.query<T>(text, params)).rows;
 }
 
@@ -45,17 +49,17 @@ async function startLocal(): Promise<PGlite> {
 }
 
 export async function ensureSeeded() {
-  if (!seedPromise) {
-    seedPromise = (async () => {
+  if (!g.__sambhalSeed) {
+    g.__sambhalSeed = (async () => {
       const row = await sqlOne<{ c: number }>("select count(*)::int as c from accounts");
       if ((row?.c ?? 0) === 0) {
         const { seedDemoData } = await import("./seed");
         await seedDemoData();
       }
     })().catch((error: unknown) => {
-      seedPromise = undefined;
+      g.__sambhalSeed = undefined;
       throw error;
     });
   }
-  await seedPromise;
+  await g.__sambhalSeed;
 }

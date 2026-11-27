@@ -53,7 +53,10 @@ export function calcQuotationTotal(input: {
   property_price?: number;
   brokerage?: number;
   registration_charges?: number;
+  stamp_duty?: number;
   maintenance?: number;
+  parking_charges?: number;
+  legal_charges?: number;
   additional_charges?: number;
   taxes?: number;
   discount?: number;
@@ -63,7 +66,10 @@ export function calcQuotationTotal(input: {
     base +
     Number(input.brokerage || 0) +
     Number(input.registration_charges || 0) +
+    Number(input.stamp_duty || 0) +
     Number(input.maintenance || 0) +
+    Number(input.parking_charges || 0) +
+    Number(input.legal_charges || 0) +
     Number(input.additional_charges || 0) +
     Number(input.taxes || 0) -
     Number(input.discount || 0)

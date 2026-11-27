@@ -33,6 +33,7 @@ export default async function QuotationsPage() {
                 <tr>
                   <th>Number</th>
                   <th>Template</th>
+                  <th>WhatsApp</th>
                   <th>Total</th>
                   <th>Status</th>
                   <th>Validity</th>
@@ -43,7 +44,8 @@ export default async function QuotationsPage() {
                 {quotations.map((q) => (
                   <tr key={q.id}>
                     <td className="font-mono text-xs">{q.quotation_number}</td>
-                    <td>{q.template_id}</td>
+                    <td className="capitalize">{q.template_id.replaceAll("_", " ")}</td>
+                    <td className="font-mono text-xs">{q.recipient_whatsapp || "—"}</td>
                     <td>{formatInr(Number(q.total))}</td>
                     <td>
                       <Badge>{q.status}</Badge>

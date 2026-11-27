@@ -30,6 +30,16 @@ npm run dev
 
 Open [http://127.0.0.1:3847](http://127.0.0.1:3847).
 
+### Quotations
+
+In **Portal → Quotations → New quotation**:
+
+1. Choose a standard template (Professional, Luxury, Simple, Site Visit, Buy Offer).
+2. Select a property from inventory — price fields auto-fill.
+3. Enter any WhatsApp number (or pick a lead).
+4. Fill template fields, then **Save** or **Save & send on WhatsApp** (opens `wa.me`).
+5. On the quotation page, download **Excel** (`.xlsx`) or **Word** (`.docx`).
+
 Demo dealers (switch from the portal header):
 
 | Dealer | Microsite | Template |
