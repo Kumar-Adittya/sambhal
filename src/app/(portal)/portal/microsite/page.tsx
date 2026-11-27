@@ -2,20 +2,15 @@ import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { MicrositeEditor } from "@/components/portal/microsite-editor";
 import { getDealerContext } from "@/lib/session";
 import { getMicrosite } from "@/lib/queries";
-import { ensureSeeded, sql } from "@/lib/db";
-import { ApiForm } from "@/components/portal/forms";
+import { ensureSeeded } from "@/lib/db";
 
 export default async function MicrositePage() {
   await ensureSeeded();
   const { account } = await getDealerContext();
   const microsite = await getMicrosite(account.id);
-  const templates = await sql<{ id: string; name: string; description: string | null }>(
-    `select id, name, description from microsite_templates order by id`,
-  );
 
   return (
     <div className="space-y-6 animate-rise">
@@ -23,7 +18,7 @@ export default async function MicrositePage() {
         <div>
           <h1 className="font-display text-3xl text-[var(--ink)]">Microsite</h1>
           <p className="text-[var(--muted)]">
-            Brand your public dealer site without touching inventory.
+            Change template, colors, images, and all public content from one place.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -32,7 +27,7 @@ export default async function MicrositePage() {
           </Badge>
           <Button asChild variant="outline">
             <Link href={`/site/${account.slug}`} target="_blank">
-              Preview
+              Preview live site
             </Link>
           </Button>
         </div>
@@ -48,121 +43,17 @@ export default async function MicrositePage() {
         <div className="grid gap-4 lg:grid-cols-3">
           <Card className="lg:col-span-2">
             <CardHeader>
-              <CardTitle>Builder</CardTitle>
+              <CardTitle>Microsite studio</CardTitle>
             </CardHeader>
             <CardContent>
-              <ApiForm action="/api/microsite" method="PATCH" submitLabel="Save microsite">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="template_id">Template</Label>
-                    <select
-                      id="template_id"
-                      name="template_id"
-                      defaultValue={microsite.template_id}
-                      className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
-                    >
-                      {(templates.length
-                        ? templates
-                        : [
-                            { id: "luxury", name: "Luxury" },
-                            { id: "marketplace", name: "Marketplace" },
-                            { id: "professional", name: "Professional" },
-                          ]
-                      ).map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name || t.id}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="primary_color">Primary color</Label>
-                    <Input
-                      id="primary_color"
-                      name="primary_color"
-                      defaultValue={microsite.primary_color ?? "#0F3D2E"}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="accent_color">Accent color</Label>
-                    <Input
-                      id="accent_color"
-                      name="accent_color"
-                      defaultValue={microsite.accent_color ?? "#C45C26"}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="contact_phone">Contact phone</Label>
-                    <Input
-                      id="contact_phone"
-                      name="contact_phone"
-                      defaultValue={microsite.contact_phone ?? ""}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="contact_whatsapp">WhatsApp</Label>
-                    <Input
-                      id="contact_whatsapp"
-                      name="contact_whatsapp"
-                      defaultValue={microsite.contact_whatsapp ?? ""}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="contact_email">Email</Label>
-                    <Input
-                      id="contact_email"
-                      name="contact_email"
-                      defaultValue={microsite.contact_email ?? ""}
-                    />
-                  </div>
-                  <div className="space-y-1.5 sm:col-span-2">
-                    <Label htmlFor="hero_title">Hero title</Label>
-                    <Input
-                      id="hero_title"
-                      name="hero_title"
-                      defaultValue={microsite.hero_title ?? ""}
-                    />
-                  </div>
-                  <div className="space-y-1.5 sm:col-span-2">
-                    <Label htmlFor="hero_subtitle">Hero subtitle</Label>
-                    <Input
-                      id="hero_subtitle"
-                      name="hero_subtitle"
-                      defaultValue={microsite.hero_subtitle ?? ""}
-                    />
-                  </div>
-                  <div className="space-y-1.5 sm:col-span-2">
-                    <Label htmlFor="about_text">About</Label>
-                    <textarea
-                      id="about_text"
-                      name="about_text"
-                      rows={4}
-                      defaultValue={microsite.about_text ?? ""}
-                      className="w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="seo_title">SEO title</Label>
-                    <Input id="seo_title" name="seo_title" defaultValue={microsite.seo_title ?? ""} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="seo_description">SEO description</Label>
-                    <Input
-                      id="seo_description"
-                      name="seo_description"
-                      defaultValue={microsite.seo_description ?? ""}
-                    />
-                  </div>
-                  <label className="flex items-center gap-2 text-sm sm:col-span-2">
-                    <input type="checkbox" name="published" defaultChecked={microsite.published} />
-                    Published
-                  </label>
-                </div>
-              </ApiForm>
+              <MicrositeEditor
+                slug={account.slug}
+                initial={microsite as unknown as Record<string, unknown>}
+              />
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="lg:sticky lg:top-4 lg:self-start">
             <CardHeader>
               <CardTitle>Live URL</CardTitle>
             </CardHeader>
@@ -171,11 +62,24 @@ export default async function MicrositePage() {
                 /site/{account.slug}
               </p>
               <p className="text-[var(--muted)]">
-                Switching templates only changes presentation — listings stay intact.
+                Use color pickers for brand colors, upload or paste image URLs for logo and
+                banners, and edit hero/about/testimonials here. Inventory listings stay intact when
+                you switch templates.
               </p>
-              <p>
-                Current template: <strong>{microsite.template_id}</strong>
-              </p>
+              <div className="rounded-lg border border-[var(--line)] p-3">
+                <p className="text-xs uppercase tracking-wide text-[var(--muted)]">Current theme</p>
+                <p className="mt-1 font-medium capitalize">{microsite.template_id}</p>
+                <div className="mt-3 flex gap-2">
+                  <span
+                    className="h-8 w-8 rounded-md border border-[var(--line)]"
+                    style={{ background: microsite.primary_color || "#0F3D2E" }}
+                  />
+                  <span
+                    className="h-8 w-8 rounded-md border border-[var(--line)]"
+                    style={{ background: microsite.accent_color || "#C45C26" }}
+                  />
+                </div>
+              </div>
             </CardContent>
           </Card>
         </div>

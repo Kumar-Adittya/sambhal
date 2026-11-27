@@ -7,6 +7,7 @@ Sambhal helps property dealers launch a professional microsite, manage inventory
 - Dealer onboarding wizard (resume-friendly)
 - Premium dealer portal with KPI dashboard
 - Three distinct microsite templates (Luxury, Marketplace, Professional)
+- Microsite studio: color pickers, logo/banner uploads, and editable public content
 - Property inventory with manual/sheet/csv source tracking
 - Lead CRM + automatic lead scoring
 - WhatsApp inbox + automation rules (n8n workflow JSON in repo)
@@ -39,6 +40,16 @@ In **Portal → Quotations → New quotation**:
 3. Enter any WhatsApp number (or pick a lead).
 4. Fill template fields, then **Save** or **Save & send on WhatsApp** (opens `wa.me`).
 5. On the quotation page, download **Excel** (`.xlsx`) or **Word** (`.docx`).
+
+### Microsite studio
+
+In **Portal → Microsite**:
+
+1. Pick a template (Luxury / Marketplace / Professional) — inventory is never deleted when you switch.
+2. Set **primary** and **accent** colors with the color pickers (or paste hex).
+3. Upload a logo and banner images, or paste image URLs.
+4. Edit hero, about, why-choose-us bullets, testimonials, contact, SEO, and which sections are shown.
+5. Toggle **Published**, save, then open **Preview live site**.
 
 ### Automations
 
