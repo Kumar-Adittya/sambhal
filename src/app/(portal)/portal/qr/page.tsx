@@ -1,6 +1,8 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
+import { QrViewButton } from "@/components/qr/qr-view-dialog";
+import { getQrTemplate } from "@/lib/qr-templates";
 import { matchesQuery, paginate, parsePage, spGet } from "@/lib/list-query";
 import { getDealerContext } from "@/lib/session";
 import { getListings, getQrCodes } from "@/lib/queries";
@@ -15,6 +17,7 @@ export default async function QrPage({
   const sp = await searchParams;
   const q = spGet(sp, "q");
   const kind = spGet(sp, "kind", "all");
+  const template = spGet(sp, "template", "all");
   const { page, pageSize } = parsePage(sp);
   const { account } = await getDealerContext();
   const [codes, listings] = await Promise.all([
@@ -24,7 +27,11 @@ export default async function QrPage({
 
   const filtered = codes.filter((item) => {
     if (kind !== "all" && item.kind !== kind) return false;
-    return matchesQuery([item.kind, item.target_url, item.listing_title], q);
+    if (template !== "all" && item.template_id !== template) return false;
+    return matchesQuery(
+      [item.kind, item.target_url, item.listing_title, item.template_id],
+      q,
+    );
   });
   const pageData = paginate(filtered, page, pageSize);
   const kinds = Array.from(new Set(codes.map((c) => c.kind).filter(Boolean))).sort();
@@ -34,21 +41,33 @@ export default async function QrPage({
       <div>
         <h1 className="font-display text-3xl text-[var(--ink)]">QR codes</h1>
         <p className="text-[var(--muted)]">
-          Track scans from boards, cards, and ads. {filtered.length} matching.
+          Create poster templates, preview before choosing, then view and download JPEG or PDF.
+          Scanning opens the property microsite with images and dealer details. {filtered.length}{" "}
+          matching.
         </p>
       </div>
 
       <ListFilters
         action="/portal/qr"
         searchParams={sp}
-        searchPlaceholder="Search kind, URL, property"
+        searchPlaceholder="Search kind, URL, property, template"
         filters={[
           {
             name: "kind",
             label: "Kind",
             options: [
               { value: "all", label: "All kinds" },
-              ...kinds.map((k) => ({ value: k, label: k })),
+              ...kinds.map((k) => ({ value: k, label: k.replace(/_/g, " ") })),
+            ],
+          },
+          {
+            name: "template",
+            label: "Template",
+            options: [
+              { value: "all", label: "All templates" },
+              { value: "classic", label: "Classic flyer" },
+              { value: "board", label: "Outdoor board" },
+              { value: "card", label: "Visiting card" },
             ],
           },
         ]}
@@ -71,31 +90,42 @@ export default async function QrPage({
                     <thead>
                       <tr>
                         <th>Kind</th>
+                        <th>Template</th>
                         <th>Target</th>
                         <th>Scans</th>
                         <th>Enquiries</th>
                         <th>Created</th>
+                        <th>Action</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {pageData.rows.map((item) => (
-                        <tr key={item.id}>
-                          <td>
-                            <Badge tone="brand">{item.kind}</Badge>
-                            {item.listing_title && (
-                              <p className="mt-1 text-xs text-[var(--muted)]">
-                                {item.listing_title}
-                              </p>
-                            )}
-                          </td>
-                          <td className="max-w-[220px] truncate font-mono text-xs">
-                            {item.target_url}
-                          </td>
-                          <td>{item.scan_count}</td>
-                          <td>{item.enquiry_count}</td>
-                          <td>{formatDate(item.created_at)}</td>
-                        </tr>
-                      ))}
+                      {pageData.rows.map((item) => {
+                        const theme = getQrTemplate(item.template_id);
+                        return (
+                          <tr key={item.id}>
+                            <td>
+                              <Badge tone="brand">{item.kind.replace(/_/g, " ")}</Badge>
+                              {item.listing_title && (
+                                <p className="mt-1 text-xs text-[var(--muted)]">
+                                  {item.listing_title}
+                                </p>
+                              )}
+                            </td>
+                            <td>
+                              <span className="text-sm">{theme.name}</span>
+                            </td>
+                            <td className="max-w-[200px] truncate font-mono text-xs">
+                              {item.target_url}
+                            </td>
+                            <td>{item.scan_count}</td>
+                            <td>{item.enquiry_count}</td>
+                            <td>{formatDate(item.created_at)}</td>
+                            <td>
+                              <QrViewButton qrId={item.id} />
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -113,7 +143,7 @@ export default async function QrPage({
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="lg:sticky lg:top-4 lg:self-start">
           <CardHeader>
             <CardTitle>Create QR</CardTitle>
           </CardHeader>

@@ -16,22 +16,32 @@ import { formatInr } from "@/lib/utils";
 
 export default async function PropertyDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string; id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { slug, id } = await params;
+  const sp = await searchParams;
+  const qrParam = typeof sp.qr === "string" ? sp.qr : undefined;
   const dealer = await getPublicDealer(slug);
   if (!dealer) notFound();
 
   const listing = await getPublicListing(dealer.account_id, id);
   if (!listing) notFound();
 
+  if (qrParam) {
+    const { recordQrScan } = await import("@/lib/qr-server");
+    await recordQrScan(qrParam, dealer.account_id);
+  }
+
   await trackWebsiteEvent({
     accountId: dealer.account_id,
-    eventType: "page_view",
+    eventType: qrParam ? "qr_scan" : "page_view",
     path: `/site/${slug}/property/${id}`,
     listingId: listing.id,
-    source: "website",
+    source: qrParam ? "qr" : "website",
+    meta: qrParam ? { qr_id: qrParam } : undefined,
   });
 
   const similar = (

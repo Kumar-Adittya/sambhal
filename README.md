@@ -41,6 +41,16 @@ In **Portal → Quotations → New quotation**:
 4. Fill template fields, then **Save** or **Save & send on WhatsApp** (opens `wa.me`).
 5. On the quotation page, download **Excel** (`.xlsx`) or **Word** (`.docx`).
 
+### QR codes
+
+In **Portal → QR codes**:
+
+1. Preview any of the **3 poster templates** (Classic flyer, Outdoor board, Visiting card) with the eye icon before choosing.
+2. Pick kind (property / microsite / visiting card) and create the code.
+3. Use **View** on any row to see the poster with property image and microsite dealer details.
+4. Download **JPEG** or **PDF** from the view dialog.
+5. Scanning the QR opens the property/microsite URL (`?qr=` tracked) with full images and dealer contact.
+
 ### Microsite studio
 
 In **Portal → Microsite**:

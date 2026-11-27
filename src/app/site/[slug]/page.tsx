@@ -21,19 +21,30 @@ export async function generateMetadata({
 
 export default async function MicrositeHomePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { slug } = await params;
+  const sp = await searchParams;
+  const qrParam = typeof sp.qr === "string" ? sp.qr : undefined;
   const dealer = await getPublicDealer(slug);
   if (!dealer) notFound();
 
   const listings = await getPublicListings(dealer.account_id);
+
+  if (qrParam) {
+    const { recordQrScan } = await import("@/lib/qr-server");
+    await recordQrScan(qrParam, dealer.account_id);
+  }
+
   await trackWebsiteEvent({
     accountId: dealer.account_id,
-    eventType: "page_view",
+    eventType: qrParam ? "qr_scan" : "page_view",
     path: `/site/${slug}`,
-    source: "organic",
+    source: qrParam ? "qr" : "organic",
+    meta: qrParam ? { qr_id: qrParam } : undefined,
   });
 
   if (dealer.template_id === "marketplace") {

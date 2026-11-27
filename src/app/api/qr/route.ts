@@ -1,21 +1,24 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import QRCode from "qrcode";
-import { ensureSeeded, sql, sqlOne } from "@/lib/db";
+import { ensureSeeded, sqlOne } from "@/lib/db";
 import { getDealerContext } from "@/lib/session";
+import {
+  buildQrDataUrl,
+  ensureScanAbsoluteUrl,
+  requestOrigin,
+  withQrParam,
+} from "@/lib/qr-server";
+import { isQrTemplateId } from "@/lib/qr-templates";
 
 export async function GET(request: Request) {
   await ensureSeeded();
   const url = new URL(request.url);
   const data = url.searchParams.get("url") || url.searchParams.get("data");
+  const templateId = url.searchParams.get("template") || "classic";
   if (!data) {
     return NextResponse.json({ error: "url required" }, { status: 400 });
   }
-  const dataUrl = await QRCode.toDataURL(data, {
-    margin: 1,
-    width: 512,
-    color: { dark: "#0F3D2E", light: "#FFFFFF" },
-  });
+  const dataUrl = await buildQrDataUrl(data, templateId);
   return NextResponse.json({ dataUrl });
 }
 
@@ -27,11 +30,18 @@ export async function POST(request: Request) {
     kind?: string;
     target_url?: string;
     slug?: string;
+    template_id?: string;
   };
 
   const kind = body.kind || "property";
+  if (!["property", "microsite", "visiting_card"].includes(kind)) {
+    return NextResponse.json({ error: "Invalid kind" }, { status: 400 });
+  }
+
+  const templateId = isQrTemplateId(body.template_id) ? body.template_id : "classic";
   const siteSlug = body.slug || account.slug;
-  let target = body.target_url;
+
+  let target = body.target_url?.trim();
   if (!target) {
     if (kind === "property" && body.listing_id) {
       target = `/site/${siteSlug}/property/${body.listing_id}`;
@@ -40,18 +50,49 @@ export async function POST(request: Request) {
     }
   }
 
-  const row = await sqlOne(
-    `insert into property_qr_codes (account_id, listing_id, kind, target_url)
-     values ($1,$2,$3,$4) returning *`,
-    [account.id, body.listing_id ?? null, kind, target],
+  // Normalize to path for portability; absolute URLs are resolved at scan/export time
+  if (/^https?:\/\//i.test(target)) {
+    try {
+      const u = new URL(target);
+      target = `${u.pathname}${u.search}`;
+    } catch {
+      /* keep as-is */
+    }
+  }
+
+  if (kind === "property" && !body.listing_id) {
+    return NextResponse.json({ error: "listing_id required for property QR" }, { status: 400 });
+  }
+
+  const row = await sqlOne<{
+    id: string;
+    listing_id: string | null;
+    kind: string;
+    target_url: string;
+    template_id: string;
+  }>(
+    `insert into property_qr_codes (account_id, listing_id, kind, target_url, template_id)
+     values ($1,$2,$3,$4,$5) returning *`,
+    [account.id, body.listing_id ?? null, kind, target, templateId],
   );
 
-  const dataUrl = await QRCode.toDataURL(target, {
-    margin: 1,
-    width: 512,
-    color: { dark: "#0F3D2E", light: "#FFFFFF" },
-  });
+  if (!row) {
+    return NextResponse.json({ error: "Failed to create QR" }, { status: 500 });
+  }
+
+  const storedTarget = withQrParam(target, row.id);
+  const updated = await sqlOne(
+    `update property_qr_codes set target_url = $2 where id = $1 and account_id = $3 returning *`,
+    [row.id, storedTarget, account.id],
+  );
+
+  const origin = requestOrigin(request);
+  const absolute = ensureScanAbsoluteUrl(storedTarget, row.id, origin);
+  const dataUrl = await buildQrDataUrl(absolute, templateId);
 
   revalidatePath("/portal/qr");
-  return NextResponse.json({ qr: row, dataUrl }, { status: 201 });
+  return NextResponse.json(
+    { qr: updated || { ...row, target_url: storedTarget }, dataUrl, absoluteUrl: absolute },
+    { status: 201 },
+  );
 }

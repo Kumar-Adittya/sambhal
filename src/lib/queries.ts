@@ -326,12 +326,13 @@ export async function getQrCodes(accountId: string) {
     listing_id: string | null;
     kind: string;
     target_url: string;
+    template_id: string;
     scan_count: number;
     enquiry_count: number;
     created_at: string;
     listing_title: string | null;
   }>(
-    `select q.*, l.title as listing_title
+    `select q.*, coalesce(q.template_id, 'classic') as template_id, l.title as listing_title
      from property_qr_codes q
      left join listings l on l.id = q.listing_id
      where q.account_id=$1
