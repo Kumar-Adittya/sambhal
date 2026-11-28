@@ -23,8 +23,15 @@ export default async function ReportsPage({
   const to = spGet(sp, "to") || undefined;
 
   const { account, profile } = await getDealerContext();
-  const overall = await getOverallReport(account.id, { from, to });
-  const { kpis, funnel, chart, events, breakdowns } = overall;
+
+  // Skip heavy overall aggregation when only the custom builder is open
+  const overall =
+    tab === "custom" ? null : await getOverallReport(account.id, { from, to });
+  const kpis = overall?.kpis;
+  const funnel = overall?.funnel || [];
+  const chart = overall?.chart || [];
+  const events = overall?.events || [];
+  const breakdowns = overall?.breakdowns;
 
   const chartData = chart.map((r) => ({
     day: r.day.slice(5),
@@ -36,30 +43,32 @@ export default async function ReportsPage({
     { id: "custom", label: "Custom reports" },
   ] as const;
 
-  const kpiCards: [string, string | number][] = [
-    ["Conversion rate", `${kpis.conversion_rate}%`],
-    ["Total leads", kpis.total_leads],
-    ["Hot leads", kpis.hot_leads],
-    ["Qualified leads", kpis.qualified_leads],
-    ["Converted", kpis.converted_leads],
-    ["Active listings", kpis.active_listings],
-    ["Visits scheduled", kpis.visits_scheduled],
-    ["Visits completed", kpis.visits_completed],
-    ["Pending callbacks", kpis.pending_callbacks],
-    ["Quotations sent", kpis.quotations_sent],
-    ["Attribution spend", formatInr(kpis.attribution_spend)],
-    ["Campaign leads", kpis.attribution_leads],
-    ["QR scans", kpis.qr_scans],
-    ["QR enquiries", kpis.qr_enquiries],
-    ["WhatsApp chats", kpis.conversations],
-    ["WA messages", kpis.wa_messages],
-    ["Automations on", `${kpis.automation_enabled}/${kpis.automation_rules}`],
-    ["Message templates", kpis.message_templates],
-    ["Brochures", kpis.brochures],
-    ["Brochure downloads", kpis.brochure_downloads],
-    ["Comparisons", kpis.comparisons],
-    ["Website events", kpis.website_events],
-  ];
+  const kpiCards: [string, string | number][] = kpis
+    ? [
+        ["Conversion rate", `${kpis.conversion_rate}%`],
+        ["Total leads", kpis.total_leads],
+        ["Hot leads", kpis.hot_leads],
+        ["Qualified leads", kpis.qualified_leads],
+        ["Converted", kpis.converted_leads],
+        ["Active listings", kpis.active_listings],
+        ["Visits scheduled", kpis.visits_scheduled],
+        ["Visits completed", kpis.visits_completed],
+        ["Pending callbacks", kpis.pending_callbacks],
+        ["Quotations sent", kpis.quotations_sent],
+        ["Attribution spend", formatInr(kpis.attribution_spend)],
+        ["Campaign leads", kpis.attribution_leads],
+        ["QR scans", kpis.qr_scans],
+        ["QR enquiries", kpis.qr_enquiries],
+        ["WhatsApp chats", kpis.conversations],
+        ["WA messages", kpis.wa_messages],
+        ["Automations on", `${kpis.automation_enabled}/${kpis.automation_rules}`],
+        ["Message templates", kpis.message_templates],
+        ["Brochures", kpis.brochures],
+        ["Brochure downloads", kpis.brochure_downloads],
+        ["Comparisons", kpis.comparisons],
+        ["Website events", kpis.website_events],
+      ]
+    : [];
 
   return (
     <div className="space-y-6 animate-rise">
@@ -97,7 +106,7 @@ export default async function ReportsPage({
         })}
       </div>
 
-      {tab === "custom" ? (
+      {tab === "custom" || !breakdowns || !kpis ? (
         <Card>
           <CardHeader>
             <CardTitle>Custom report builder</CardTitle>

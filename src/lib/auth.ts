@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
@@ -43,7 +44,8 @@ export async function destroySession(token: string | undefined) {
   await sql(`delete from auth_sessions where token = $1`, [token]);
 }
 
-export async function getSessionUser(): Promise<SessionUser | null> {
+/** Per-request memo — layout + page share one session lookup during navigation. */
+export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   await ensureSeeded();
   const jar = await cookies();
   const token = jar.get(AUTH_COOKIE)?.value;
@@ -69,7 +71,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     account_id: row.account_id,
     active: row.active,
   };
-}
+});
 
 export async function requireUser(opts?: { role?: PortalRole | PortalRole[] }) {
   const user = await getSessionUser();

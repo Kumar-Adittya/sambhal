@@ -186,7 +186,6 @@ export function reportToCsv(result: CustomReportResult) {
 
 export async function getOverallReport(accountId: string, range: DateRange = {}) {
   await ensureSeeded();
-  const kpis = await getDashboardKpis(accountId);
   const days =
     range.from && range.to
       ? Math.max(
@@ -197,147 +196,156 @@ export async function getOverallReport(accountId: string, range: DateRange = {})
           ) + 1,
         )
       : 30;
-  const chart = await getLeadChart(accountId, days);
-  const events = await getWebsiteEventStats(accountId);
 
-  const params: unknown[] = [accountId];
-  const leadDate = dateClause("created_at", range, params);
-
-  const [leadsByStatus, leadsBySource, leadsByScore, listingsByType, listingsByAvail] =
-    await Promise.all([
-      sql<{ key: string; count: number }>(
-        `select status as key, count(*)::int as count from leads
-         where account_id=$1 ${leadDate} group by status order by count desc`,
-        params,
-      ),
-      sql<{ key: string; count: number }>(
-        `select coalesce(source,'unknown') as key, count(*)::int as count from leads
-         where account_id=$1 ${leadDate} group by source order by count desc`,
-        params,
-      ),
-      sql<{ key: string; count: number }>(
-        `select coalesce(score_label,'unknown') as key, count(*)::int as count from leads
-         where account_id=$1 ${leadDate} group by score_label order by count desc`,
-        params,
-      ),
-      sql<{ key: string; count: number }>(
-        `select coalesce(property_type,'unknown') as key, count(*)::int as count from listings
-         where account_id=$1 group by property_type order by count desc`,
-        [accountId],
-      ),
-      sql<{ key: string; count: number }>(
-        `select coalesce(availability,'unknown') as key, count(*)::int as count from listings
-         where account_id=$1 group by availability order by count desc`,
-        [accountId],
-      ),
-    ]);
-
+  const leadParams: unknown[] = [accountId];
+  const leadDate = dateClause("created_at", range, leadParams);
   const visitParams: unknown[] = [accountId];
   const visitDate = dateClause("scheduled_at", range, visitParams);
-  const visitsByStatus = await sql<{ key: string; count: number }>(
-    `select status as key, count(*)::int as count from visits
-     where account_id=$1 ${visitDate} group by status order by count desc`,
-    visitParams,
-  );
-
   const cbParams: unknown[] = [accountId];
   const cbDate = dateClause("created_at", range, cbParams);
-  const callbacksByStatus = await sql<{ key: string; count: number }>(
-    `select status as key, count(*)::int as count from callback_requests
-     where account_id=$1 ${cbDate} group by status order by count desc`,
-    cbParams,
-  );
-
   const qParams: unknown[] = [accountId];
   const qDate = dateClause("created_at", range, qParams);
-  const quotationsByStatus = await sql<{ key: string; count: number; total: number }>(
-    `select status as key, count(*)::int as count, coalesce(sum(total),0)::float as total
-     from quotations where account_id=$1 ${qDate}
-     group by status order by count desc`,
-    qParams,
-  );
-
   const campParams: unknown[] = [accountId];
   const campDate = dateClause("created_at", range, campParams);
-  const messagingCampaigns = await sql<{
-    channel: string;
-    status: string;
-    count: number;
-    audience: number;
-    sent: number;
-  }>(
-    `select coalesce(channel,'attribution') as channel, coalesce(status,'draft') as status,
-            count(*)::int as count,
-            coalesce(sum(audience_count),0)::int as audience,
-            coalesce(sum(sent_count),0)::int as sent
-     from marketing_campaigns
-     where account_id=$1 and coalesce(channel,'attribution') in ('whatsapp','email','sms')
-       ${campDate}
-     group by channel, status
-     order by channel, status`,
-    campParams,
-  );
 
-  const attributionSpend = await sqlOne<{ spend: number; campaigns: number; leads: number }>(
-    `select coalesce(sum(spend_inr),0)::float as spend,
-            count(*)::int as campaigns,
-            coalesce(sum((select count(*)::int from leads ld where ld.campaign_id=c.id)),0)::int as leads
-     from marketing_campaigns c
-     where account_id=$1 and coalesce(channel,'attribution') = 'attribution'`,
-    [accountId],
-  );
-
-  const qrStats = await sql<{
-    kind: string;
-    count: number;
-    scans: number;
-    enquiries: number;
-  }>(
-    `select coalesce(kind,'property') as kind, count(*)::int as count,
-            coalesce(sum(scan_count),0)::int as scans,
-            coalesce(sum(enquiry_count),0)::int as enquiries
-     from property_qr_codes where account_id=$1
-     group by kind order by scans desc`,
-    [accountId],
-  );
-
-  const inbox = await sqlOne<{ conversations: number; open_count: number; unread: number }>(
-    `select count(*)::int as conversations,
-            count(*) filter (where status is distinct from 'closed')::int as open_count,
-            coalesce(sum(unread_count),0)::int as unread
-     from conversations where account_id=$1`,
-    [accountId],
-  );
-
-  const messages = await sqlOne<{ total: number; inbound: number; outbound: number }>(
-    `select count(*)::int as total,
-            count(*) filter (where direction='inbound')::int as inbound,
-            count(*) filter (where direction='outbound')::int as outbound
-     from conversation_messages where account_id=$1`,
-    [accountId],
-  );
-
-  const automations = await sqlOne<{ rules: number; enabled: number; logs: number }>(
-    `select
-       (select count(*)::int from automation_rules where account_id=$1) as rules,
-       (select count(*)::int from automation_rules where account_id=$1 and enabled) as enabled,
-       (select count(*)::int from automation_execution_logs where account_id=$1) as logs`,
-    [accountId],
-  );
-
-  const assets = await sqlOne<{ brochures: number; downloads: number; comparisons: number }>(
-    `select
-       (select count(*)::int from brochures where account_id=$1) as brochures,
-       (select coalesce(sum(download_count),0)::int from brochures where account_id=$1) as downloads,
-       (select count(*)::int from property_comparisons where account_id=$1) as comparisons`,
-    [accountId],
-  );
-
-  const templates = await sqlOne<{ count: number }>(
-    `select count(*)::int as count from campaign_message_templates
-     where account_id=$1 and active=true`,
-    [accountId],
-  );
+  const [
+    kpis,
+    chart,
+    events,
+    leadsByStatus,
+    leadsBySource,
+    leadsByScore,
+    listingsByType,
+    listingsByAvail,
+    visitsByStatus,
+    callbacksByStatus,
+    quotationsByStatus,
+    messagingCampaigns,
+    attributionSpend,
+    qrStats,
+    inbox,
+    messages,
+    automations,
+    assets,
+    templates,
+  ] = await Promise.all([
+    getDashboardKpis(accountId),
+    getLeadChart(accountId, days),
+    getWebsiteEventStats(accountId),
+    sql<{ key: string; count: number }>(
+      `select status as key, count(*)::int as count from leads
+       where account_id=$1 ${leadDate} group by status order by count desc`,
+      leadParams,
+    ),
+    sql<{ key: string; count: number }>(
+      `select coalesce(source,'unknown') as key, count(*)::int as count from leads
+       where account_id=$1 ${leadDate} group by source order by count desc`,
+      leadParams,
+    ),
+    sql<{ key: string; count: number }>(
+      `select coalesce(score_label,'unknown') as key, count(*)::int as count from leads
+       where account_id=$1 ${leadDate} group by score_label order by count desc`,
+      leadParams,
+    ),
+    sql<{ key: string; count: number }>(
+      `select coalesce(property_type,'unknown') as key, count(*)::int as count from listings
+       where account_id=$1 group by property_type order by count desc`,
+      [accountId],
+    ),
+    sql<{ key: string; count: number }>(
+      `select coalesce(availability,'unknown') as key, count(*)::int as count from listings
+       where account_id=$1 group by availability order by count desc`,
+      [accountId],
+    ),
+    sql<{ key: string; count: number }>(
+      `select status as key, count(*)::int as count from visits
+       where account_id=$1 ${visitDate} group by status order by count desc`,
+      visitParams,
+    ),
+    sql<{ key: string; count: number }>(
+      `select status as key, count(*)::int as count from callback_requests
+       where account_id=$1 ${cbDate} group by status order by count desc`,
+      cbParams,
+    ),
+    sql<{ key: string; count: number; total: number }>(
+      `select status as key, count(*)::int as count, coalesce(sum(total),0)::float as total
+       from quotations where account_id=$1 ${qDate}
+       group by status order by count desc`,
+      qParams,
+    ),
+    sql<{
+      channel: string;
+      status: string;
+      count: number;
+      audience: number;
+      sent: number;
+    }>(
+      `select coalesce(channel,'attribution') as channel, coalesce(status,'draft') as status,
+              count(*)::int as count,
+              coalesce(sum(audience_count),0)::int as audience,
+              coalesce(sum(sent_count),0)::int as sent
+       from marketing_campaigns
+       where account_id=$1 and coalesce(channel,'attribution') in ('whatsapp','email','sms')
+         ${campDate}
+       group by channel, status
+       order by channel, status`,
+      campParams,
+    ),
+    sqlOne<{ spend: number; campaigns: number; leads: number }>(
+      `select coalesce(sum(spend_inr),0)::float as spend,
+              count(*)::int as campaigns,
+              coalesce(sum((select count(*)::int from leads ld where ld.campaign_id=c.id)),0)::int as leads
+       from marketing_campaigns c
+       where account_id=$1 and coalesce(channel,'attribution') = 'attribution'`,
+      [accountId],
+    ),
+    sql<{
+      kind: string;
+      count: number;
+      scans: number;
+      enquiries: number;
+    }>(
+      `select coalesce(kind,'property') as kind, count(*)::int as count,
+              coalesce(sum(scan_count),0)::int as scans,
+              coalesce(sum(enquiry_count),0)::int as enquiries
+       from property_qr_codes where account_id=$1
+       group by kind order by scans desc`,
+      [accountId],
+    ),
+    sqlOne<{ conversations: number; open_count: number; unread: number }>(
+      `select count(*)::int as conversations,
+              count(*) filter (where status is distinct from 'closed')::int as open_count,
+              coalesce(sum(unread_count),0)::int as unread
+       from conversations where account_id=$1`,
+      [accountId],
+    ),
+    sqlOne<{ total: number; inbound: number; outbound: number }>(
+      `select count(*)::int as total,
+              count(*) filter (where direction='inbound')::int as inbound,
+              count(*) filter (where direction='outbound')::int as outbound
+       from conversation_messages where account_id=$1`,
+      [accountId],
+    ),
+    sqlOne<{ rules: number; enabled: number; logs: number }>(
+      `select
+         (select count(*)::int from automation_rules where account_id=$1) as rules,
+         (select count(*)::int from automation_rules where account_id=$1 and enabled) as enabled,
+         (select count(*)::int from automation_execution_logs where account_id=$1) as logs`,
+      [accountId],
+    ),
+    sqlOne<{ brochures: number; downloads: number; comparisons: number }>(
+      `select
+         (select count(*)::int from brochures where account_id=$1) as brochures,
+         (select coalesce(sum(download_count),0)::int from brochures where account_id=$1) as downloads,
+         (select count(*)::int from property_comparisons where account_id=$1) as comparisons`,
+      [accountId],
+    ),
+    sqlOne<{ count: number }>(
+      `select count(*)::int as count from campaign_message_templates
+       where account_id=$1 and active=true`,
+      [accountId],
+    ),
+  ]);
 
   const funnel = [
     { stage: "Leads", count: kpis.total_leads },

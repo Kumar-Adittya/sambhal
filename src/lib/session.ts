@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
@@ -11,7 +12,8 @@ import type { Account, DealerProfile } from "./types";
 
 export { DEMO_ACCOUNT_COOKIE } from "@/lib/auth";
 
-export async function getCurrentAccount() {
+/** Per-request memo — avoids duplicate account queries in layout + page. */
+export const getCurrentAccount = cache(async () => {
   await ensureSeeded();
   const user = await getSessionUser();
   const jar = await cookies();
@@ -36,9 +38,10 @@ export async function getCurrentAccount() {
     );
   }
   return account;
-}
+});
 
-export async function getDealerContext() {
+/** Per-request memo — layout and every portal page share one context. */
+export const getDealerContext = cache(async () => {
   const user = await requireDealerAccess();
   const account = await getCurrentAccount();
   if (!account) throw new Error("No account available for session");
@@ -47,7 +50,7 @@ export async function getDealerContext() {
     [account.id],
   );
   return { account, profile, user };
-}
+});
 
 /** Soft read for pages that should redirect themselves */
 export async function getOptionalDealerContext(): Promise<{
