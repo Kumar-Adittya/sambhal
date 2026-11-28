@@ -243,8 +243,8 @@ export async function seedDemoData() {
     );
 
     const [campaign] = await sql<{ id: string }>(
-      `insert into marketing_campaigns (account_id, name, source, medium, campaign_key, listing_id, landing_path, spend_inr)
-       values ($1,$2,'facebook','cpc','fb_spring_26',$3,$4,18500)
+      `insert into marketing_campaigns (account_id, name, source, medium, campaign_key, listing_id, landing_path, spend_inr, channel, status)
+       values ($1,$2,'facebook','cpc','fb_spring_26',$3,$4,18500,'attribution','draft')
        returning id`,
       [accountId, `${d.city} Spring Homes`, listingIds[0], `/site/${d.slug}`],
     );
@@ -391,6 +391,67 @@ export async function seedDemoData() {
        values ($1,$2,'impression',$3), ($1,$2,'enquiry',$3), ($1,$2,'visit',$3)`,
       [accountId, campaign.id, listingIds[0]],
     );
+
+    const [waTpl] = await sql<{ id: string }>(
+      `insert into campaign_message_templates (account_id, channel, name, body, description)
+       values ($1,'whatsapp','Inventory welcome',
+         'Hi {{name}}, this is {{business}}. Fresh listings in {{city}} match your brief — reply YES for options today.',
+         'WhatsApp blast for CRM customers')
+       returning id`,
+      [accountId],
+    );
+    await sql(
+      `insert into campaign_message_templates (account_id, channel, name, subject, body, description)
+       values ($1,'email','Weekly shortlist',
+         '{{business}}: new homes in {{city}}',
+         'Hi {{name}},\n\nWe shortlisted properties for your budget. Reply to schedule a visit.\n\n— {{business}}',
+         'Email nurture')`,
+      [accountId],
+    );
+    await sql(
+      `insert into campaign_message_templates (account_id, channel, name, body, description)
+       values ($1,'sms','Visit reminder',
+         'Hi {{name}}, {{business}}: property visit slots open this week. Call us to book.',
+         'Short SMS nudge')`,
+      [accountId],
+    );
+
+    const [msgCampaign] = await sql<{ id: string }>(
+      `insert into marketing_campaigns (
+         account_id, name, source, medium, campaign_key, listing_id, landing_path, spend_inr,
+         channel, template_id, status, scheduled_at, message_body, audience_source, audience_count, skip_no_consent
+       ) values (
+         $1,$2,'whatsapp','message',$3,$4,$5,0,
+         'whatsapp',$6,'scheduled', now() + interval '1 day',
+         'Hi {{name}}, this is {{business}}. Fresh listings in {{city}} match your brief — reply YES for options today.',
+         'system_leads', 3, true
+       )
+       returning id`,
+      [
+        accountId,
+        `${d.city} WhatsApp inventory`,
+        `wa_inventory_${d.slug}`,
+        listingIds[0],
+        `/site/${d.slug}`,
+        waTpl.id,
+      ],
+    );
+
+    for (let i = 0; i < Math.min(3, leadIds.length); i++) {
+      const ld = leadDefs[i];
+      await sql(
+        `insert into campaign_audience (account_id, campaign_id, lead_id, name, phone, email, status)
+         values ($1,$2,$3,$4,$5,$6,'queued')`,
+        [
+          accountId,
+          msgCampaign.id,
+          leadIds[i],
+          ld.name,
+          `9198${String(20000000 + i + DEALERS.indexOf(d) * 100).padStart(8, "0")}`,
+          `${ld.name.split(" ")[0].toLowerCase()}@example.com`,
+        ],
+      );
+    }
 
     await sql(
       `insert into jobs (account_id, name, job_type, enabled, config)

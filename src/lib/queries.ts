@@ -351,16 +351,101 @@ export async function getCampaigns(accountId: string) {
     campaign_key: string;
     spend_inr: number;
     created_at: string;
+    channel: string | null;
+    status: string;
+    scheduled_at: string | null;
+    message_subject: string | null;
+    message_body: string | null;
+    audience_source: string | null;
+    audience_count: number;
+    sent_count: number;
+    failed_count: number;
+    template_id: string | null;
     event_count: number;
     lead_count: number;
   }>(
     `select c.*,
+      coalesce(c.channel, 'attribution') as channel,
+      coalesce(c.status, 'draft') as status,
+      coalesce(c.audience_count, 0) as audience_count,
+      coalesce(c.sent_count, 0) as sent_count,
+      coalesce(c.failed_count, 0) as failed_count,
       (select count(*)::int from campaign_events e where e.campaign_id=c.id) as event_count,
       (select count(*)::int from leads ld where ld.campaign_id=c.id) as lead_count
      from marketing_campaigns c
      where c.account_id=$1
      order by c.created_at desc`,
     [accountId],
+  );
+}
+
+export async function getCampaignMessageTemplates(accountId: string, channel?: string) {
+  await ensureSeeded();
+  const params: unknown[] = [accountId];
+  let where = "account_id = $1 and active = true";
+  if (channel) {
+    params.push(channel);
+    where += ` and channel = $${params.length}`;
+  }
+  return sql<{
+    id: string;
+    account_id: string;
+    channel: string;
+    name: string;
+    subject: string | null;
+    body: string;
+    description: string | null;
+    active: boolean;
+    created_at: string;
+    updated_at: string;
+  }>(
+    `select * from campaign_message_templates
+     where ${where}
+     order by channel, name`,
+    params,
+  );
+}
+
+export async function getCampaignAudienceContacts(accountId: string) {
+  await ensureSeeded();
+  return sql<{
+    id: string;
+    name: string;
+    mobile: string;
+    whatsapp_number: string | null;
+    email: string | null;
+    consent: boolean;
+    status: string;
+    score_label: string;
+    source: string;
+  }>(
+    `select id, name, mobile, whatsapp_number, email, consent, status, score_label, source
+     from leads
+     where account_id=$1
+     order by
+       case score_label when 'hot' then 0 when 'warm' then 1 else 2 end,
+       created_at desc`,
+    [accountId],
+  );
+}
+
+export async function getCampaignAudience(accountId: string, campaignId: string) {
+  await ensureSeeded();
+  return sql<{
+    id: string;
+    name: string | null;
+    phone: string | null;
+    email: string | null;
+    status: string;
+    skip_reason: string | null;
+    sent_at: string | null;
+    lead_id: string | null;
+  }>(
+    `select id, name, phone, email, status, skip_reason, sent_at, lead_id
+     from campaign_audience
+     where account_id=$1 and campaign_id=$2
+     order by created_at`,
+    [accountId, campaignId],
   );
 }
 

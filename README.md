@@ -110,7 +110,7 @@ See [Database — Prisma & legacy SQL](#database--prisma--legacy-sql) and [`pris
 | Comparisons | `/portal/compare` | Shareable property comparison links |
 | Brochures | `/portal/brochures` | Shareable brochure tokens |
 | QR codes | `/portal/qr` | Kinds + poster templates, View, JPEG/PDF, scan tracking |
-| Campaigns | `/portal/campaigns` | UTM / campaign spend and events |
+| Campaigns | `/portal/campaigns` | WhatsApp / Email / SMS templates, schedule + audience (CRM or CSV import), attribution spend |
 | Reports | `/portal/reports` | Charts and website event breakdowns |
 | Settings | `/portal/settings` | Dealer profile / account settings |
 | Super admin | `/admin` | Multi-dealer overview |
@@ -239,7 +239,17 @@ Same three clients are used by PGlite auto-seed and Prisma seed.
 | NestFind Realty | `nestfind` | Pune | Marketplace | `/site/nestfind` |
 | Sharma Properties | `sharma-properties` | Delhi | Professional | `/site/sharma-properties` |
 
-Each seeded client includes: profile, WhatsApp config, published microsite, listings, a hot lead, visit, callback, campaign, QR rows, and a **dealer_admin** login.
+Each seeded client includes: profile, WhatsApp config, published microsite, listings, a hot lead, visit, callback, attribution + WhatsApp message campaign, WA/Email/SMS templates, QR rows, and a **dealer_admin** login.
+
+### Campaign messaging (mandatory fields)
+
+| Action | Required |
+|---|---|
+| Template | Channel (WhatsApp / Email / SMS), name, body; **Email also needs subject** |
+| Schedule campaign | Channel, name, body (or template), audience, schedule **or** send now; Email needs subject |
+| Audience | At least one recipient from **system leads** (CRM) **or** CSV import (`name,phone,email`); phone required for WhatsApp/SMS, email required for Email |
+
+Demo send marks audience as sent; scheduled campaigns stay `scheduled` until cancelled or processed.
 
 Portal: `/login` → `/portal` · Admin: `/login` → `/admin`
 
@@ -338,6 +348,7 @@ Used automatically by `npm run dev` (PGlite) and optionally by `scripts/migrate.
 | `004_automation_explained.sql` | Automation explained logs |
 | `005_qr_templates.sql` | QR `template_id` column |
 | `006_auth_sessions.sql` | `portal_users` + `auth_sessions` (dealer_admin / super_admin) |
+| `007_campaign_messaging.sql` | Message templates, schedule/status, audience table |
 
 PGlite: cold start applies all SQL, then seeds if `accounts` is empty.  
 Tenant key: `account_id`.
