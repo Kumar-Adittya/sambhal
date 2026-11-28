@@ -111,7 +111,7 @@ See [Database — Prisma & legacy SQL](#database--prisma--legacy-sql) and [`pris
 | Brochures | `/portal/brochures` | Shareable brochure tokens |
 | QR codes | `/portal/qr` | Kinds + poster templates, View, JPEG/PDF, scan tracking |
 | Campaigns | `/portal/campaigns` | WhatsApp / Email / SMS templates, schedule + audience (CRM or CSV import), attribution spend |
-| Reports | `/portal/reports` | Charts and website event breakdowns |
+| Reports | `/portal/reports` | Overall KPIs + custom reports (all modules) with CSV/Excel extract |
 | Settings | `/portal/settings` | Dealer profile / account settings |
 | Super admin | `/admin` | Multi-dealer overview |
 
@@ -240,6 +240,15 @@ Same three clients are used by PGlite auto-seed and Prisma seed.
 | Sharma Properties | `sharma-properties` | Delhi | Professional | `/site/sharma-properties` |
 
 Each seeded client includes: profile, WhatsApp config, published microsite, listings, a hot lead, visit, callback, attribution + WhatsApp message campaign, WA/Email/SMS templates, QR rows, and a **dealer_admin** login.
+
+### Reports
+
+| Tab | What you get |
+|---|---|
+| Overall | Cross-module KPIs (leads, inventory, visits, callbacks, quotations, campaigns, QR, WhatsApp, automations, brochures, comparisons, website events), funnel, lead trend, breakdowns; extract CSV/Excel |
+| Custom | 16 report types — pick module, date range, run preview, extract CSV or Excel |
+
+APIs: `GET /api/reports?type=…&from=&to=` · `GET /api/reports/export?type=…&format=csv|xlsx`
 
 ### Campaign messaging (mandatory fields)
 
