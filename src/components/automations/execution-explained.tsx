@@ -125,7 +125,7 @@ export function ExecutionExplainedList({ logs }: { logs: LogRow[] }) {
                     <p className="text-xs font-medium text-[var(--muted-foreground)]">
                       Message preview
                     </p>
-                    <p className="mt-1 rounded-md border border-[var(--border)] bg-white p-3 text-sm italic">
+                    <p className="mt-1 rounded-md border border-[var(--border)] bg-card p-3 text-sm italic">
                       {log.message_preview || explained.sample_message}
                     </p>
                   </div>

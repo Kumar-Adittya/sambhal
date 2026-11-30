@@ -149,7 +149,7 @@ export function CustomReportStudio({ catalog }: { catalog: ReportDefinition[] })
                 <a href={exportUrl("xlsx")}>Extract Excel</a>
               </Button>
             </div>
-            {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+            {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
           </div>
 
           {report && (

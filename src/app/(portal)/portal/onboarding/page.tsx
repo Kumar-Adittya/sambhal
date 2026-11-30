@@ -79,7 +79,7 @@ export default async function OnboardingPage() {
                 current
                   ? "border-[var(--primary)] bg-[var(--brand-soft)] text-[var(--primary)]"
                   : done
-                    ? "border-[var(--border)] bg-white text-[var(--foreground)]"
+                    ? "border-[var(--border)] bg-card text-[var(--foreground)]"
                     : "border-[var(--border)] text-[var(--muted-foreground)]"
               }`}
             >

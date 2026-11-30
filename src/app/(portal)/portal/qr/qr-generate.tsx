@@ -70,7 +70,7 @@ export function QrGenerate({
       </form>
       {preview ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={preview} alt="Generated QR" className="h-40 w-40 rounded border border-[var(--border)] bg-white p-2" />
+        <img src={preview} alt="Generated QR" className="h-40 w-40 rounded border border-[var(--border)] bg-card p-2" />
       ) : null}
     </div>
   );

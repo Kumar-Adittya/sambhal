@@ -88,7 +88,7 @@ export function ApiForm({
   return (
     <form onSubmit={onSubmit} className={className}>
       {children}
-      {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+      {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
       <div className="mt-4">
         <Button type="submit" disabled={pending}>
           {pending ? "Saving…" : submitLabel}

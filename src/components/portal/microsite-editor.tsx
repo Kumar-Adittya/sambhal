@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Check, Copy, ExternalLink, Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,7 +27,55 @@ const SECTION_KEYS = [
   "maps",
 ] as const;
 
+const SECTION_LABEL: Record<(typeof SECTION_KEYS)[number], string> = {
+  hero: "Hero",
+  search: "Search bar",
+  featured: "Featured listings",
+  latest: "Latest listings",
+  localities: "Localities",
+  categories: "Categories",
+  about: "About",
+  why: "Why choose us",
+  testimonials: "Testimonials",
+  contact: "Contact form",
+  maps: "Map",
+};
+
 type Testimonial = { name: string; text: string; city?: string };
+
+function EditorSection({
+  id,
+  title,
+  description,
+  children,
+}: {
+  id: string;
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      id={id}
+      className="scroll-mt-20 rounded-lg border border-border bg-card shadow-xs"
+    >
+      <header className="border-b border-border px-5 py-4">
+        <h2 className="text-base font-semibold leading-6 tracking-[-0.01em]">
+          {title}
+        </h2>
+        {description ? (
+          <p className="mt-0.5 text-[13px] text-muted-foreground">
+            {description}
+          </p>
+        ) : null}
+      </header>
+      <div className="space-y-4 p-5">{children}</div>
+    </section>
+  );
+}
+
+const textareaClass =
+  "w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 function ColorField({
   label,
@@ -46,7 +95,7 @@ function ColorField({
           type="color"
           value={hex.slice(0, 7)}
           onChange={(e) => onChange(e.target.value)}
-          className="h-10 w-14 cursor-pointer rounded-md border border-[var(--border)] bg-white p-1"
+          className="h-9 w-11 shrink-0 cursor-pointer rounded-md border border-input bg-card p-1"
           aria-label={`${label} picker`}
         />
         <Input
@@ -54,11 +103,6 @@ function ColorField({
           onChange={(e) => onChange(e.target.value)}
           placeholder="#0F3D2E"
           className="font-mono"
-        />
-        <div
-          className="h-10 w-10 rounded-md border border-[var(--border)]"
-          style={{ background: hex }}
-          title={hex}
         />
       </div>
     </div>
@@ -85,7 +129,9 @@ export function MicrositeEditor({
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [previewTemplateId, setPreviewTemplateId] = useState<string | null>(null);
+  const [previewTemplateId, setPreviewTemplateId] = useState<string | null>(
+    null,
+  );
 
   const initialTestimonials = Array.isArray(initial.testimonials)
     ? (initial.testimonials as Testimonial[])
@@ -176,393 +222,625 @@ export function MicrositeEditor({
     });
   }
 
+  const banner = form.banner_images.find((u) => u.trim()) || "";
+  const navItems = [
+    ["template", "Template"],
+    ["brand", "Brand"],
+    ["images", "Images"],
+    ["content", "Content"],
+    ["contact", "Contact and SEO"],
+    ["sections", "Sections"],
+  ] as const;
+
   return (
-    <div className="space-y-8">
-      <section className="space-y-3">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight text-foreground">1. Template</h2>
-          <p className="text-sm text-[var(--muted-foreground)]">
-            Choose a theme, then customize colors, images, and copy below.
-          </p>
-        </div>
-        <div className="grid gap-3 md:grid-cols-3">
-          {MICROSITE_TEMPLATE_THEMES.map((t) => (
-            <div
-              key={t.id}
-              className={`relative rounded-xl border p-3 text-left ${
-                form.template_id === t.id
-                  ? "border-[var(--primary)] bg-[var(--brand-soft)]"
-                  : "border-[var(--border)] bg-white"
-              }`}
-            >
-              <div className="absolute right-2 top-2 z-10">
-                <MicrositeTemplatePreviewButton
-                  templateId={t.id}
-                  onPreview={setPreviewTemplateId}
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => set("template_id", t.id)}
-                className="w-full pr-10 text-left"
-              >
-                <MicrositeTemplateMiniPreview templateId={t.id} />
-                <p className="mt-3 font-semibold">{t.name}</p>
-                <p className="mt-1 text-sm text-[var(--muted-foreground)]">{t.blurb}</p>
-              </button>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {previewTemplateId && (
-        <MicrositeTemplatePreviewModal
-          templateId={previewTemplateId}
-          onClose={() => setPreviewTemplateId(null)}
-          onUse={() => {
-            set("template_id", previewTemplateId);
-            setPreviewTemplateId(null);
-          }}
-        />
-      )}
-
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold tracking-tight text-foreground">2. Brand colors</h2>
-        <div className="grid gap-4 md:grid-cols-2">
-          <ColorField
-            label="Primary color"
-            value={form.primary_color}
-            onChange={(v) => set("primary_color", v)}
-          />
-          <ColorField
-            label="Accent color"
-            value={form.accent_color}
-            onChange={(v) => set("accent_color", v)}
-          />
-        </div>
-        <div
-          className="rounded-xl border border-[var(--border)] p-4 text-sm"
-          style={{
-            background: `linear-gradient(135deg, ${form.primary_color}, ${form.accent_color})`,
-            color: "#fff",
-          }}
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="min-w-0 space-y-4">
+        <nav
+          aria-label="Editor sections"
+          className="flex gap-1 overflow-x-auto"
         >
-          Live color preview — primary & accent blend
-        </div>
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold tracking-tight text-foreground">3. Logo & banner images</h2>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-2">
-            <Label>Logo URL</Label>
-            <Input
-              value={form.logo_url}
-              onChange={(e) => set("logo_url", e.target.value)}
-              placeholder="https://…/logo.png"
-            />
-            <Input
-              type="file"
-              accept="image/*"
-              onChange={(e) =>
-                void onPickImage(e.target.files?.[0] || null, (dataUrl) =>
-                  set("logo_url", dataUrl),
-                )
-              }
-            />
-            {form.logo_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={form.logo_url}
-                alt="Logo preview"
-                className="mt-2 h-16 w-auto rounded border border-[var(--border)] bg-white object-contain p-1"
-              />
-            ) : null}
-          </div>
-          <div className="space-y-2 md:col-span-2">
-            <Label>Banner / hero images</Label>
-            <p className="text-xs text-[var(--muted-foreground)]">
-              First image is the main hero. Add URLs or upload images.
-            </p>
-            <div className="space-y-3">
-              {form.banner_images.map((url, idx) => (
-                <div
-                  key={`banner-${idx}`}
-                  className="rounded-lg border border-[var(--border)] p-3"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Input
-                      value={url.startsWith("data:") ? "" : url}
-                      onChange={(e) => {
-                        const next = [...form.banner_images];
-                        next[idx] = e.target.value;
-                        set("banner_images", next);
-                      }}
-                      placeholder={`Banner ${idx + 1} image URL`}
-                      className="min-w-[220px] flex-1"
-                    />
-                    <Input
-                      type="file"
-                      accept="image/*"
-                      className="max-w-[220px]"
-                      onChange={(e) =>
-                        void onPickImage(e.target.files?.[0] || null, (dataUrl) => {
-                          const next = [...form.banner_images];
-                          next[idx] = dataUrl;
-                          set("banner_images", next);
-                        })
-                      }
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        set(
-                          "banner_images",
-                          form.banner_images.filter((_, i) => i !== idx),
-                        )
-                      }
-                    >
-                      Remove
-                    </Button>
-                  </div>
-                  {url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={url}
-                      alt={`Banner ${idx + 1}`}
-                      className="mt-2 h-28 w-full rounded-md object-cover"
-                    />
-                  ) : null}
+          {navItems.map(([id, label]) => (
+            <a
+              key={id}
+              href={`#${id}`}
+              className="inline-flex h-8 shrink-0 items-center rounded-md px-3 text-[13px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              {label}
+            </a>
+          ))}
+        </nav>
+        <EditorSection
+          id="template"
+          title="Template"
+          description="Switching template only changes presentation. Listings stay as they are."
+        >
+          <div className="grid gap-3 md:grid-cols-3">
+            {MICROSITE_TEMPLATE_THEMES.map((t) => (
+              <div
+                key={t.id}
+                className={`relative rounded-lg border p-3 text-left transition-colors ${
+                  form.template_id === t.id
+                    ? "border-primary bg-brand-soft ring-1 ring-primary"
+                    : "border-border bg-card hover:bg-accent"
+                }`}
+              >
+                <div className="absolute right-2 top-2 z-10">
+                  <MicrositeTemplatePreviewButton
+                    templateId={t.id}
+                    onPreview={setPreviewTemplateId}
+                  />
                 </div>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => set("template_id", t.id)}
+                  className="w-full pr-10 text-left"
+                >
+                  <MicrositeTemplateMiniPreview templateId={t.id} />
+                  <p className="mt-3 text-sm font-semibold">{t.name}</p>
+                  <p className="mt-0.5 text-[13px] text-muted-foreground">
+                    {t.blurb}
+                  </p>
+                </button>
+              </div>
+            ))}
+          </div>
+        </EditorSection>
+
+        {previewTemplateId && (
+          <MicrositeTemplatePreviewModal
+            templateId={previewTemplateId}
+            onClose={() => setPreviewTemplateId(null)}
+            onUse={() => {
+              set("template_id", previewTemplateId);
+              setPreviewTemplateId(null);
+            }}
+          />
+        )}
+
+        <EditorSection
+          id="brand"
+          title="Brand colours"
+          description="Used for buttons, links and highlights on your microsite."
+        >
+          <div className="grid gap-4 md:grid-cols-2">
+            <ColorField
+              label="Primary color"
+              value={form.primary_color}
+              onChange={(v) => set("primary_color", v)}
+            />
+            <ColorField
+              label="Accent color"
+              value={form.accent_color}
+              onChange={(v) => set("accent_color", v)}
+            />
+          </div>
+        </EditorSection>
+
+        <EditorSection
+          id="images"
+          title="Logo and banners"
+          description="Paste an image URL or upload a file under 2.5 MB. The first banner is the hero image."
+        >
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2">
+              <Label>Logo URL</Label>
+              <Input
+                value={form.logo_url}
+                onChange={(e) => set("logo_url", e.target.value)}
+                placeholder="https://…/logo.png"
+              />
+              <Input
+                type="file"
+                accept="image/*"
+                onChange={(e) =>
+                  void onPickImage(e.target.files?.[0] || null, (dataUrl) =>
+                    set("logo_url", dataUrl),
+                  )
+                }
+              />
+              {form.logo_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={form.logo_url}
+                  alt="Logo preview"
+                  className="mt-2 h-16 w-auto rounded border border-[var(--border)] bg-card object-contain p-1"
+                />
+              ) : null}
             </div>
+            <div className="space-y-2 md:col-span-2">
+              <Label>Banner / hero images</Label>
+              <div className="space-y-3">
+                {form.banner_images.map((url, idx) => (
+                  <div
+                    key={`banner-${idx}`}
+                    className="rounded-md border border-border p-3"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Input
+                        value={url.startsWith("data:") ? "" : url}
+                        onChange={(e) => {
+                          const next = [...form.banner_images];
+                          next[idx] = e.target.value;
+                          set("banner_images", next);
+                        }}
+                        placeholder={`Banner ${idx + 1} image URL`}
+                        className="min-w-[220px] flex-1"
+                      />
+                      <Input
+                        type="file"
+                        accept="image/*"
+                        className="max-w-[220px]"
+                        onChange={(e) =>
+                          void onPickImage(
+                            e.target.files?.[0] || null,
+                            (dataUrl) => {
+                              const next = [...form.banner_images];
+                              next[idx] = dataUrl;
+                              set("banner_images", next);
+                            },
+                          )
+                        }
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          set(
+                            "banner_images",
+                            form.banner_images.filter((_, i) => i !== idx),
+                          )
+                        }
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                    {url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={url}
+                        alt={`Banner ${idx + 1}`}
+                        className="mt-2 h-28 w-full rounded-md object-cover"
+                      />
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  set("banner_images", [...form.banner_images, ""])
+                }
+              >
+                Add banner image
+              </Button>
+            </div>
+          </div>
+        </EditorSection>
+
+        <EditorSection
+          id="content"
+          title="Content"
+          description="What visitors read first: hero, about, reasons to choose you and testimonials."
+        >
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-1.5 md:col-span-2">
+              <Label>Hero title</Label>
+              <Input
+                value={form.hero_title}
+                onChange={(e) => set("hero_title", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5 md:col-span-2">
+              <Label>Hero subtitle</Label>
+              <Input
+                value={form.hero_subtitle}
+                onChange={(e) => set("hero_subtitle", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5 md:col-span-2">
+              <Label>About text</Label>
+              <textarea
+                className={`min-h-28 ${textareaClass}`}
+                value={form.about_text}
+                onChange={(e) => set("about_text", e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Why choose us</Label>
+            {form.why_choose_us.map((item, idx) => (
+              <div key={`why-${idx}`} className="flex gap-2">
+                <Input
+                  value={item}
+                  onChange={(e) => {
+                    const next = [...form.why_choose_us];
+                    next[idx] = e.target.value;
+                    set("why_choose_us", next);
+                  }}
+                  placeholder={`Point ${idx + 1}`}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    set(
+                      "why_choose_us",
+                      form.why_choose_us.filter((_, i) => i !== idx),
+                    )
+                  }
+                >
+                  Remove
+                </Button>
+              </div>
+            ))}
             <Button
               type="button"
               size="sm"
               variant="secondary"
-              onClick={() => set("banner_images", [...form.banner_images, ""])}
+              onClick={() => set("why_choose_us", [...form.why_choose_us, ""])}
             >
-              Add banner image
+              Add point
             </Button>
           </div>
-        </div>
-      </section>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold tracking-tight text-foreground">4. Content</h2>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-1.5 md:col-span-2">
-            <Label>Hero title</Label>
-            <Input
-              value={form.hero_title}
-              onChange={(e) => set("hero_title", e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5 md:col-span-2">
-            <Label>Hero subtitle</Label>
-            <Input
-              value={form.hero_subtitle}
-              onChange={(e) => set("hero_subtitle", e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5 md:col-span-2">
-            <Label>About text</Label>
-            <textarea
-              className="min-h-28 w-full rounded-md border border-[var(--border)] px-3 py-2 text-sm"
-              value={form.about_text}
-              onChange={(e) => set("about_text", e.target.value)}
-            />
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <Label>Why choose us</Label>
-          {form.why_choose_us.map((item, idx) => (
-            <div key={`why-${idx}`} className="flex gap-2">
-              <Input
-                value={item}
-                onChange={(e) => {
-                  const next = [...form.why_choose_us];
-                  next[idx] = e.target.value;
-                  set("why_choose_us", next);
-                }}
-                placeholder={`Point ${idx + 1}`}
-              />
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() =>
-                  set(
-                    "why_choose_us",
-                    form.why_choose_us.filter((_, i) => i !== idx),
-                  )
-                }
+          <div className="space-y-2">
+            <Label>Testimonials</Label>
+            {form.testimonials.map((t, idx) => (
+              <div
+                key={`t-${idx}`}
+                className="grid gap-2 rounded-md border border-border p-3 md:grid-cols-3"
               >
-                Remove
-              </Button>
-            </div>
-          ))}
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => set("why_choose_us", [...form.why_choose_us, ""])}
-          >
-            Add point
-          </Button>
-        </div>
-
-        <div className="space-y-2">
-          <Label>Testimonials</Label>
-          {form.testimonials.map((t, idx) => (
-            <div
-              key={`t-${idx}`}
-              className="grid gap-2 rounded-lg border border-[var(--border)] p-3 md:grid-cols-3"
+                <Input
+                  value={t.name}
+                  onChange={(e) => {
+                    const next = [...form.testimonials];
+                    next[idx] = { ...next[idx], name: e.target.value };
+                    set("testimonials", next);
+                  }}
+                  placeholder="Name"
+                />
+                <Input
+                  value={t.city || ""}
+                  onChange={(e) => {
+                    const next = [...form.testimonials];
+                    next[idx] = { ...next[idx], city: e.target.value };
+                    set("testimonials", next);
+                  }}
+                  placeholder="City"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    set(
+                      "testimonials",
+                      form.testimonials.filter((_, i) => i !== idx),
+                    )
+                  }
+                >
+                  Remove
+                </Button>
+                <textarea
+                  className={`min-h-20 md:col-span-3 ${textareaClass}`}
+                  value={t.text}
+                  onChange={(e) => {
+                    const next = [...form.testimonials];
+                    next[idx] = { ...next[idx], text: e.target.value };
+                    set("testimonials", next);
+                  }}
+                  placeholder="Testimonial text"
+                />
+              </div>
+            ))}
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                set("testimonials", [
+                  ...form.testimonials,
+                  { name: "", text: "", city: "" },
+                ])
+              }
             >
+              Add testimonial
+            </Button>
+          </div>
+        </EditorSection>
+
+        <EditorSection
+          id="contact"
+          title="Contact and SEO"
+          description="Shown on the contact section and in search results."
+        >
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>Contact phone</Label>
               <Input
-                value={t.name}
-                onChange={(e) => {
-                  const next = [...form.testimonials];
-                  next[idx] = { ...next[idx], name: e.target.value };
-                  set("testimonials", next);
-                }}
-                placeholder="Name"
-              />
-              <Input
-                value={t.city || ""}
-                onChange={(e) => {
-                  const next = [...form.testimonials];
-                  next[idx] = { ...next[idx], city: e.target.value };
-                  set("testimonials", next);
-                }}
-                placeholder="City"
-              />
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() =>
-                  set(
-                    "testimonials",
-                    form.testimonials.filter((_, i) => i !== idx),
-                  )
-                }
-              >
-                Remove
-              </Button>
-              <textarea
-                className="min-h-20 w-full rounded-md border border-[var(--border)] px-3 py-2 text-sm md:col-span-3"
-                value={t.text}
-                onChange={(e) => {
-                  const next = [...form.testimonials];
-                  next[idx] = { ...next[idx], text: e.target.value };
-                  set("testimonials", next);
-                }}
-                placeholder="Testimonial text"
+                value={form.contact_phone}
+                onChange={(e) => set("contact_phone", e.target.value)}
               />
             </div>
-          ))}
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() =>
-              set("testimonials", [
-                ...form.testimonials,
-                { name: "", text: "", city: "" },
-              ])
-            }
-          >
-            Add testimonial
-          </Button>
-        </div>
-      </section>
+            <div className="space-y-1.5">
+              <Label>WhatsApp</Label>
+              <Input
+                value={form.contact_whatsapp}
+                onChange={(e) => set("contact_whatsapp", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5 md:col-span-2">
+              <Label>Email</Label>
+              <Input
+                value={form.contact_email}
+                onChange={(e) => set("contact_email", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>SEO title</Label>
+              <Input
+                value={form.seo_title}
+                onChange={(e) => set("seo_title", e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>SEO description</Label>
+              <Input
+                value={form.seo_description}
+                onChange={(e) => set("seo_description", e.target.value)}
+              />
+            </div>
+          </div>
+        </EditorSection>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold tracking-tight text-foreground">5. Contact & SEO</h2>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label>Contact phone</Label>
-            <Input
-              value={form.contact_phone}
-              onChange={(e) => set("contact_phone", e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>WhatsApp</Label>
-            <Input
-              value={form.contact_whatsapp}
-              onChange={(e) => set("contact_whatsapp", e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5 md:col-span-2">
-            <Label>Email</Label>
-            <Input
-              value={form.contact_email}
-              onChange={(e) => set("contact_email", e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>SEO title</Label>
-            <Input
-              value={form.seo_title}
-              onChange={(e) => set("seo_title", e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>SEO description</Label>
-            <Input
-              value={form.seo_description}
-              onChange={(e) => set("seo_description", e.target.value)}
-            />
-          </div>
-        </div>
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold tracking-tight text-foreground">6. Sections & publish</h2>
-        <div className="flex flex-wrap gap-2">
-          {SECTION_KEYS.map((key) => (
-            <label
-              key={key}
-              className="flex items-center gap-2 rounded-md border border-[var(--border)] px-3 py-1.5 text-sm"
-            >
-              <input
-                type="checkbox"
+        <EditorSection
+          id="sections"
+          title="Sections"
+          description="Turn parts of the page on or off."
+        >
+          <div className="grid gap-x-6 sm:grid-cols-2">
+            {SECTION_KEYS.map((key) => (
+              <Toggle
+                key={key}
+                label={SECTION_LABEL[key]}
                 checked={Boolean(form.sections[key])}
-                onChange={(e) =>
-                  set("sections", { ...form.sections, [key]: e.target.checked })
+                onChange={(v) =>
+                  set("sections", { ...form.sections, [key]: v })
                 }
               />
-              {key}
-            </label>
-          ))}
+            ))}
+          </div>
+        </EditorSection>
+
+        <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card/95 px-4 py-3 shadow-overlay backdrop-blur">
+          <p className="text-[13px]" role="status" aria-live="polite">
+            {error ? (
+              <span className="text-destructive">{error}</span>
+            ) : msg ? (
+              <span className="text-success">{msg}</span>
+            ) : (
+              <span className="text-muted-foreground">
+                Changes go live when you save.
+              </span>
+            )}
+          </p>
+          <Button disabled={pending} onClick={save}>
+            {pending ? "Saving…" : "Save changes"}
+          </Button>
         </div>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
+      </div>
+
+      <aside className="space-y-4 xl:sticky xl:top-20 xl:self-start">
+        <div className="rounded-lg border border-border bg-card shadow-xs">
+          <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
+            <div>
+              <p className="text-base font-semibold leading-6">Live preview</p>
+              <p className="text-[13px] text-muted-foreground">
+                Updates as you type
+              </p>
+            </div>
+            <Button asChild size="sm" variant="outline">
+              <a href={`/site/${slug}`} target="_blank" rel="noreferrer">
+                <ExternalLink strokeWidth={1.75} />
+                Open
+              </a>
+            </Button>
+          </div>
+          <div className="p-4">
+            <MicrositeLivePreview
+              logo={form.logo_url}
+              banner={banner}
+              primary={form.primary_color}
+              accent={form.accent_color}
+              title={form.hero_title}
+              subtitle={form.hero_subtitle}
+              serif={form.template_id === "luxury"}
+            />
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-border bg-card p-5 shadow-xs">
+          <Toggle
+            label="Published"
+            description={
+              form.published
+                ? "Anyone with the link can see your microsite."
+                : "Only you can see it while it is a draft."
+            }
             checked={form.published}
-            onChange={(e) => set("published", e.target.checked)}
+            onChange={(v) => set("published", v)}
           />
-          Published on /site/{slug}
-        </label>
-      </section>
+          <div className="mt-3 flex items-center gap-2 rounded-md border border-border bg-muted px-3 py-2">
+            <Globe
+              className="h-4 w-4 shrink-0 text-muted-foreground"
+              strokeWidth={1.75}
+              aria-hidden
+            />
+            <code className="min-w-0 flex-1 truncate font-mono text-xs">
+              /site/{slug}
+            </code>
+            <CopyLinkButton path={`/site/${slug}`} />
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+}
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
-      {msg && <p className="text-sm text-[var(--primary)]">{msg}</p>}
+function Toggle({
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  label: string;
+  description?: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4 py-2">
+      <span className="min-w-0">
+        <span className="block text-sm font-medium">{label}</span>
+        {description ? (
+          <span className="block text-[13px] text-muted-foreground">
+            {description}
+          </span>
+        ) : null}
+      </span>
+      <span className="relative inline-flex shrink-0">
+        <input
+          type="checkbox"
+          className="peer sr-only"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        <span className="h-5 w-9 rounded-full bg-input transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background" />
+        <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-xs transition-transform peer-checked:translate-x-4" />
+      </span>
+    </label>
+  );
+}
 
-      <div className="flex flex-wrap gap-2">
-        <Button disabled={pending} onClick={save}>
-          {pending ? "Saving…" : "Save microsite"}
-        </Button>
-        <Button asChild variant="outline">
-          <a href={`/site/${slug}`} target="_blank" rel="noreferrer">
-            Open live preview
-          </a>
-        </Button>
+function CopyLinkButton({ path }: { path: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(
+            `${window.location.origin}${path}`,
+          );
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        } catch {}
+      }}
+    >
+      {copied ? (
+        <Check className="h-3.5 w-3.5" aria-hidden />
+      ) : (
+        <Copy className="h-3.5 w-3.5" aria-hidden />
+      )}
+      {copied ? "Copied" : "Copy"}
+    </button>
+  );
+}
+
+function MicrositeLivePreview({
+  logo,
+  banner,
+  primary,
+  accent,
+  title,
+  subtitle,
+  serif,
+}: {
+  logo: string;
+  banner: string;
+  primary: string;
+  accent: string;
+  title: string;
+  subtitle: string;
+  serif: boolean;
+}) {
+  return (
+    <div
+      className="microsite overflow-hidden rounded-md border border-border bg-white text-[#17211c]"
+      aria-label="Microsite preview"
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-black/5 px-3 py-2">
+        {logo ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={logo}
+            alt=""
+            className="h-5 w-auto max-w-[96px] object-contain"
+          />
+        ) : (
+          <span
+            className="h-5 w-16 rounded-sm"
+            style={{ background: primary }}
+          />
+        )}
+        <span className="flex gap-2">
+          {[0, 1, 2].map((i) => (
+            <span key={i} className="h-1.5 w-6 rounded-full bg-black/10" />
+          ))}
+        </span>
+      </div>
+      <div className="relative h-36 bg-neutral-200">
+        {banner ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={banner}
+            alt=""
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        ) : null}
+        <div className="absolute inset-0 bg-black/35" />
+        <div className="absolute inset-x-3 bottom-3 text-white">
+          <p
+            className={`line-clamp-2 text-lg leading-tight ${serif ? "font-display" : "font-semibold"}`}
+          >
+            {title || "Your hero title"}
+          </p>
+          <p className="mt-1 line-clamp-2 text-[11px] text-white/80">
+            {subtitle || "A short line about what you sell and where."}
+          </p>
+        </div>
+      </div>
+      <div className="flex gap-2 p-3">
+        <span
+          className="inline-flex h-7 items-center rounded-md px-3 text-[11px] font-medium text-white"
+          style={{ background: primary }}
+        >
+          Schedule a visit
+        </span>
+        <span
+          className="inline-flex h-7 items-center rounded-md border px-3 text-[11px] font-medium"
+          style={{ borderColor: accent, color: accent }}
+        >
+          Call now
+        </span>
+      </div>
+      <div className="grid grid-cols-3 gap-2 px-3 pb-3">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="space-y-1">
+            <div className="h-12 rounded-sm bg-neutral-100" />
+            <div className="h-1.5 w-3/4 rounded-full bg-black/10" />
+            <div
+              className="h-1.5 w-1/2 rounded-full"
+              style={{ background: accent, opacity: 0.6 }}
+            />
+          </div>
+        ))}
       </div>
     </div>
   );

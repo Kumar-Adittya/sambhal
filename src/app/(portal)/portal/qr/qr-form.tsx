@@ -161,7 +161,7 @@ export function QrCreateForm({
                 setListingId(e.target.value);
                 setTargetUrl(targetFor("property", e.target.value));
               }}
-              className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
+              className="flex h-10 w-full rounded-md border border-[var(--border)] bg-card px-3 text-sm"
               required
             >
               {listings.length === 0 ? (
@@ -203,7 +203,7 @@ export function QrCreateForm({
           <p className="text-[11px] text-[var(--muted-foreground)]">{selectedKind.blurb}</p>
         </div>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="text-sm text-destructive">{error}</p>}
         <Button
           type="submit"
           disabled={pending || (kind === "property" && !listingId)}

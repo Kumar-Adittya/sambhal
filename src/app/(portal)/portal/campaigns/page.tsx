@@ -80,7 +80,7 @@ export default async function CampaignsPage({
               className={`rounded-md px-3 py-1.5 text-sm transition ${
                 active
                   ? "bg-[var(--primary)] text-white"
-                  : "border border-[var(--border)] bg-white text-[var(--foreground)] hover:bg-[var(--muted)]"
+                  : "border border-[var(--border)] bg-card text-[var(--foreground)] hover:bg-[var(--muted)]"
               }`}
             >
               {t.label}
@@ -360,7 +360,7 @@ export default async function CampaignsPage({
                     <select
                       id="listing_id"
                       name="listing_id"
-                      className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
+                      className="flex h-10 w-full rounded-md border border-[var(--border)] bg-card px-3 text-sm"
                     >
                       <option value="">Optional</option>
                       {listings.map((l) => (

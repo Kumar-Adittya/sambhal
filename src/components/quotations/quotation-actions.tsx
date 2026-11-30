@@ -79,7 +79,7 @@ export function QuotationActions({
         </Button>
       </div>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-destructive">{error}</p>}
 
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" onClick={() => download("xlsx")}>

@@ -34,7 +34,7 @@ export function CompareBuilder({
               type="button"
               onClick={() => toggle(l.id)}
               className={`rounded-lg border px-3 py-2 text-left text-sm ${
-                on ? "border-[var(--primary)] bg-[var(--brand-soft)]" : "border-[var(--border)] bg-white"
+                on ? "border-[var(--primary)] bg-[var(--brand-soft)]" : "border-[var(--border)] bg-card"
               }`}
             >
               <span className="font-mono text-xs">{l.property_code}</span>
@@ -43,7 +43,7 @@ export function CompareBuilder({
           );
         })}
       </div>
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
+      {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <Button
         disabled={pending}
         onClick={() => {

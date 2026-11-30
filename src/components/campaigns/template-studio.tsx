@@ -120,7 +120,7 @@ export function TemplateStudio({ templates }: { templates: TemplateRow[] }) {
             className={`rounded-md border px-3 py-1.5 text-sm transition ${
               channel === c.id
                 ? "border-[var(--primary)] bg-[var(--primary)] text-white"
-                : "border-[var(--border)] bg-white text-[var(--foreground)] hover:bg-[var(--muted)]"
+                : "border-[var(--border)] bg-card text-[var(--foreground)] hover:bg-[var(--muted)]"
             }`}
           >
             {c.label}
@@ -131,7 +131,7 @@ export function TemplateStudio({ templates }: { templates: TemplateRow[] }) {
       <form onSubmit={onSubmit} className="space-y-3">
         <div className="space-y-1.5">
           <Label htmlFor="tpl_name">
-            Template name <span className="text-red-600">*</span>
+            Template name <span className="text-destructive">*</span>
           </Label>
           <Input
             id="tpl_name"
@@ -145,7 +145,7 @@ export function TemplateStudio({ templates }: { templates: TemplateRow[] }) {
         {meta.needsSubject && (
           <div className="space-y-1.5">
             <Label htmlFor="tpl_subject">
-              Subject <span className="text-red-600">*</span>
+              Subject <span className="text-destructive">*</span>
             </Label>
             <Input
               id="tpl_subject"
@@ -158,7 +158,7 @@ export function TemplateStudio({ templates }: { templates: TemplateRow[] }) {
 
         <div className="space-y-1.5">
           <Label htmlFor="tpl_body">
-            Message body <span className="text-red-600">*</span>
+            Message body <span className="text-destructive">*</span>
           </Label>
           <textarea
             id="tpl_body"
@@ -166,7 +166,7 @@ export function TemplateStudio({ templates }: { templates: TemplateRow[] }) {
             onChange={(e) => setBody(e.target.value)}
             required
             rows={5}
-            className="w-full rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm"
+            className="w-full rounded-md border border-[var(--border)] bg-card px-3 py-2 text-sm"
           />
           <p className="text-xs text-[var(--muted-foreground)]">Placeholders: {meta.placeholders}</p>
         </div>
@@ -181,8 +181,8 @@ export function TemplateStudio({ templates }: { templates: TemplateRow[] }) {
           />
         </div>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        {ok && <p className="text-sm text-emerald-700">{ok}</p>}
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        {ok && <p className="text-sm text-success">{ok}</p>}
 
         <Button type="submit" disabled={pending}>
           {pending ? "Saving…" : `Save ${meta.label} template`}

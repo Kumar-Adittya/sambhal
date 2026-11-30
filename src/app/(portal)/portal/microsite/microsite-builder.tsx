@@ -100,7 +100,7 @@ export function MicrositeBuilder({
               className={`relative rounded-xl border p-3 text-left ${
                 templateId === t.id
                   ? "border-[var(--primary)] bg-[var(--brand-soft)]"
-                  : "border-[var(--border)] bg-white"
+                  : "border-[var(--border)] bg-card"
               }`}
             >
               <div className="absolute right-2 top-2 z-10">

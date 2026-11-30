@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { LogoutButton } from "@/components/portal/logout-button";
+import { ThemeToggle } from "@/components/portal/theme-toggle";
 import { requireSuperAdmin } from "@/lib/auth";
 import { getCurrentAccount } from "@/lib/session";
 
@@ -30,6 +31,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <Link href="/" className="inline-flex h-8 items-center rounded-md border border-border bg-card px-3 text-[13px] font-medium shadow-xs hover:bg-accent">
               Home
             </Link>
+            <ThemeToggle />
             <LogoutButton />
           </div>
         </div>

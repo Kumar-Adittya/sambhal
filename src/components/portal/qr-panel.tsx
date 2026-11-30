@@ -48,7 +48,7 @@ export function QrPanel({
         <Button disabled={pending} onClick={generate}>Generate PNG</Button>
       </div>
       {dataUrl && (
-        <div className="rounded-xl border border-[var(--border)] bg-white p-4">
+        <div className="rounded-xl border border-[var(--border)] bg-card p-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={dataUrl} alt="QR code" className="h-48 w-48" />
           <a href={dataUrl} download="sambhal-qr.png" className="mt-2 inline-block text-sm text-[var(--primary)]">

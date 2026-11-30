@@ -152,7 +152,7 @@ export function QrViewDialog({
         {loading ? (
           <p className="py-16 text-center text-sm text-[var(--muted-foreground)]">Loading poster…</p>
         ) : error ? (
-          <p className="py-10 text-center text-sm text-red-600">{error}</p>
+          <p className="py-10 text-center text-sm text-destructive">{error}</p>
         ) : data ? (
           <div className="grid gap-6 lg:grid-cols-[1fr_auto]">
             <div ref={posterRef} className="flex justify-center overflow-auto rounded-xl bg-[var(--muted)] p-4">
@@ -162,7 +162,7 @@ export function QrViewDialog({
               <p className="text-sm text-[var(--muted-foreground)]">
                 Scan opens the property microsite URL with images and dealer details.
               </p>
-              <p className="break-all rounded-lg border border-[var(--border)] bg-white p-2 font-mono text-[10px]">
+              <p className="break-all rounded-lg border border-[var(--border)] bg-card p-2 font-mono text-[10px]">
                 {data.targetUrl}
               </p>
               <Button

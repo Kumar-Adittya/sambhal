@@ -137,7 +137,7 @@ export function OnboardingWizard(props: Props) {
                 rows={3}
                 value={profile.description || ""}
                 onChange={(e) => setProfile({ ...profile, description: e.target.value })}
-                className="w-full rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm"
+                className="w-full rounded-md border border-[var(--border)] bg-card px-3 py-2 text-sm"
               />
             </div>
           </div>
@@ -183,7 +183,7 @@ export function OnboardingWizard(props: Props) {
                 rows={3}
                 value={String(wa.welcome_message || "")}
                 onChange={(e) => setWa({ ...wa, welcome_message: e.target.value })}
-                className="w-full rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm"
+                className="w-full rounded-md border border-[var(--border)] bg-card px-3 py-2 text-sm"
               />
             </div>
             <div className="space-y-1.5">
@@ -286,7 +286,7 @@ export function OnboardingWizard(props: Props) {
                     className={`relative rounded-xl border p-3 text-left ${
                       String(microsite.template_id) === t.id
                         ? "border-[var(--primary)] bg-[var(--brand-soft)]"
-                        : "border-[var(--border)] bg-white"
+                        : "border-[var(--border)] bg-card"
                     }`}
                   >
                     <div className="absolute right-2 top-2 z-10">
@@ -345,7 +345,7 @@ export function OnboardingWizard(props: Props) {
                 rows={3}
                 value={String(microsite.about_text || "")}
                 onChange={(e) => setMicrosite({ ...microsite, about_text: e.target.value })}
-                className="w-full rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm"
+                className="w-full rounded-md border border-[var(--border)] bg-card px-3 py-2 text-sm"
               />
             </div>
           </div>
@@ -366,7 +366,7 @@ export function OnboardingWizard(props: Props) {
           </div>
         )}
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="text-sm text-destructive">{error}</p>}
 
         <div className="flex flex-wrap gap-2 pt-2">
           {step > 1 && (

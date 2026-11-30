@@ -5,6 +5,7 @@ import { PortalSidebar } from "@/components/portal/sidebar";
 import { AccountSwitcher } from "@/components/portal/account-switcher";
 import { LogoutButton } from "@/components/portal/logout-button";
 import { NavProgress } from "@/components/portal/nav-progress";
+import { ThemeToggle } from "@/components/portal/theme-toggle";
 import { getDealerContext } from "@/lib/session";
 import PortalLoading from "./loading";
 
@@ -61,6 +62,7 @@ export default async function PortalLayout({ children }: { children: React.React
               <Globe className="h-4 w-4" strokeWidth={1.75} aria-hidden />
               View microsite
             </Link>
+            <ThemeToggle />
             <LogoutButton />
           </div>
         </header>
