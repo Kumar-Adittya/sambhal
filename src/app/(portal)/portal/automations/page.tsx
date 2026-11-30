@@ -56,8 +56,8 @@ export default async function AutomationsPage({
   return (
     <div className="space-y-6 animate-rise">
       <div>
-        <h1 className="font-display text-3xl text-[var(--ink)]">Automations</h1>
-        <p className="text-[var(--muted)]">
+        <h1 className="font-display text-3xl text-[var(--foreground)]">Automations</h1>
+        <p className="text-[var(--muted-foreground)]">
           Standard follow-up rules for leads, WhatsApp, visits, callbacks, quotations, inventory,
           campaigns, and conversions. {enabledCount}/{rules.length} enabled.
         </p>
@@ -75,8 +75,8 @@ export default async function AutomationsPage({
         ].map((stat) => (
           <Card key={stat.label}>
             <CardContent className="p-4">
-              <p className="text-xs uppercase tracking-wide text-[var(--muted)]">{stat.label}</p>
-              <p className="mt-1 font-display text-2xl text-[var(--brand)]">{stat.value}</p>
+              <p className="text-xs font-medium text-[var(--muted-foreground)]">{stat.label}</p>
+              <p className="mt-1 text-xl font-semibold tracking-tight text-foreground">{stat.value}</p>
             </CardContent>
           </Card>
         ))}
@@ -124,7 +124,7 @@ export default async function AutomationsPage({
             <CardTitle>Standard rule listing</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <p className="text-sm text-[var(--muted)]">
+            <p className="text-sm text-[var(--muted-foreground)]">
               Click a rule for the explained view. Toggle to enable or disable without deleting.
             </p>
             <AutomationRulesList rules={rulesPage.rows} hideCategoryChips />
@@ -157,7 +157,7 @@ export default async function AutomationsPage({
           <CardTitle>Execution log — explained view</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm text-[var(--muted)]">
+          <p className="text-sm text-[var(--muted-foreground)]">
             Each run expands into a plain-language explanation: trigger, steps taken, message
             preview, and recommended next action.
           </p>

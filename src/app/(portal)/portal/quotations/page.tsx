@@ -37,8 +37,8 @@ export default async function QuotationsPage({
     <div className="space-y-5 animate-rise">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl text-[var(--brand)]">Quotations</h1>
-          <p className="text-sm text-[var(--muted)]">
+          <h1 className="text-2xl font-semibold leading-8 tracking-tight text-foreground">Quotations</h1>
+          <p className="text-sm text-[var(--muted-foreground)]">
             {filtered.length} of {quotations.length} quotations
           </p>
         </div>

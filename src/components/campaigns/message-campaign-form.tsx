@@ -199,8 +199,8 @@ export function MessageCampaignForm({
               onClick={() => onChannelChange(c.id)}
               className={`rounded-md border px-3 py-1.5 text-sm transition ${
                 channel === c.id
-                  ? "border-[var(--brand)] bg-[var(--brand)] text-white"
-                  : "border-[var(--line)] bg-white hover:bg-[var(--surface-2)]"
+                  ? "border-[var(--primary)] bg-[var(--primary)] text-white"
+                  : "border-[var(--border)] bg-white hover:bg-[var(--muted)]"
               }`}
             >
               {c.label}
@@ -235,7 +235,7 @@ export function MessageCampaignForm({
               setTemplateId("");
             }
           }}
-          className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
+          className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
           required={!body.trim()}
         >
           <option value="">Select a saved template or write below</option>
@@ -276,13 +276,13 @@ export function MessageCampaignForm({
           onChange={(e) => setBody(e.target.value)}
           required
           rows={5}
-          className="w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm"
+          className="w-full rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm"
           placeholder={`Hi {{name}}, ${businessName} has…`}
         />
-        <p className="text-xs text-[var(--muted)]">Placeholders: {meta.placeholders}</p>
+        <p className="text-xs text-[var(--muted-foreground)]">Placeholders: {meta.placeholders}</p>
       </div>
 
-      <div className="space-y-3 rounded-md border border-[var(--line)] p-3">
+      <div className="space-y-3 rounded-md border border-[var(--border)] p-3">
         <Label>
           Audience <span className="text-red-600">*</span>
         </Label>
@@ -292,8 +292,8 @@ export function MessageCampaignForm({
             onClick={() => setAudienceMode("system_leads")}
             className={`rounded-md border px-3 py-1.5 text-sm ${
               audienceMode === "system_leads"
-                ? "border-[var(--brand)] bg-[var(--brand)] text-white"
-                : "border-[var(--line)] bg-white"
+                ? "border-[var(--primary)] bg-[var(--primary)] text-white"
+                : "border-[var(--border)] bg-white"
             }`}
           >
             System customer base
@@ -303,8 +303,8 @@ export function MessageCampaignForm({
             onClick={() => setAudienceMode("import")}
             className={`rounded-md border px-3 py-1.5 text-sm ${
               audienceMode === "import"
-                ? "border-[var(--brand)] bg-[var(--brand)] text-white"
-                : "border-[var(--line)] bg-white"
+                ? "border-[var(--primary)] bg-[var(--primary)] text-white"
+                : "border-[var(--border)] bg-white"
             }`}
           >
             Import CSV
@@ -328,16 +328,16 @@ export function MessageCampaignForm({
               </Button>
               <Badge>{selectedLeadIds.size} selected</Badge>
             </div>
-            <div className="max-h-56 overflow-auto rounded-md border border-[var(--line)]">
+            <div className="max-h-56 overflow-auto rounded-md border border-[var(--border)]">
               {filteredLeads.length === 0 ? (
-                <p className="p-3 text-sm text-[var(--muted)]">
+                <p className="p-3 text-sm text-[var(--muted-foreground)]">
                   No customers with {meta.needsEmail ? "email" : "phone"} for {meta.label}.
                 </p>
               ) : (
-                <ul className="divide-y divide-[var(--line)]">
+                <ul className="divide-y divide-[var(--border)]">
                   {filteredLeads.map((l) => (
                     <li key={l.id}>
-                      <label className="flex cursor-pointer items-start gap-3 px-3 py-2 hover:bg-[var(--surface-2)]">
+                      <label className="flex cursor-pointer items-start gap-3 px-3 py-2 hover:bg-[var(--muted)]">
                         <input
                           type="checkbox"
                           className="mt-1"
@@ -346,7 +346,7 @@ export function MessageCampaignForm({
                         />
                         <span className="min-w-0 flex-1">
                           <span className="block text-sm font-medium">{l.name}</span>
-                          <span className="block text-xs text-[var(--muted)]">
+                          <span className="block text-xs text-[var(--muted-foreground)]">
                             {l.whatsapp_number || l.mobile}
                             {l.email ? ` · ${l.email}` : ""}
                             {!l.consent ? " · no consent" : ""}
@@ -359,7 +359,7 @@ export function MessageCampaignForm({
                 </ul>
               )}
             </div>
-            <label className="flex items-center gap-2 text-sm text-[var(--muted)]">
+            <label className="flex items-center gap-2 text-sm text-[var(--muted-foreground)]">
               <input
                 type="checkbox"
                 checked={skipNoConsent}
@@ -370,7 +370,7 @@ export function MessageCampaignForm({
           </div>
         ) : (
           <div className="space-y-2">
-            <p className="text-xs text-[var(--muted)]">
+            <p className="text-xs text-[var(--muted-foreground)]">
               CSV columns: name, phone, email (header optional).{" "}
               {meta.needsPhone ? "Phone is required for this channel." : null}
               {meta.needsEmail ? " Email is required for this channel." : null}
@@ -379,17 +379,17 @@ export function MessageCampaignForm({
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
               rows={6}
-              className="w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 font-mono text-xs"
+              className="w-full rounded-md border border-[var(--border)] bg-white px-3 py-2 font-mono text-xs"
               required
             />
-            <p className="text-sm text-[var(--muted)]">
+            <p className="text-sm text-[var(--muted-foreground)]">
               Parsed recipients: <strong>{importedRows.length}</strong>
             </p>
           </div>
         )}
       </div>
 
-      <div className="space-y-3 rounded-md border border-[var(--line)] p-3">
+      <div className="space-y-3 rounded-md border border-[var(--border)] p-3">
         <Label>
           Schedule <span className="text-red-600">*</span>
         </Label>

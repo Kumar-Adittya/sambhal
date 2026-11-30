@@ -61,15 +61,15 @@ export default async function CampaignsPage({
   return (
     <div className="space-y-6 animate-rise">
       <div>
-        <h1 className="font-display text-3xl text-[var(--ink)]">Campaigns</h1>
-        <p className="text-[var(--muted)]">
+        <h1 className="font-display text-3xl text-[var(--foreground)]">Campaigns</h1>
+        <p className="text-[var(--muted-foreground)]">
           Create WhatsApp, Email, and SMS templates, schedule blasts to your CRM customers or an
           imported list, and track attribution spend. {messaging.length} message campaigns ·{" "}
           {templates.length} templates.
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-[var(--line)] pb-3">
+      <div className="flex flex-wrap gap-2 border-b border-[var(--border)] pb-3">
         {tabs.map((t) => {
           const href = `/portal/campaigns?tab=${t.id}`;
           const active = tab === t.id;
@@ -79,8 +79,8 @@ export default async function CampaignsPage({
               href={href}
               className={`rounded-md px-3 py-1.5 text-sm transition ${
                 active
-                  ? "bg-[var(--brand)] text-white"
-                  : "border border-[var(--line)] bg-white text-[var(--ink)] hover:bg-[var(--surface-2)]"
+                  ? "bg-[var(--primary)] text-white"
+                  : "border border-[var(--border)] bg-white text-[var(--foreground)] hover:bg-[var(--muted)]"
               }`}
             >
               {t.label}
@@ -95,7 +95,7 @@ export default async function CampaignsPage({
             <CardTitle>WhatsApp · Email · SMS templates</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="mb-4 text-sm text-[var(--muted)]">
+            <p className="mb-4 text-sm text-[var(--muted-foreground)]">
               Mandatory: channel, name, message body. Email also requires a subject. Use placeholders
               like {"{{name}}"} and {"{{business}}"}.
             </p>
@@ -139,7 +139,7 @@ export default async function CampaignsPage({
               />
 
               {filtered.length === 0 ? (
-                <p className="py-8 text-center text-sm text-[var(--muted)]">
+                <p className="py-8 text-center text-sm text-[var(--muted-foreground)]">
                   No campaigns yet — schedule your first blast on the right.
                 </p>
               ) : (
@@ -161,7 +161,7 @@ export default async function CampaignsPage({
                           <tr key={c.id}>
                             <td>
                               <p className="font-medium">{c.name}</p>
-                              <p className="text-xs text-[var(--muted)]">
+                              <p className="text-xs text-[var(--muted-foreground)]">
                                 {c.campaign_key} · {formatDate(c.created_at)}
                               </p>
                             </td>
@@ -173,7 +173,7 @@ export default async function CampaignsPage({
                               {(c.channel === "whatsapp" ||
                                 c.channel === "email" ||
                                 c.channel === "sms") && (
-                                <p className="mt-1 text-xs text-[var(--muted)]">
+                                <p className="mt-1 text-xs text-[var(--muted-foreground)]">
                                   sent {c.sent_count}/{c.audience_count}
                                   {c.failed_count ? ` · ${c.failed_count} failed` : ""}
                                 </p>
@@ -182,7 +182,7 @@ export default async function CampaignsPage({
                             <td>
                               <span className="text-sm">{c.audience_count || "—"}</span>
                               {c.audience_source && (
-                                <p className="text-xs text-[var(--muted)]">
+                                <p className="text-xs text-[var(--muted-foreground)]">
                                   {c.audience_source.replace("_", " ")}
                                 </p>
                               )}
@@ -233,7 +233,7 @@ export default async function CampaignsPage({
               <CardTitle>Create & schedule</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="mb-4 text-sm text-[var(--muted)]">
+              <p className="mb-4 text-sm text-[var(--muted-foreground)]">
                 Required: channel, name, template/body
                 {", "}
                 audience (CRM or import), and schedule or send now. Email needs a subject.
@@ -275,7 +275,7 @@ export default async function CampaignsPage({
               />
               {pageData.rows.filter((c) => (c.channel || "attribution") === "attribution")
                 .length === 0 ? (
-                <p className="py-8 text-center text-sm text-[var(--muted)]">No attribution rows.</p>
+                <p className="py-8 text-center text-sm text-[var(--muted-foreground)]">No attribution rows.</p>
               ) : (
                 <div className="table-wrap">
                   <table className="data-table">
@@ -296,14 +296,14 @@ export default async function CampaignsPage({
                           <tr key={c.id}>
                             <td>
                               <p className="font-medium">{c.name}</p>
-                              <p className="text-xs text-[var(--muted)]">
+                              <p className="text-xs text-[var(--muted-foreground)]">
                                 {c.campaign_key} · {formatDate(c.created_at)}
                               </p>
                             </td>
                             <td>
                               <Badge>{c.source}</Badge>
                               {c.medium && (
-                                <span className="ml-1 text-xs text-[var(--muted)]">{c.medium}</span>
+                                <span className="ml-1 text-xs text-[var(--muted-foreground)]">{c.medium}</span>
                               )}
                             </td>
                             <td>{formatInr(c.spend_inr)}</td>
@@ -360,7 +360,7 @@ export default async function CampaignsPage({
                     <select
                       id="listing_id"
                       name="listing_id"
-                      className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
+                      className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
                     >
                       <option value="">Optional</option>
                       {listings.map((l) => (

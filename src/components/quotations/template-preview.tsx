@@ -169,7 +169,7 @@ export function QuotationTemplatePreviewButton({
         e.stopPropagation();
         onPreview(templateId);
       }}
-      className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--line)] bg-white/90 text-[var(--ink)] shadow-sm hover:bg-[var(--brand-soft)] hover:text-[var(--brand)]"
+      className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] bg-white/90 text-[var(--foreground)] shadow-sm hover:bg-[var(--brand-soft)] hover:text-[var(--primary)]"
     >
       <Eye className="h-4 w-4" />
     </button>
@@ -212,18 +212,18 @@ export function QuotationTemplatePreviewModal({
       onClick={onClose}
     >
       <div
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-[var(--surface)] p-4 shadow-2xl"
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-[var(--card)] p-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs uppercase tracking-wide text-[var(--muted)]">Template preview</p>
-            <h2 className="font-display text-xl text-[var(--brand)]">{template.name}</h2>
+            <p className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">Template preview</p>
+            <h2 className="font-display text-xl text-[var(--primary)]">{template.name}</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md px-2 py-1 text-sm text-[var(--muted)] hover:bg-[var(--surface-2)]"
+            className="rounded-md px-2 py-1 text-sm text-[var(--muted-foreground)] hover:bg-[var(--muted)]"
           >
             Close
           </button>
@@ -233,14 +233,14 @@ export function QuotationTemplatePreviewModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md border border-[var(--line)] px-4 py-2 text-sm"
+            className="rounded-md border border-[var(--border)] px-4 py-2 text-sm"
           >
             Keep browsing
           </button>
           <button
             type="button"
             onClick={onUse}
-            className="rounded-md bg-[var(--brand)] px-4 py-2 text-sm text-white"
+            className="rounded-md bg-[var(--primary)] px-4 py-2 text-sm text-white"
           >
             Use this template
           </button>

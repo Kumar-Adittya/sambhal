@@ -6,10 +6,10 @@ export default function NewPropertyPage() {
   return (
     <div className="space-y-4 animate-rise">
       <div>
-        <Link href="/portal/properties" className="text-sm text-[var(--muted)] hover:underline">
+        <Link href="/portal/properties" className="text-sm text-[var(--muted-foreground)] hover:underline">
           ← Inventory
         </Link>
-        <h1 className="mt-2 font-display text-3xl text-[var(--brand)]">New property</h1>
+        <h1 className="mt-2 text-2xl font-semibold leading-8 tracking-tight text-foreground">New property</h1>
       </div>
       <Card>
         <CardHeader>

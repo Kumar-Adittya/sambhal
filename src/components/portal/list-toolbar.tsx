@@ -32,7 +32,7 @@ export function ListFilters({
     <form
       action={action}
       method="get"
-      className="flex flex-col gap-3 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-3 md:flex-row md:flex-wrap md:items-end"
+      className="flex flex-col gap-3 rounded-lg border border-[var(--border)] bg-card p-3 shadow-xs md:flex-row md:flex-wrap md:items-end"
     >
       {Object.entries(searchParams).map(([key, value]) => {
         if (managedKeys.has(key) || value == null || value === "") return null;
@@ -41,7 +41,7 @@ export function ListFilters({
         return <input key={key} type="hidden" name={key} value={serialized} />;
       })}
       <div className="min-w-[180px] flex-1 space-y-1">
-        <label className="text-xs font-medium text-[var(--muted)]" htmlFor={searchName}>
+        <label className="text-xs font-medium text-[var(--muted-foreground)]" htmlFor={searchName}>
           Search
         </label>
         <Input
@@ -57,14 +57,14 @@ export function ListFilters({
           : searchParams[filter.name] || "all";
         return (
           <div key={filter.name} className="min-w-[140px] space-y-1">
-            <label className="text-xs font-medium text-[var(--muted)]" htmlFor={filter.name}>
+            <label className="text-xs font-medium text-[var(--muted-foreground)]" htmlFor={filter.name}>
               {filter.label}
             </label>
             <select
               id={filter.name}
               name={filter.name}
               defaultValue={current}
-              className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
+              className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
             >
               {filter.options.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -107,7 +107,7 @@ export function ListPagination({
   pageKey?: string;
 }) {
   if (total === 0) {
-    return <p className="text-sm text-[var(--muted)]">No results.</p>;
+    return <p className="text-sm text-[var(--muted-foreground)]">No results.</p>;
   }
 
   const prevHref =
@@ -124,8 +124,8 @@ export function ListPagination({
   const pages = Array.from({ length: windowEnd - windowStart + 1 }, (_, i) => windowStart + i);
 
   return (
-    <div className="flex flex-col gap-3 border-t border-[var(--line)] pt-3 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm text-[var(--muted)]">
+    <div className="flex flex-col gap-3 border-t border-[var(--border)] pt-3 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-sm text-[var(--muted-foreground)]">
         Showing {from}–{to} of {total}
       </p>
       <div className="flex flex-wrap items-center gap-1">

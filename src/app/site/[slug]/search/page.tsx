@@ -50,23 +50,23 @@ export default async function MicrositeSearchPage({
   });
 
   return (
-    <div className="min-h-screen bg-[var(--bg)]">
-      <header className="border-b border-[var(--line)] bg-white">
+    <div className="min-h-screen bg-[var(--background)]">
+      <header className="border-b border-[var(--border)] bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 md:px-6">
           <div>
             <Link href={`/site/${slug}`} className="font-display text-xl text-[var(--ms-primary)]">
               {dealer.business_name}
             </Link>
-            <p className="text-xs text-[var(--muted)]">Advanced property search</p>
+            <p className="text-xs text-[var(--muted-foreground)]">Advanced property search</p>
           </div>
-          <Link href={`/site/${slug}`} className="text-sm text-[var(--muted)] hover:text-[var(--ms-primary)]">
+          <Link href={`/site/${slug}`} className="text-sm text-[var(--muted-foreground)] hover:text-[var(--ms-primary)]">
             Home
           </Link>
         </div>
       </header>
 
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-8 md:grid-cols-[280px_1fr] md:px-6">
-        <aside className="h-fit rounded-xl border border-[var(--line)] bg-white p-4 shadow-sm">
+        <aside className="h-fit rounded-xl border border-[var(--border)] bg-white p-4 shadow-sm">
           <h1 className="font-display text-xl text-[var(--ms-primary)]">Filters</h1>
           <form className="mt-4 space-y-3">
             <div className="space-y-1.5">
@@ -87,7 +87,7 @@ export default async function MicrositeSearchPage({
                 id="listing_type"
                 name="listing_type"
                 defaultValue={filters.listing_type || ""}
-                className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
+                className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
               >
                 <option value="">Any</option>
                 <option value="buy">Buy</option>
@@ -102,7 +102,7 @@ export default async function MicrositeSearchPage({
                 id="category"
                 name="category"
                 defaultValue={filters.category || ""}
-                className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
+                className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
               >
                 <option value="">Any</option>
                 <option value="residential">Residential</option>
@@ -125,7 +125,7 @@ export default async function MicrositeSearchPage({
                 id="bhk"
                 name="bhk"
                 defaultValue={filters.bhk || ""}
-                className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
+                className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
               >
                 <option value="">Any</option>
                 {[1, 2, 3, 4, 5].map((n) => (
@@ -141,7 +141,7 @@ export default async function MicrositeSearchPage({
                 id="furnishing"
                 name="furnishing"
                 defaultValue={filters.furnishing || ""}
-                className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
+                className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
               >
                 <option value="">Any</option>
                 <option value="Furnished">Furnished</option>
@@ -155,7 +155,7 @@ export default async function MicrositeSearchPage({
                 id="availability"
                 name="availability"
                 defaultValue={filters.availability || ""}
-                className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
+                className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
               >
                 <option value="">Any</option>
                 <option value="available">Available</option>
@@ -189,7 +189,7 @@ export default async function MicrositeSearchPage({
                 id="sort"
                 name="sort"
                 defaultValue={filters.sort || ""}
-                className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
+                className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
               >
                 <option value="">Featured first</option>
                 <option value="newest">Newest</option>
@@ -208,12 +208,12 @@ export default async function MicrositeSearchPage({
             <h2 className="font-display text-2xl text-[var(--ms-primary)]">
               {listings.length} propert{listings.length === 1 ? "y" : "ies"}
             </h2>
-            <p className="text-sm text-[var(--muted)]">
+            <p className="text-sm text-[var(--muted-foreground)]">
               Matching your filters in {dealer.city || "this market"}
             </p>
           </div>
           {listings.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[var(--line)] bg-white p-10 text-center text-[var(--muted)]">
+            <div className="rounded-xl border border-dashed border-[var(--border)] bg-white p-10 text-center text-[var(--muted-foreground)]">
               No listings match these filters. Try widening budget or locality.
             </div>
           ) : (

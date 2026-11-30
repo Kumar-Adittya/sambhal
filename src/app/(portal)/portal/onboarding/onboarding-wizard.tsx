@@ -63,10 +63,10 @@ export function OnboardingWizard(props: WizardProps) {
               onClick={() => setStep(n)}
               className={`rounded-md px-3 py-1.5 text-xs md:text-sm ${
                 step === n
-                  ? "bg-[var(--brand)] text-white"
+                  ? "bg-[var(--primary)] text-white"
                   : n < step
-                    ? "bg-[var(--brand-soft)] text-[var(--brand)]"
-                    : "border border-[var(--line)] bg-white text-[var(--muted)]"
+                    ? "bg-[var(--brand-soft)] text-[var(--primary)]"
+                    : "border border-[var(--border)] bg-white text-[var(--muted-foreground)]"
               }`}
             >
               {n}. {label}
@@ -121,7 +121,7 @@ export function OnboardingWizard(props: WizardProps) {
                   name="description"
                   rows={3}
                   defaultValue={String(props.profile?.description || "")}
-                  className="mt-1 w-full rounded-md border border-[var(--line)] px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-md border border-[var(--border)] px-3 py-2 text-sm"
                 />
               </div>
               <div className="md:col-span-2">
@@ -164,7 +164,7 @@ export function OnboardingWizard(props: WizardProps) {
                   id="business_type"
                   name="business_type"
                   defaultValue={String(props.config?.business_type || "agency")}
-                  className="mt-1 flex h-10 w-full rounded-md border border-[var(--line)] px-3 text-sm"
+                  className="mt-1 flex h-10 w-full rounded-md border border-[var(--border)] px-3 text-sm"
                 >
                   <option value="individual">Individual</option>
                   <option value="agency">Agency</option>
@@ -223,7 +223,7 @@ export function OnboardingWizard(props: WizardProps) {
                   name="welcome_message"
                   rows={3}
                   defaultValue={String(props.wa?.welcome_message || "Hi! Thanks for reaching out. How can I help you find a property today?")}
-                  className="mt-1 w-full rounded-md border border-[var(--line)] px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-md border border-[var(--border)] px-3 py-2 text-sm"
                 />
               </div>
               <label className="flex items-center gap-2 text-sm md:col-span-2">
@@ -264,7 +264,7 @@ export function OnboardingWizard(props: WizardProps) {
                   id="template_id"
                   name="template_id"
                   defaultValue={String(props.microsite?.template_id || "luxury")}
-                  className="mt-1 flex h-10 w-full rounded-md border border-[var(--line)] px-3 text-sm"
+                  className="mt-1 flex h-10 w-full rounded-md border border-[var(--border)] px-3 text-sm"
                 >
                   <option value="luxury">Luxury</option>
                   <option value="marketplace">Marketplace</option>
@@ -284,7 +284,7 @@ export function OnboardingWizard(props: WizardProps) {
                   name="about_text"
                   rows={3}
                   defaultValue={String(props.microsite?.about_text || "")}
-                  className="mt-1 w-full rounded-md border border-[var(--line)] px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-md border border-[var(--border)] px-3 py-2 text-sm"
                 />
               </div>
               <div className="md:col-span-2">
@@ -317,7 +317,7 @@ export function OnboardingWizard(props: WizardProps) {
                 );
               }}
             >
-              <p className="md:col-span-2 text-sm text-[var(--muted)]">
+              <p className="md:col-span-2 text-sm text-[var(--muted-foreground)]">
                 Current inventory: {props.listingCount} listing(s). Add one more or skip with a sample.
               </p>
               <Field label="Code" name="property_code" defaultValue={`ONB-${Date.now().toString().slice(-5)}`} required />
@@ -325,7 +325,7 @@ export function OnboardingWizard(props: WizardProps) {
               <Field label="Type" name="property_type" defaultValue="Apartment" />
               <div>
                 <Label htmlFor="listing_type">Intent</Label>
-                <select id="listing_type" name="listing_type" defaultValue="sell" className="mt-1 flex h-10 w-full rounded-md border border-[var(--line)] px-3 text-sm">
+                <select id="listing_type" name="listing_type" defaultValue="sell" className="mt-1 flex h-10 w-full rounded-md border border-[var(--border)] px-3 text-sm">
                   <option value="sell">Sell</option>
                   <option value="rent">Rent</option>
                 </select>
@@ -336,7 +336,7 @@ export function OnboardingWizard(props: WizardProps) {
               <Field label="BHK" name="bhk" defaultValue="3" />
               <div className="md:col-span-2">
                 <Label htmlFor="description">Description</Label>
-                <textarea id="description" name="description" rows={3} className="mt-1 w-full rounded-md border border-[var(--line)] px-3 py-2 text-sm" defaultValue="Well-lit home with balcony and covered parking." />
+                <textarea id="description" name="description" rows={3} className="mt-1 w-full rounded-md border border-[var(--border)] px-3 py-2 text-sm" defaultValue="Well-lit home with balcony and covered parking." />
               </div>
               <div className="md:col-span-2 flex gap-2">
                 <Button type="submit" disabled={pending}>Save listing & continue</Button>
@@ -349,7 +349,7 @@ export function OnboardingWizard(props: WizardProps) {
 
           {step === 6 && (
             <div className="space-y-4">
-              <p className="text-sm text-[var(--muted)]">
+              <p className="text-sm text-[var(--muted-foreground)]">
                 Review complete. Launch activates your dealer account and keeps microsite draft until you publish.
               </p>
               <ul className="list-disc space-y-1 pl-5 text-sm">
@@ -370,7 +370,7 @@ export function OnboardingWizard(props: WizardProps) {
             </div>
           )}
 
-          {message ? <p className="mt-4 text-sm text-[var(--brand)]">{message}</p> : null}
+          {message ? <p className="mt-4 text-sm text-[var(--primary)]">{message}</p> : null}
         </CardContent>
       </Card>
     </div>

@@ -73,13 +73,13 @@ function LoginForm() {
     <div className="mx-auto grid w-full max-w-5xl gap-8 md:grid-cols-[1.1fr_0.9fr]">
       <form
         onSubmit={submit}
-        className="rounded-2xl border border-[var(--line)] bg-white p-6 shadow-sm md:p-8"
+        className="rounded-2xl border border-[var(--border)] bg-white p-6 shadow-sm md:p-8"
       >
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--accent)]">
+        <p className="text-xs font-medium text-[var(--primary)]">
           Sambhal access
         </p>
-        <h1 className="mt-2 font-display text-3xl text-[var(--brand)]">Sign in</h1>
-        <p className="mt-2 text-sm text-[var(--muted)]">
+        <h1 className="mt-2 text-2xl font-semibold leading-8 tracking-tight text-foreground">Sign in</h1>
+        <p className="mt-2 text-sm text-[var(--muted-foreground)]">
           Dealer admins open the portal for their tenant. Super admin opens the platform console.
           Session carries <span className="font-mono text-[11px]">account_id</span> for isolation.
         </p>
@@ -113,7 +113,7 @@ function LoginForm() {
           </Button>
         </div>
 
-        <p className="mt-4 text-center text-xs text-[var(--muted)]">
+        <p className="mt-4 text-center text-xs text-[var(--muted-foreground)]">
           <Link href="/" className="underline">
             Back to home
           </Link>
@@ -122,9 +122,9 @@ function LoginForm() {
         </p>
       </form>
 
-      <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface-2)] p-6">
-        <p className="text-sm font-medium text-[var(--ink)]">Demo credentials</p>
-        <p className="mt-1 text-xs text-[var(--muted)]">
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--muted)] p-6">
+        <p className="text-sm font-medium text-[var(--foreground)]">Demo credentials</p>
+        <p className="mt-1 text-xs text-[var(--muted-foreground)]">
           Labeled demo mode — sample passwords only. Replace with Supabase/Auth in production.
         </p>
         <ul className="mt-4 space-y-2">
@@ -132,14 +132,14 @@ function LoginForm() {
             <li key={row.email}>
               <button
                 type="button"
-                className="w-full rounded-lg border border-[var(--line)] bg-white px-3 py-2 text-left text-sm hover:border-[var(--brand)]"
+                className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-left text-sm hover:border-[var(--primary)]"
                 onClick={() => {
                   setEmail(row.email);
                   setPassword(row.password);
                 }}
               >
-                <span className="font-medium text-[var(--brand)]">{row.role}</span>
-                <span className="mt-0.5 block text-xs text-[var(--muted)]">{row.note}</span>
+                <span className="font-medium text-[var(--primary)]">{row.role}</span>
+                <span className="mt-0.5 block text-xs text-[var(--muted-foreground)]">{row.note}</span>
                 <span className="mt-1 block font-mono text-[11px]">
                   {row.email} / {row.password}
                 </span>
@@ -154,20 +154,13 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <div className="min-h-screen bg-[var(--bg)] px-4 py-10 md:py-16">
-      <div
-        className="pointer-events-none fixed inset-0 -z-10"
-        style={{
-          background:
-            "radial-gradient(800px 400px at 10% 0%, #d5ebe0, transparent 55%), radial-gradient(600px 320px at 100% 10%, #f0dfd2, transparent 50%)",
-        }}
-      />
+    <div className="min-h-screen bg-[var(--background)] px-4 py-10 md:py-16">
       <div className="mb-8 text-center">
-        <Link href="/" className="font-display text-2xl text-[var(--brand)]">
+        <Link href="/" className="text-xl font-semibold tracking-tight text-foreground">
           Sambhal
         </Link>
       </div>
-      <Suspense fallback={<p className="text-center text-sm text-[var(--muted)]">Loading…</p>}>
+      <Suspense fallback={<p className="text-center text-sm text-[var(--muted-foreground)]">Loading…</p>}>
         <LoginForm />
       </Suspense>
     </div>

@@ -81,7 +81,7 @@ export function NavProgress() {
       aria-label="Navigating"
     >
       <div
-        className="h-full bg-[var(--accent)] transition-[width] duration-150 ease-out"
+        className="h-full bg-[var(--primary)] transition-[width] duration-150 ease-out"
         style={{ width: `${width}%` }}
       />
     </div>

@@ -120,7 +120,7 @@ export function VisitsCalendar({
         >
           Prev
         </Button>
-        <p className="font-display text-lg text-[var(--brand)]">
+        <p className="text-base font-semibold tracking-tight text-foreground">
           {format(month, "MMMM yyyy")}
         </p>
         <Button
@@ -133,7 +133,7 @@ export function VisitsCalendar({
         </Button>
       </div>
 
-      <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-medium uppercase tracking-wide text-[var(--muted)]">
+      <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-medium uppercase tracking-wide text-[var(--muted-foreground)]">
         {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
           <div key={d} className="py-1">
             {d}
@@ -165,16 +165,16 @@ export function VisitsCalendar({
                 })}`}
                 className={[
                   "flex min-h-[64px] flex-col rounded-md border p-1 text-left transition",
-                  inMonth ? "bg-white" : "bg-[var(--surface-2)] opacity-50",
-                  styles?.cell || "border-[var(--line)]",
-                  selected ? "ring-2 ring-[var(--brand)]" : "",
+                  inMonth ? "bg-white" : "bg-[var(--muted)] opacity-50",
+                  styles?.cell || "border-[var(--border)]",
+                  selected ? "ring-2 ring-[var(--primary)]" : "",
                   isSameDay(day, today) && !dayVisits.length ? "border-red-200" : "",
                 ].join(" ")}
               >
                 <span
                   className={[
                     "text-xs font-semibold",
-                    styles?.text || "text-[var(--ink)]",
+                    styles?.text || "text-[var(--foreground)]",
                     isSameDay(day, today) ? "underline decoration-red-400" : "",
                   ].join(" ")}
                 >
@@ -199,19 +199,19 @@ export function VisitsCalendar({
               </Link>
 
               {hoveredDay === key && hoveredVisits.length > 0 && (
-                <div className="absolute left-1/2 top-full z-30 mt-1 w-64 -translate-x-1/2 rounded-lg border border-[var(--line)] bg-white p-3 text-left shadow-xl">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
+                <div className="absolute left-1/2 top-full z-30 mt-1 w-64 -translate-x-1/2 rounded-lg border border-[var(--border)] bg-white p-3 text-left shadow-xl">
+                  <p className="text-xs font-medium text-[var(--muted-foreground)]">
                     {format(day, "EEE, d MMM")} · {styles?.label}
                   </p>
                   <div className="mt-2 max-h-48 space-y-2 overflow-y-auto">
                     {hoveredVisits.map((v) => (
-                      <div key={v.id} className="rounded-md bg-[var(--surface-2)] p-2 text-xs">
-                        <p className="font-medium text-[var(--ink)]">{v.customer_name}</p>
-                        <p className="text-[var(--muted)]">{v.customer_phone}</p>
-                        <p className="text-[var(--muted)]">
+                      <div key={v.id} className="rounded-md bg-[var(--muted)] p-2 text-xs">
+                        <p className="font-medium text-[var(--foreground)]">{v.customer_name}</p>
+                        <p className="text-[var(--muted-foreground)]">{v.customer_phone}</p>
+                        <p className="text-[var(--muted-foreground)]">
                           {formatDateTime(v.scheduled_at)}
                         </p>
-                        <p className="text-[var(--muted)]">
+                        <p className="text-[var(--muted-foreground)]">
                           {v.listing_title || "General visit"} · {v.status}
                         </p>
                         {v.notes && <p className="mt-1 italic">{v.notes}</p>}
@@ -225,7 +225,7 @@ export function VisitsCalendar({
         })}
       </div>
 
-      <div className="flex flex-wrap gap-3 text-[11px] text-[var(--muted)]">
+      <div className="flex flex-wrap gap-3 text-[11px] text-[var(--muted-foreground)]">
         <span className="inline-flex items-center gap-1">
           <span className="h-2 w-2 rounded-full bg-red-500" /> Today
         </span>

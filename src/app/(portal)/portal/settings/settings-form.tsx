@@ -93,7 +93,7 @@ export function SettingsProfileForm({ profile }: { profile: Profile }) {
             name="description"
             rows={3}
             defaultValue={profile.description}
-            className="w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm"
+            className="w-full rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm"
           />
         </div>
       </div>

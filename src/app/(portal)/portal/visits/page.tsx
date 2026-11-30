@@ -40,8 +40,8 @@ export default async function VisitsPage({
   return (
     <div className="space-y-5 animate-rise">
       <div>
-        <h1 className="font-display text-3xl text-[var(--brand)]">Site visits</h1>
-        <p className="text-sm text-[var(--muted)]">
+        <h1 className="text-2xl font-semibold leading-8 tracking-tight text-foreground">Site visits</h1>
+        <p className="text-sm text-[var(--muted-foreground)]">
           {filtered.length} of {visits.length} visits
           {date ? ` · ${date}` : ""}
         </p>
@@ -101,7 +101,7 @@ export default async function VisitsPage({
                       <td>{formatDateTime(v.scheduled_at)}</td>
                       <td>
                         <div className="font-medium">{v.customer_name}</div>
-                        <div className="text-xs text-[var(--muted)]">{v.customer_phone}</div>
+                        <div className="text-xs text-[var(--muted-foreground)]">{v.customer_phone}</div>
                       </td>
                       <td>{v.listing_title || "—"}</td>
                       <td>

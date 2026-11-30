@@ -46,7 +46,7 @@ function ColorField({
           type="color"
           value={hex.slice(0, 7)}
           onChange={(e) => onChange(e.target.value)}
-          className="h-10 w-14 cursor-pointer rounded-md border border-[var(--line)] bg-white p-1"
+          className="h-10 w-14 cursor-pointer rounded-md border border-[var(--border)] bg-white p-1"
           aria-label={`${label} picker`}
         />
         <Input
@@ -56,7 +56,7 @@ function ColorField({
           className="font-mono"
         />
         <div
-          className="h-10 w-10 rounded-md border border-[var(--line)]"
+          className="h-10 w-10 rounded-md border border-[var(--border)]"
           style={{ background: hex }}
           title={hex}
         />
@@ -180,8 +180,8 @@ export function MicrositeEditor({
     <div className="space-y-8">
       <section className="space-y-3">
         <div>
-          <h2 className="font-display text-xl text-[var(--brand)]">1. Template</h2>
-          <p className="text-sm text-[var(--muted)]">
+          <h2 className="text-lg font-semibold tracking-tight text-foreground">1. Template</h2>
+          <p className="text-sm text-[var(--muted-foreground)]">
             Choose a theme, then customize colors, images, and copy below.
           </p>
         </div>
@@ -191,8 +191,8 @@ export function MicrositeEditor({
               key={t.id}
               className={`relative rounded-xl border p-3 text-left ${
                 form.template_id === t.id
-                  ? "border-[var(--brand)] bg-[var(--brand-soft)]"
-                  : "border-[var(--line)] bg-white"
+                  ? "border-[var(--primary)] bg-[var(--brand-soft)]"
+                  : "border-[var(--border)] bg-white"
               }`}
             >
               <div className="absolute right-2 top-2 z-10">
@@ -208,7 +208,7 @@ export function MicrositeEditor({
               >
                 <MicrositeTemplateMiniPreview templateId={t.id} />
                 <p className="mt-3 font-semibold">{t.name}</p>
-                <p className="mt-1 text-sm text-[var(--muted)]">{t.blurb}</p>
+                <p className="mt-1 text-sm text-[var(--muted-foreground)]">{t.blurb}</p>
               </button>
             </div>
           ))}
@@ -227,7 +227,7 @@ export function MicrositeEditor({
       )}
 
       <section className="space-y-3">
-        <h2 className="font-display text-xl text-[var(--brand)]">2. Brand colors</h2>
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">2. Brand colors</h2>
         <div className="grid gap-4 md:grid-cols-2">
           <ColorField
             label="Primary color"
@@ -241,7 +241,7 @@ export function MicrositeEditor({
           />
         </div>
         <div
-          className="rounded-xl border border-[var(--line)] p-4 text-sm"
+          className="rounded-xl border border-[var(--border)] p-4 text-sm"
           style={{
             background: `linear-gradient(135deg, ${form.primary_color}, ${form.accent_color})`,
             color: "#fff",
@@ -252,7 +252,7 @@ export function MicrositeEditor({
       </section>
 
       <section className="space-y-3">
-        <h2 className="font-display text-xl text-[var(--brand)]">3. Logo & banner images</h2>
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">3. Logo & banner images</h2>
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
             <Label>Logo URL</Label>
@@ -275,20 +275,20 @@ export function MicrositeEditor({
               <img
                 src={form.logo_url}
                 alt="Logo preview"
-                className="mt-2 h-16 w-auto rounded border border-[var(--line)] bg-white object-contain p-1"
+                className="mt-2 h-16 w-auto rounded border border-[var(--border)] bg-white object-contain p-1"
               />
             ) : null}
           </div>
           <div className="space-y-2 md:col-span-2">
             <Label>Banner / hero images</Label>
-            <p className="text-xs text-[var(--muted)]">
+            <p className="text-xs text-[var(--muted-foreground)]">
               First image is the main hero. Add URLs or upload images.
             </p>
             <div className="space-y-3">
               {form.banner_images.map((url, idx) => (
                 <div
                   key={`banner-${idx}`}
-                  className="rounded-lg border border-[var(--line)] p-3"
+                  className="rounded-lg border border-[var(--border)] p-3"
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <Input
@@ -351,7 +351,7 @@ export function MicrositeEditor({
       </section>
 
       <section className="space-y-3">
-        <h2 className="font-display text-xl text-[var(--brand)]">4. Content</h2>
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">4. Content</h2>
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-1.5 md:col-span-2">
             <Label>Hero title</Label>
@@ -370,7 +370,7 @@ export function MicrositeEditor({
           <div className="space-y-1.5 md:col-span-2">
             <Label>About text</Label>
             <textarea
-              className="min-h-28 w-full rounded-md border border-[var(--line)] px-3 py-2 text-sm"
+              className="min-h-28 w-full rounded-md border border-[var(--border)] px-3 py-2 text-sm"
               value={form.about_text}
               onChange={(e) => set("about_text", e.target.value)}
             />
@@ -420,7 +420,7 @@ export function MicrositeEditor({
           {form.testimonials.map((t, idx) => (
             <div
               key={`t-${idx}`}
-              className="grid gap-2 rounded-lg border border-[var(--line)] p-3 md:grid-cols-3"
+              className="grid gap-2 rounded-lg border border-[var(--border)] p-3 md:grid-cols-3"
             >
               <Input
                 value={t.name}
@@ -454,7 +454,7 @@ export function MicrositeEditor({
                 Remove
               </Button>
               <textarea
-                className="min-h-20 w-full rounded-md border border-[var(--line)] px-3 py-2 text-sm md:col-span-3"
+                className="min-h-20 w-full rounded-md border border-[var(--border)] px-3 py-2 text-sm md:col-span-3"
                 value={t.text}
                 onChange={(e) => {
                   const next = [...form.testimonials];
@@ -482,7 +482,7 @@ export function MicrositeEditor({
       </section>
 
       <section className="space-y-3">
-        <h2 className="font-display text-xl text-[var(--brand)]">5. Contact & SEO</h2>
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">5. Contact & SEO</h2>
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-1.5">
             <Label>Contact phone</Label>
@@ -523,12 +523,12 @@ export function MicrositeEditor({
       </section>
 
       <section className="space-y-3">
-        <h2 className="font-display text-xl text-[var(--brand)]">6. Sections & publish</h2>
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">6. Sections & publish</h2>
         <div className="flex flex-wrap gap-2">
           {SECTION_KEYS.map((key) => (
             <label
               key={key}
-              className="flex items-center gap-2 rounded-md border border-[var(--line)] px-3 py-1.5 text-sm"
+              className="flex items-center gap-2 rounded-md border border-[var(--border)] px-3 py-1.5 text-sm"
             >
               <input
                 type="checkbox"
@@ -552,7 +552,7 @@ export function MicrositeEditor({
       </section>
 
       {error && <p className="text-sm text-red-600">{error}</p>}
-      {msg && <p className="text-sm text-[var(--brand)]">{msg}</p>}
+      {msg && <p className="text-sm text-[var(--primary)]">{msg}</p>}
 
       <div className="flex flex-wrap gap-2">
         <Button disabled={pending} onClick={save}>

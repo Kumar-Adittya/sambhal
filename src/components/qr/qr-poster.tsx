@@ -144,22 +144,22 @@ export function QrPoster({
           </div>
           <div className="flex flex-1 flex-col justify-between p-4">
             <div>
-              <p className="text-[10px] uppercase tracking-[0.16em] text-[var(--muted)]">
+              <p className="text-[10px] uppercase tracking-[0.16em] text-[var(--muted-foreground)]">
                 {scanLabel}
               </p>
               <h3 className="mt-1 font-display text-lg leading-snug" style={{ color: accent }}>
                 {title}
               </h3>
-              {subtitle ? <p className="mt-1 text-xs text-[var(--muted)]">{subtitle}</p> : null}
+              {subtitle ? <p className="mt-1 text-xs text-[var(--muted-foreground)]">{subtitle}</p> : null}
               {isProperty && data.listingPrice != null ? (
                 <p className="mt-2 text-sm font-semibold">{formatInr(data.listingPrice)}</p>
               ) : null}
             </div>
             <div className="flex items-end justify-between gap-2">
-              <p className="max-w-[140px] truncate font-mono text-[9px] text-[var(--muted)]">
+              <p className="max-w-[140px] truncate font-mono text-[9px] text-[var(--muted-foreground)]">
                 {data.targetUrl}
               </p>
-              <div className="rounded-md border border-[var(--line)] bg-white p-1">
+              <div className="rounded-md border border-[var(--border)] bg-white p-1">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={data.qrDataUrl} alt="QR code" className="h-20 w-20" />
               </div>
@@ -194,13 +194,13 @@ export function QrPoster({
             <img src={data.logoUrl} alt="" className="h-12 w-12 rounded-md object-cover" />
           ) : null}
           <div className="min-w-0">
-            <p className="text-xs uppercase tracking-wide text-[var(--muted)]">
+            <p className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">
               {data.businessName}
             </p>
             <h3 className="font-display text-xl leading-snug" style={{ color: accent }}>
               {title}
             </h3>
-            {subtitle ? <p className="mt-1 text-sm text-[var(--muted)]">{subtitle}</p> : null}
+            {subtitle ? <p className="mt-1 text-sm text-[var(--muted-foreground)]">{subtitle}</p> : null}
           </div>
         </div>
 
@@ -219,13 +219,13 @@ export function QrPoster({
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--line)] p-3">
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] p-3">
           <div className="min-w-0">
-            <p className="text-xs uppercase tracking-wide text-[var(--muted)]">{scanLabel}</p>
-            <p className="mt-1 truncate font-mono text-[10px] text-[var(--muted)]">
+            <p className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">{scanLabel}</p>
+            <p className="mt-1 truncate font-mono text-[10px] text-[var(--muted-foreground)]">
               {data.targetUrl}
             </p>
-            <p className="mt-2 text-xs text-[var(--muted)]">
+            <p className="mt-2 text-xs text-[var(--muted-foreground)]">
               {isProperty
                 ? "Property images & full microsite details"
                 : "Microsite listings, branding & contact"}

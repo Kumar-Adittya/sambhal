@@ -33,13 +33,13 @@ export function QrPanel({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        <select className="h-10 rounded-md border border-[var(--line)] px-3 text-sm" value={kind} onChange={(e) => setKind(e.target.value as never)}>
+        <select className="h-10 rounded-md border border-[var(--border)] px-3 text-sm" value={kind} onChange={(e) => setKind(e.target.value as never)}>
           <option value="property">Property</option>
           <option value="microsite">Microsite</option>
           <option value="visiting_card">Visiting card</option>
         </select>
         {kind === "property" && (
-          <select className="h-10 rounded-md border border-[var(--line)] px-3 text-sm" value={listingId} onChange={(e) => setListingId(e.target.value)}>
+          <select className="h-10 rounded-md border border-[var(--border)] px-3 text-sm" value={listingId} onChange={(e) => setListingId(e.target.value)}>
             {listings.map((l) => (
               <option key={l.id} value={l.id}>{l.title}</option>
             ))}
@@ -48,10 +48,10 @@ export function QrPanel({
         <Button disabled={pending} onClick={generate}>Generate PNG</Button>
       </div>
       {dataUrl && (
-        <div className="rounded-xl border border-[var(--line)] bg-white p-4">
+        <div className="rounded-xl border border-[var(--border)] bg-white p-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={dataUrl} alt="QR code" className="h-48 w-48" />
-          <a href={dataUrl} download="sambhal-qr.png" className="mt-2 inline-block text-sm text-[var(--brand)]">
+          <a href={dataUrl} download="sambhal-qr.png" className="mt-2 inline-block text-sm text-[var(--primary)]">
             Download PNG
           </a>
         </div>

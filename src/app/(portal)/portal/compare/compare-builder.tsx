@@ -24,7 +24,7 @@ export function CompareBuilder({
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-[var(--muted)]">Pick 2–4 listings to compare.</p>
+      <p className="text-sm text-[var(--muted-foreground)]">Pick 2–4 listings to compare.</p>
       <div className="grid gap-2 md:grid-cols-2">
         {listings.map((l) => {
           const on = selected.includes(l.id);
@@ -34,7 +34,7 @@ export function CompareBuilder({
               type="button"
               onClick={() => toggle(l.id)}
               className={`rounded-lg border px-3 py-2 text-left text-sm ${
-                on ? "border-[var(--brand)] bg-[var(--brand-soft)]" : "border-[var(--line)] bg-white"
+                on ? "border-[var(--primary)] bg-[var(--brand-soft)]" : "border-[var(--border)] bg-white"
               }`}
             >
               <span className="font-mono text-xs">{l.property_code}</span>

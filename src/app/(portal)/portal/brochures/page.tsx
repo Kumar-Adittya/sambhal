@@ -43,7 +43,7 @@ export default async function BrochuresPage({
     <div className="space-y-6 animate-rise">
       <div>
         <h1 className="font-display text-3xl">Digital brochures</h1>
-        <p className="text-[var(--muted)]">
+        <p className="text-[var(--muted-foreground)]">
           Generate branded property brochures with WhatsApp enquiry links. {filtered.length}{" "}
           matching.
         </p>

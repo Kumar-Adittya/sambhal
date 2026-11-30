@@ -37,7 +37,7 @@ export function CompareBuilder({ listings, slug }: { listings: Listing[]; slug: 
     <div className="space-y-4">
       <div className="grid gap-2 sm:grid-cols-2">
         {listings.map((l) => (
-          <label key={l.id} className="flex items-start gap-2 rounded-lg border border-[var(--line)] p-3 text-sm">
+          <label key={l.id} className="flex items-start gap-2 rounded-lg border border-[var(--border)] p-3 text-sm">
             <input
               type="checkbox"
               checked={selected.includes(l.id)}
@@ -45,7 +45,7 @@ export function CompareBuilder({ listings, slug }: { listings: Listing[]; slug: 
             />
             <span>
               <span className="font-medium">{l.title}</span>
-              <span className="block text-[var(--muted)]">{l.locality}</span>
+              <span className="block text-[var(--muted-foreground)]">{l.locality}</span>
             </span>
           </label>
         ))}

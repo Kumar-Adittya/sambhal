@@ -20,10 +20,10 @@ export default async function EditPropertyPage({
     <div className="space-y-4 animate-rise">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link href="/portal/properties" className="text-sm text-[var(--muted)] hover:underline">
+          <Link href="/portal/properties" className="text-sm text-[var(--muted-foreground)] hover:underline">
             ← Inventory
           </Link>
-          <h1 className="mt-2 font-display text-3xl text-[var(--brand)]">{listing.title}</h1>
+          <h1 className="mt-2 text-2xl font-semibold leading-8 tracking-tight text-foreground">{listing.title}</h1>
           <div className="mt-2 flex gap-2">
             <Badge tone="brand">{listing.property_code}</Badge>
             <Badge tone={listing.source === "sheet" ? "warning" : "default"}>{listing.source}</Badge>

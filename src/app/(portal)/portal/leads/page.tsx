@@ -35,8 +35,8 @@ export default async function LeadsPage({
   return (
     <div className="space-y-5 animate-rise">
       <div>
-        <h1 className="font-display text-3xl text-[var(--brand)]">Leads CRM</h1>
-        <p className="text-sm text-[var(--muted)]">
+        <h1 className="text-2xl font-semibold leading-8 tracking-tight text-foreground">Leads CRM</h1>
+        <p className="text-sm text-[var(--muted-foreground)]">
           {filtered.length} of {leads.length} leads in pipeline
         </p>
       </div>
@@ -106,7 +106,7 @@ export default async function LeadsPage({
                   <tr key={l.id}>
                     <td>
                       <div className="font-medium">{l.name}</div>
-                      <div className="text-xs text-[var(--muted)]">{l.mobile}</div>
+                      <div className="text-xs text-[var(--muted-foreground)]">{l.mobile}</div>
                     </td>
                     <td>
                       <Badge tone={l.score_label}>

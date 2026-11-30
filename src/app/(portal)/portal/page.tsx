@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ArrowDownRight, ArrowUpRight, MessageSquare, Sparkles } from "lucide-react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { LeadChart } from "@/components/portal/lead-chart";
 import { getDealerContext } from "@/lib/session";
@@ -11,13 +12,91 @@ import {
   getVisits,
 } from "@/lib/queries";
 import { formatDateTime, formatInr } from "@/lib/utils";
-import { ensureSeeded, sql } from "@/lib/db";
+import { ensureSeeded } from "@/lib/db";
+import { cn } from "@/lib/utils";
 
 const RANGES = [
-  { key: "today", label: "Today" },
-  { key: "week", label: "This Week" },
-  { key: "month", label: "This Month" },
+  { key: "today", label: "7 days", days: 7 },
+  { key: "week", label: "14 days", days: 14 },
+  { key: "month", label: "30 days", days: 30 },
 ] as const;
+
+const STATUS_LABEL: Record<string, string> = {
+  new: "New",
+  contacted: "Contacted",
+  interested: "Interested",
+  qualified: "Qualified",
+  site_visit_scheduled: "Visit booked",
+  site_visit_completed: "Visited",
+  negotiation: "Negotiation",
+  quotation_sent: "Quotation sent",
+  converted: "Converted",
+  lost: "Lost",
+};
+
+const STATUS_TONE: Record<string, string> = {
+  site_visit_scheduled: "brand",
+  site_visit_completed: "brand",
+  quotation_sent: "brand",
+  negotiation: "warning",
+  converted: "success",
+  lost: "danger",
+};
+
+function isoDay(d: Date) {
+  return d.toISOString().slice(0, 10);
+}
+
+/** Fills missing days with zero and splits into the current window and the one before it. */
+function splitSeries(rows: { day: string; count: number }[], days: number) {
+  const byDay = new Map(rows.map((r) => [r.day, Number(r.count)]));
+  const series: { day: string; count: number }[] = [];
+  const today = new Date();
+  for (let i = days * 2 - 1; i >= 0; i--) {
+    const d = new Date(today);
+    d.setUTCDate(today.getUTCDate() - i);
+    const key = isoDay(d);
+    series.push({ day: key, count: byDay.get(key) ?? 0 });
+  }
+  const prev = series.slice(0, days);
+  const cur = series.slice(days);
+  return cur.map((c, i) => ({ day: c.day, count: c.count, previous: prev[i]?.count ?? 0 }));
+}
+
+function inrCompact(v: number) {
+  if (v >= 1e7) return `₹${(v / 1e7).toFixed(v >= 1e9 ? 0 : 2).replace(/\.?0+$/, "")} Cr`;
+  if (v >= 1e5) return `₹${(v / 1e5).toFixed(1).replace(/\.0$/, "")} L`;
+  return formatInr(v);
+}
+
+function plural(n: number, one: string, many: string) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+function pctChange(cur: number, prev: number) {
+  if (prev === 0) return cur > 0 ? 100 : 0;
+  return Math.round(((cur - prev) / prev) * 1000) / 10;
+}
+
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join("");
+}
+
+function greeting() {
+  const h = Number(
+    new Intl.DateTimeFormat("en-IN", { hour: "numeric", hour12: false, timeZone: "Asia/Kolkata" }).format(
+      new Date(),
+    ),
+  );
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+}
 
 export default async function DashboardPage({
   searchParams,
@@ -26,179 +105,351 @@ export default async function DashboardPage({
 }) {
   await ensureSeeded();
   const { range: rangeParam } = await searchParams;
-  const range = RANGES.some((r) => r.key === rangeParam) ? rangeParam! : "week";
-  const { account, profile } = await getDealerContext();
+  const range = RANGES.find((r) => r.key === rangeParam) ?? RANGES[1];
+  const { account, profile, user } = await getDealerContext();
 
-  const [kpis, leads, visits, callbacks, chart, hotLeads] = await Promise.all([
+  const [kpis, leads, visits, callbacks, chartRows] = await Promise.all([
     getDashboardKpis(account.id),
     getLeads(account.id),
     getVisits(account.id),
     getCallbacks(account.id, "pending"),
-    getLeadChart(account.id, range === "today" ? 1 : range === "month" ? 30 : 14),
-    sql<{ id: string; name: string; score: number; mobile: string; preferred_location: string | null }>(
-      `select id, name, score, mobile, preferred_location from leads
-       where account_id=$1 and score_label='hot' order by score desc limit 6`,
-      [account.id],
-    ),
+    getLeadChart(account.id, range.days * 2),
   ]);
 
-  const recentLeads = leads.slice(0, 6);
-  const upcoming = visits.filter((v) => v.status === "scheduled").slice(0, 6);
+  const chart = splitSeries(chartRows, range.days);
+  const periodLeads = chart.reduce((s, d) => s + d.count, 0);
+  const prevLeads = chart.reduce((s, d) => s + d.previous, 0);
+  const leadDelta = pctChange(periodLeads, prevLeads);
 
-  const kpiItems = [
-    { label: "Properties", value: kpis.total_properties },
-    { label: "Active listings", value: kpis.active_listings },
-    { label: "Total leads", value: kpis.total_leads },
-    { label: "New today", value: kpis.new_leads_today },
-    { label: "Hot leads", value: kpis.hot_leads },
-    { label: "Visits scheduled", value: kpis.visits_scheduled },
-    { label: "Pending callbacks", value: kpis.pending_callbacks },
-    { label: "Conversion", value: `${kpis.conversion_rate}%` },
+  const hotUncontacted = leads.filter((l) => l.score_label === "hot" && l.status === "new");
+  const topLeads = [...leads].sort((a, b) => b.score - a.score).slice(0, 6);
+  const upcoming = visits.filter((v) => v.status === "scheduled").slice(0, 4);
+  const pipelineValue = leads
+    .filter((l) => !["lost", "converted"].includes(l.status))
+    .reduce((s, l) => s + Number(l.budget_max || 0), 0);
+
+  const firstName = (user.name || "").split(" ")[0] || "there";
+
+  const stats = [
+    {
+      label: "New leads",
+      value: periodLeads.toLocaleString("en-IN"),
+      delta: `${Math.abs(leadDelta)}%`,
+      up: leadDelta >= 0,
+      context: "vs prior period",
+      spark: chart.map((d) => d.count),
+    },
+    {
+      label: "Hot leads",
+      value: kpis.hot_leads.toLocaleString("en-IN"),
+      context: `${hotUncontacted.length} not contacted yet`,
+    },
+    {
+      label: "Site visits scheduled",
+      value: kpis.visits_scheduled.toLocaleString("en-IN"),
+      context: plural(kpis.pending_callbacks, "callback pending", "callbacks pending"),
+    },
+    {
+      label: "Open pipeline",
+      value: pipelineValue > 0 ? inrCompact(pipelineValue) : "—",
+      context: `${kpis.conversion_rate}% lead conversion`,
+    },
   ];
 
   return (
-    <div className="space-y-6 animate-rise">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl text-[var(--brand)]">
-            {profile?.business_name || "Dealer"} dashboard
+          <h1 className="text-2xl font-semibold leading-8 tracking-tight">
+            {greeting()}, {firstName}
           </h1>
-          <p className="mt-1 text-sm text-[var(--muted)]">
-            Pipeline snapshot for {account.slug}
+          <p className="mt-1 text-muted-foreground">
+            {periodLeads} new leads in the last {range.days} days for{" "}
+            {profile?.business_name || account.slug}, {kpis.hot_leads} of them hot.
           </p>
         </div>
-        <div className="flex gap-2">
-          {RANGES.map((r) => (
-            <Link
-              key={r.key}
-              href={`/portal?range=${r.key}`}
-              className={`rounded-md px-3 py-1.5 text-sm ${
-                range === r.key
-                  ? "bg-[var(--brand)] text-white"
-                  : "border border-[var(--line)] bg-white hover:bg-[var(--surface-2)]"
-              }`}
-            >
-              {r.label}
-            </Link>
-          ))}
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="inline-flex gap-0.5 rounded-md bg-muted p-[3px]" role="tablist" aria-label="Range">
+            {RANGES.map((r) => (
+              <Link
+                key={r.key}
+                href={`/portal?range=${r.key}`}
+                role="tab"
+                aria-selected={range.key === r.key}
+                className={cn(
+                  "inline-flex h-[30px] items-center rounded-[6px] px-3 text-[13px] font-medium transition-colors",
+                  range.key === r.key
+                    ? "bg-card text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {r.label}
+              </Link>
+            ))}
+          </div>
+          <Link
+            href="/portal/leads"
+            className="inline-flex h-9 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90"
+          >
+            Open leads
+          </Link>
         </div>
       </div>
 
+      {hotUncontacted.length > 0 || callbacks.length > 0 ? (
+        <div className="flex items-start gap-4 rounded-lg border bg-brand-soft px-5 py-4" style={{ borderColor: "color-mix(in oklab, var(--primary) 22%, var(--border))" }}>
+          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground">
+            <Sparkles className="h-4 w-4" strokeWidth={1.75} aria-hidden />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-semibold">
+                {hotUncontacted.length > 0
+                  ? `${hotUncontacted.length} hot ${hotUncontacted.length === 1 ? "lead hasn't" : "leads haven't"} been contacted yet`
+                  : `${callbacks.length} ${callbacks.length === 1 ? "callback is" : "callbacks are"} waiting`}
+              </p>
+              <Badge tone="brand">Smart brief</Badge>
+            </div>
+            <p className="mt-0.5 text-[13px] leading-[18px] text-muted-foreground">
+              {hotUncontacted.length > 0
+                ? `${hotUncontacted
+                    .slice(0, 3)
+                    .map((l) => l.name)
+                    .join(", ")} ${hotUncontacted.length === 1 ? "is" : "are"} rated hot and still marked new. A reply within a day keeps them warm.`
+                : `${callbacks
+                    .slice(0, 3)
+                    .map((c) => c.customer_name)
+                    .join(", ")} asked for a call back.`}
+              {hotUncontacted.length > 0 && callbacks.length > 0
+                ? ` ${callbacks.length} ${callbacks.length === 1 ? "callback is" : "callbacks are"} also pending.`
+                : ""}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link
+                href={hotUncontacted.length > 0 ? "/portal/leads?score=hot&status=new" : "/portal/callbacks"}
+                className="inline-flex h-8 items-center gap-2 rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:opacity-90"
+              >
+                {hotUncontacted.length > 0 ? "Open hot leads" : "Open callbacks"}
+              </Link>
+              <Link
+                href="/portal/inbox"
+                className="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-card px-3 text-[13px] font-medium shadow-xs hover:bg-accent"
+              >
+                <MessageSquare className="h-4 w-4" strokeWidth={1.75} aria-hidden />
+                WhatsApp inbox
+              </Link>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       <div className="kpi-grid">
-        {kpiItems.map((k) => (
-          <Card key={k.label}>
-            <CardContent className="p-4">
-              <p className="text-xs uppercase tracking-wide text-[var(--muted)]">{k.label}</p>
-              <p className="mt-1 font-display text-2xl text-[var(--ink)]">{k.value}</p>
-            </CardContent>
+        {stats.map((s) => (
+          <Card key={s.label} className="px-5 py-4">
+            <p className="text-[13px] leading-[18px] text-muted-foreground">{s.label}</p>
+            <p className="tabular mt-2 text-[28px] font-semibold leading-[34px] tracking-tight">{s.value}</p>
+            <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>
+                {"delta" in s && s.delta ? (
+                  <span
+                    className={cn(
+                      "tabular mr-1 inline-flex items-center gap-0.5 font-medium",
+                      s.up ? "text-success" : "text-destructive",
+                    )}
+                  >
+                    {s.up ? (
+                      <ArrowUpRight className="h-3 w-3" aria-hidden />
+                    ) : (
+                      <ArrowDownRight className="h-3 w-3" aria-hidden />
+                    )}
+                    {s.delta}
+                  </span>
+                ) : null}
+                {s.context}
+              </span>
+              {"spark" in s && s.spark ? <Sparkline values={s.spark} /> : null}
+            </div>
           </Card>
         ))}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="font-display">Lead inflow</CardTitle>
+          <CardHeader className="flex-row items-start justify-between gap-3">
+            <div>
+              <CardTitle>Lead inflow</CardTitle>
+              <CardDescription>
+                {periodLeads} leads in {range.days} days,{" "}
+                {leadDelta >= 0 ? `up ${leadDelta}%` : `down ${Math.abs(leadDelta)}%`} on the period before
+              </CardDescription>
+            </div>
+            <div className="flex gap-4 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <i className="inline-block h-0.5 w-2.5 rounded bg-chart-1" />
+                This period
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <i className="inline-block h-0.5 w-2.5 rounded bg-chart-2" />
+                Previous
+              </span>
+            </div>
           </CardHeader>
           <CardContent>
             <LeadChart data={chart} />
           </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle className="font-display">Hot leads</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {hotLeads.length === 0 ? (
-              <p className="text-sm text-[var(--muted)]">No hot leads yet.</p>
-            ) : (
-              hotLeads.map((l) => (
-                <Link
-                  key={l.id}
-                  href={`/portal/leads/${l.id}`}
-                  className="flex items-center justify-between rounded-lg border border-[var(--line)] px-3 py-2 hover:bg-[var(--surface-2)]"
-                >
-                  <div>
-                    <p className="text-sm font-medium">{l.name}</p>
-                    <p className="text-xs text-[var(--muted)]">
-                      {l.preferred_location || "—"} · {l.mobile}
-                    </p>
-                  </div>
-                  <Badge tone="hot">{l.score}</Badge>
-                </Link>
-              ))
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card>
-          <CardHeader>
-            <CardTitle className="font-display">Recent leads</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {recentLeads.map((l) => (
-              <Link
-                key={l.id}
-                href={`/portal/leads/${l.id}`}
-                className="block rounded-md border border-[var(--line)] px-3 py-2 text-sm hover:bg-[var(--surface-2)]"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium">{l.name}</span>
-                  <Badge tone={l.score_label}>{l.score_label}</Badge>
-                </div>
-                <p className="text-xs text-[var(--muted)]">
-                  {l.status} · {formatDateTime(l.created_at)}
-                  {l.budget_max ? ` · ${formatInr(Number(l.budget_max))}` : ""}
-                </p>
-              </Link>
-            ))}
-          </CardContent>
+          <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-border px-5 py-3 text-[13px] text-muted-foreground">
+            <span>
+              <b className="tabular mr-1 font-semibold text-foreground">{kpis.total_properties}</b>properties
+            </span>
+            <span>
+              <b className="tabular mr-1 font-semibold text-foreground">{kpis.active_listings}</b>active listings
+            </span>
+            <span>
+              <b className="tabular mr-1 font-semibold text-foreground">{kpis.total_leads}</b>leads in total
+            </span>
+            <span>
+              <b className="tabular mr-1 font-semibold text-foreground">{kpis.new_leads_today}</b>new today
+            </span>
+          </div>
         </Card>
 
         <Card>
-          <CardHeader>
-            <CardTitle className="font-display">Upcoming visits</CardTitle>
+          <CardHeader className="flex-row items-start justify-between gap-3">
+            <div>
+              <CardTitle>Upcoming visits</CardTitle>
+              <CardDescription>{kpis.visits_scheduled} scheduled</CardDescription>
+            </div>
+            <Link href="/portal/visits" className="text-[13px] font-medium text-primary hover:underline">
+              View all
+            </Link>
           </CardHeader>
-          <CardContent className="space-y-2">
+          <CardContent>
             {upcoming.length === 0 ? (
-              <p className="text-sm text-[var(--muted)]">No scheduled visits.</p>
+              <p className="py-8 text-center text-sm text-muted-foreground">No scheduled visits.</p>
             ) : (
-              upcoming.map((v) => (
-                <div key={v.id} className="rounded-md border border-[var(--line)] px-3 py-2 text-sm">
-                  <p className="font-medium">{v.customer_name}</p>
-                  <p className="text-xs text-[var(--muted)]">
-                    {formatDateTime(v.scheduled_at)} · {v.listing_title || "General"}
-                  </p>
-                </div>
-              ))
+              <ul className="divide-y divide-border">
+                {upcoming.map((v) => (
+                  <li key={v.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium">{v.customer_name}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {formatDateTime(v.scheduled_at)} · {v.listing_title || "General visit"}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             )}
-            <Link href="/portal/visits" className="text-sm text-[var(--brand)] underline">
-              View all visits
-            </Link>
           </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="font-display">Pending callbacks</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {callbacks.slice(0, 6).map((c) => (
-              <div key={c.id} className="rounded-md border border-[var(--line)] px-3 py-2 text-sm">
-                <p className="font-medium">{c.customer_name}</p>
-                <p className="text-xs text-[var(--muted)]">
-                  {c.phone} · {c.preferred_at ? formatDateTime(c.preferred_at) : "ASAP"}
-                </p>
+          {callbacks.length > 0 ? (
+            <div className="border-t border-border px-5 pb-5 pt-4">
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-[13px] font-medium">{plural(callbacks.length, "pending callback", "pending callbacks")}</p>
+                <Link href="/portal/callbacks" className="text-[13px] font-medium text-primary hover:underline">
+                  Manage
+                </Link>
               </div>
-            ))}
-            <Link href="/portal/callbacks" className="text-sm text-[var(--brand)] underline">
-              Manage callbacks
-            </Link>
-          </CardContent>
+              <ul className="divide-y divide-border">
+                {callbacks.slice(0, 3).map((c) => (
+                  <li key={c.id} className="py-2 last:pb-0">
+                    <p className="truncate font-medium">{c.customer_name}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {c.phone} · {c.preferred_at ? formatDateTime(c.preferred_at) : "As soon as possible"}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </Card>
       </div>
+
+      <Card>
+        <CardHeader className="flex-row items-start justify-between gap-3 pb-4">
+          <div>
+            <CardTitle>Top leads</CardTitle>
+            <CardDescription>Sorted by lead score</CardDescription>
+          </div>
+          <Link href="/portal/leads" className="text-[13px] font-medium text-primary hover:underline">
+            View all
+          </Link>
+        </CardHeader>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Lead</th>
+                <th>Temperature</th>
+                <th>Score</th>
+                <th>Requirement</th>
+                <th>Stage</th>
+                <th className="!text-right">Created</th>
+              </tr>
+            </thead>
+            <tbody>
+              {topLeads.map((l) => (
+                <tr key={l.id}>
+                  <td>
+                    <Link href={`/portal/leads/${l.id}`} className="flex items-center gap-3">
+                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-semibold">
+                        {initials(l.name)}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium">{l.name}</span>
+                        <span className="block text-xs text-muted-foreground">{l.mobile}</span>
+                      </span>
+                    </Link>
+                  </td>
+                  <td>
+                    <Badge tone={l.score_label}>
+                      {l.score_label.charAt(0).toUpperCase() + l.score_label.slice(1)}
+                    </Badge>
+                  </td>
+                  <td>
+                    <span className="inline-flex items-center gap-2" style={{ color: `var(--${l.score_label})` }}>
+                      <span className="h-1 w-12 overflow-hidden rounded-full bg-muted">
+                        <span className="block h-full rounded-full bg-current" style={{ width: `${l.score}%` }} />
+                      </span>
+                      <span className="tabular text-foreground">{l.score}</span>
+                    </span>
+                  </td>
+                  <td>
+                    <span className="block">
+                      {l.interested_type || "Any"}
+                      {l.budget_max ? ` · ${inrCompact(Number(l.budget_max))}` : ""}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">{l.preferred_location || "—"}</span>
+                  </td>
+                  <td>
+                    <Badge tone={STATUS_TONE[l.status] ?? "default"}>{STATUS_LABEL[l.status] ?? l.status}</Badge>
+                  </td>
+                  <td className="tabular whitespace-nowrap text-right text-muted-foreground">
+                    {formatDateTime(l.created_at)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
     </div>
+  );
+}
+
+function Sparkline({ values }: { values: number[] }) {
+  const W = 72;
+  const H = 24;
+  const max = Math.max(...values, 1);
+  const min = Math.min(...values, 0);
+  const pts = values.map((v, i) => [
+    (i * W) / Math.max(values.length - 1, 1),
+    H - 2 - ((v - min) / (max - min || 1)) * (H - 4),
+  ]);
+  const d = "M" + pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(" L");
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-6 w-[72px] shrink-0" aria-hidden>
+      <path d={`${d} L${W} ${H} L0 ${H}Z`} fill="var(--chart-1)" opacity={0.1} />
+      <path d={d} fill="none" stroke="var(--chart-1)" strokeWidth={1.5} />
+    </svg>
   );
 }

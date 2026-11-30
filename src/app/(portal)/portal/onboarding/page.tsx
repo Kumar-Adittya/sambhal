@@ -55,8 +55,8 @@ export default async function OnboardingPage() {
     <div className="space-y-6 animate-rise">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl text-[var(--ink)]">Onboarding</h1>
-          <p className="text-[var(--muted)]">
+          <h1 className="font-display text-3xl text-[var(--foreground)]">Onboarding</h1>
+          <p className="text-[var(--muted-foreground)]">
             {completed
               ? "Setup complete — you can still update any step."
               : `Step ${step} of ${STEPS.length} · resume anytime`}
@@ -77,10 +77,10 @@ export default async function OnboardingPage() {
               key={label}
               className={`rounded-lg border px-3 py-2 text-sm ${
                 current
-                  ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)]"
+                  ? "border-[var(--primary)] bg-[var(--brand-soft)] text-[var(--primary)]"
                   : done
-                    ? "border-[var(--line)] bg-white text-[var(--ink)]"
-                    : "border-[var(--line)] text-[var(--muted)]"
+                    ? "border-[var(--border)] bg-white text-[var(--foreground)]"
+                    : "border-[var(--border)] text-[var(--muted-foreground)]"
               }`}
             >
               <span className="font-medium">{n}.</span> {label}
@@ -144,11 +144,11 @@ export default async function OnboardingPage() {
         <CardHeader>
           <CardTitle>Tips</CardTitle>
         </CardHeader>
-        <CardContent className="text-sm text-[var(--muted)]">
+        <CardContent className="text-sm text-[var(--muted-foreground)]">
           <p>
             WhatsApp tokens are never shown back to the browser after save. Use Settings later to
             rotate credentials. Your first listing and microsite publish unlock the public site at{" "}
-            <code className="rounded bg-[var(--surface-2)] px-1">/site/{account.slug}</code>.
+            <code className="rounded bg-[var(--muted)] px-1">/site/{account.slug}</code>.
           </p>
         </CardContent>
       </Card>

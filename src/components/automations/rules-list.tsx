@@ -45,7 +45,7 @@ export function AutomationRulesList({
   ];
 
   if (!rules.length) {
-    return <p className="text-sm text-[var(--muted)]">No automation rules yet.</p>;
+    return <p className="text-sm text-[var(--muted-foreground)]">No automation rules yet.</p>;
   }
 
   return (
@@ -59,8 +59,8 @@ export function AutomationRulesList({
               onClick={() => setCategory(c.id)}
               className={`rounded-md border px-3 py-1.5 text-xs ${
                 category === c.id
-                  ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)]"
-                  : "border-[var(--line)] text-[var(--muted)]"
+                  ? "border-[var(--primary)] bg-[var(--brand-soft)] text-[var(--primary)]"
+                  : "border-[var(--border)] text-[var(--muted-foreground)]"
               }`}
             >
               {c.label}
@@ -74,7 +74,7 @@ export function AutomationRulesList({
           const template = r.template_key ? getAutomationTemplate(r.template_key) : null;
           const open = openId === r.id;
           return (
-            <div key={r.id} className="rounded-lg border border-[var(--line)] p-4">
+            <div key={r.id} className="rounded-lg border border-[var(--border)] p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <button
                   type="button"
@@ -88,10 +88,10 @@ export function AutomationRulesList({
                       {r.enabled ? "on" : "off"}
                     </Badge>
                   </div>
-                  <p className="mt-1 text-sm text-[var(--muted)]">
+                  <p className="mt-1 text-sm text-[var(--muted-foreground)]">
                     {r.description || template?.description || "Custom automation rule"}
                   </p>
-                  <p className="mt-1 text-xs text-[var(--muted)]">
+                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">
                     Trigger: {r.trigger_key} · wait {r.wait_hours}h
                     {r.channel ? ` · ${r.channel}` : ""}
                     {r.template_name ? ` · msg ${r.template_name}` : ""}
@@ -101,23 +101,23 @@ export function AutomationRulesList({
               </div>
 
               {open && (
-                <div className="mt-4 space-y-3 rounded-md border border-[var(--line)] bg-[var(--surface-2)] p-3 text-sm">
+                <div className="mt-4 space-y-3 rounded-md border border-[var(--border)] bg-[var(--muted)] p-3 text-sm">
                   <div>
-                    <p className="text-xs uppercase tracking-wide text-[var(--muted)]">When it runs</p>
+                    <p className="text-xs font-medium text-[var(--muted-foreground)]">When it runs</p>
                     <p className="mt-1">
                       {template?.when_it_runs ||
                         String(r.config?.when_it_runs || "On the configured trigger.")}
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs uppercase tracking-wide text-[var(--muted)]">What it does</p>
+                    <p className="text-xs font-medium text-[var(--muted-foreground)]">What it does</p>
                     <p className="mt-1">
                       {template?.what_it_does ||
                         String(r.config?.what_it_does || r.description || "—")}
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs uppercase tracking-wide text-[var(--muted)]">
+                    <p className="text-xs font-medium text-[var(--muted-foreground)]">
                       Explained steps
                     </p>
                     <ol className="mt-2 list-decimal space-y-1 pl-4">
@@ -134,7 +134,7 @@ export function AutomationRulesList({
                   {(template?.sample_message ||
                     (typeof r.config?.sample_message === "string" && r.config.sample_message)) && (
                     <div>
-                      <p className="text-xs uppercase tracking-wide text-[var(--muted)]">
+                      <p className="text-xs font-medium text-[var(--muted-foreground)]">
                         Sample message
                       </p>
                       <p className="mt-1 italic">
@@ -142,7 +142,7 @@ export function AutomationRulesList({
                       </p>
                     </div>
                   )}
-                  <p className="text-xs text-[var(--muted)]">
+                  <p className="text-xs text-[var(--muted-foreground)]">
                     Stops on: {(r.stop_on || template?.stop_on || []).join(", ") || "—"} · max
                     attempts {r.max_attempts || template?.max_attempts || 1}
                   </p>

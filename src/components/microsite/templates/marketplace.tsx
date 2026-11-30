@@ -21,11 +21,11 @@ export function MarketplaceTemplate({
 
   return (
     <div className="bg-[#f5f7fb] text-[var(--ms-ink)]">
-      <header className="border-b border-[var(--line)] bg-white">
+      <header className="border-b border-[var(--border)] bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
           <div>
             <p className="font-display text-2xl text-[var(--ms-primary)]">{dealer.business_name}</p>
-            <p className="text-xs text-[var(--muted)]">{dealer.city} marketplace</p>
+            <p className="text-xs text-[var(--muted-foreground)]">{dealer.city} marketplace</p>
           </div>
           <nav className="hidden gap-5 text-sm md:flex">
             <Link href={`/site/${dealer.slug}/search?listing_type=buy`}>Buy</Link>
@@ -56,9 +56,9 @@ export function MarketplaceTemplate({
             action={`/site/${dealer.slug}/search`}
             className="mt-8 grid gap-2 rounded-xl bg-white p-3 text-[var(--ms-ink)] shadow-lg md:grid-cols-[1.2fr_1fr_1fr_auto]"
           >
-            <input name="city" placeholder="City" defaultValue={dealer.city || ""} className="h-11 rounded-md border border-[var(--line)] px-3 text-sm" />
-            <input name="locality" placeholder="Locality" className="h-11 rounded-md border border-[var(--line)] px-3 text-sm" />
-            <select name="listing_type" className="h-11 rounded-md border border-[var(--line)] px-3 text-sm" defaultValue="buy">
+            <input name="city" placeholder="City" defaultValue={dealer.city || ""} className="h-11 rounded-md border border-[var(--border)] px-3 text-sm" />
+            <input name="locality" placeholder="Locality" className="h-11 rounded-md border border-[var(--border)] px-3 text-sm" />
+            <select name="listing_type" className="h-11 rounded-md border border-[var(--border)] px-3 text-sm" defaultValue="buy">
               <option value="buy">Buy</option>
               <option value="rent">Rent</option>
               <option value="lease">Lease</option>
@@ -87,7 +87,7 @@ export function MarketplaceTemplate({
         </div>
       </section>
 
-      <section className="border-y border-[var(--line)] bg-white py-12">
+      <section className="border-y border-[var(--border)] bg-white py-12">
         <div className="mx-auto max-w-6xl px-5">
           <h2 className="font-display text-3xl">Popular localities</h2>
           <div className="mt-5 flex flex-wrap gap-2">
@@ -95,7 +95,7 @@ export function MarketplaceTemplate({
               <Link
                 key={loc}
                 href={`/site/${dealer.slug}/search?locality=${encodeURIComponent(loc)}`}
-                className="rounded-md border border-[var(--line)] px-4 py-2 text-sm hover:border-[var(--ms-primary)]"
+                className="rounded-md border border-[var(--border)] px-4 py-2 text-sm hover:border-[var(--ms-primary)]"
               >
                 {loc}
               </Link>

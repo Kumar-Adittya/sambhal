@@ -1,31 +1,125 @@
-@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;500;600;700&display=swap");
+/* Fraunces is kept only for dealer microsites (.microsite); the portal uses Geist via next/font. */
+@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&display=swap");
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Sambhal design system: "quiet precision".
+ * shadcn/ui token names. Light is the default; add class="dark" on <html> for dark.
+ * Source of truth: Sambhal design system artifact (tokens.json).
+ */
 :root {
-  --brand: #0f3d2e;
-  --brand-soft: #e7f1ec;
-  --accent: #c45c26;
-  --ink: #17211c;
-  --muted: #5f6d66;
-  --line: #d7e0da;
-  --surface: #ffffff;
-  --surface-2: #f3f7f4;
-  --surface-3: #e8efe9;
-  --bg: #eef3f0;
-  --sidebar: #0b2b21;
-  --sidebar-ink: #e8f2ec;
-  /* Portal left navigation (corporate blue) */
-  --nav: #0b3d91;
-  --nav-ink: #eef3fb;
-  --nav-muted: #c3d3ee;
-  --nav-hover: #164ca8;
-  --nav-active: #1f5bc4;
-  --nav-border: #24509c;
-  --background: var(--bg);
-  --foreground: var(--ink);
+  --background: #ffffff;
+  --foreground: #09090b;
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --border: #e4e4e7;
+  --input: #e4e4e7;
+  --ring: #1f4fd1;
+  --primary: #1f4fd1;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
+  --brand-soft: #eef2fd;
+  --brand-soft-foreground: #1a43b4;
+  --destructive: #dc2626;
+  --destructive-soft: #fef2f2;
+  --success: #15803d;
+  --success-soft: #f0fdf4;
+  --warning: #b45309;
+  --warning-soft: #fffbeb;
+  --hot: #c2410c;
+  --hot-soft: #fff4ed;
+  --warm: #a16207;
+  --warm-soft: #fefce8;
+  --cold: #475569;
+  --cold-soft: #f1f5f9;
+  --sidebar: #fafafa;
+  --sidebar-foreground: #3f3f46;
+  --sidebar-muted: #71717a;
+  --sidebar-primary: var(--primary);
+  --sidebar-accent: #efeff1;
+  --sidebar-accent-foreground: #09090b;
+  --sidebar-border: #e4e4e7;
+  --chart-1: #1f4fd1;
+  --chart-2: #9db4f2;
+  --chart-3: #ea580c;
+  --chart-4: #a1a1aa;
+  --chart-5: #0f766e;
+  --chart-grid: #f0f0f2;
+  --radius: 0.75rem;
+}
+
+.dark {
+  --background: #09090b;
+  --foreground: #fafafa;
+  --card: #111113;
+  --card-foreground: var(--foreground);
+  --popover: #111113;
+  --popover-foreground: var(--foreground);
+  --muted: #18181b;
+  --muted-foreground: #a1a1aa;
+  --border: #27272a;
+  --input: #27272a;
+  --ring: #6b8ff7;
+  --primary: #6b8ff7;
+  --primary-foreground: #0a1230;
+  --secondary: #1c1c1f;
+  --secondary-foreground: #fafafa;
+  --accent: #1c1c1f;
+  --accent-foreground: #fafafa;
+  --brand-soft: #141c33;
+  --brand-soft-foreground: #a8bdfa;
+  --destructive: #f87171;
+  --destructive-soft: #2a1215;
+  --success: #4ade80;
+  --success-soft: #0f2417;
+  --warning: #fbbf24;
+  --warning-soft: #271d07;
+  --hot: #fb923c;
+  --hot-soft: #2a1708;
+  --warm: #facc15;
+  --warm-soft: #262108;
+  --cold: #94a3b8;
+  --cold-soft: #1a1f27;
+  --sidebar: #0c0c0e;
+  --sidebar-foreground: #d4d4d8;
+  --sidebar-muted: #8b8b94;
+  --sidebar-primary: var(--primary);
+  --sidebar-accent: #1c1c1f;
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-border: #1f1f23;
+  --chart-1: #6b8ff7;
+  --chart-2: #2f4ea8;
+  --chart-3: #fb923c;
+  --chart-4: #52525b;
+  --chart-5: #2dd4bf;
+  --chart-grid: #1f1f23;
+}
+
+:root {
+  --font-sans: var(--font-geist), "Inter", system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --shadow-xs: 0 1px 2px 0 rgba(9, 9, 11, 0.05);
+  --shadow-lg: 0 12px 32px -8px rgba(9, 9, 11, 0.16), 0 0 0 1px rgba(9, 9, 11, 0.06);
+  /* legacy aliases, kept so older inline styles still resolve */
+  --brand: var(--primary);
+  --ink: var(--foreground);
+  --line: var(--border);
+  --surface: var(--card);
+  --bg: var(--background);
+}
+
+.dark {
+  --shadow-xs: 0 0 #0000;
 }
 
 * {
@@ -38,35 +132,42 @@ body {
 }
 
 body {
-  color: var(--ink);
-  background: var(--bg);
-  font-family: "Source Sans 3", "Segoe UI", sans-serif;
+  color: var(--foreground);
+  background: var(--background);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-feature-settings: "cv11", "ss01";
 }
 
+/* Headings and .font-display are Geist semibold with tight tracking (replaces the Fraunces serif). */
 h1,
 h2,
 h3,
 .font-display {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+/* Dealer microsites keep their editorial serif and dealer colours. */
+.microsite h1,
+.microsite h2,
+.microsite h3,
+.microsite .font-display {
   font-family: Fraunces, Georgia, serif;
+  font-weight: 500;
+  letter-spacing: normal;
 }
 
 .portal-shell {
-  background:
-    radial-gradient(1200px 500px at 10% -10%, #d9ebe1 0%, transparent 55%),
-    radial-gradient(900px 400px at 100% 0%, #f3e6dc 0%, transparent 45%),
-    var(--bg);
+  background: var(--background);
 }
 
 .kpi-grid {
   display: grid;
-  gap: 0.75rem;
+  gap: 1rem;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-@media (min-width: 768px) {
-  .kpi-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 
 @media (min-width: 1280px) {
@@ -82,55 +183,63 @@ h3,
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
 }
 
 .data-table th {
+  height: 2.25rem;
   text-align: left;
-  padding: 0.75rem 1rem;
-  color: var(--muted);
-  font-weight: 600;
-  border-bottom: 1px solid var(--line);
+  padding: 0 1rem;
+  color: var(--muted-foreground);
+  font-weight: 500;
+  background: var(--muted);
+  border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
 
 .data-table td {
-  padding: 0.85rem 1rem;
-  border-bottom: 1px solid var(--line);
+  height: 3rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--border);
   vertical-align: middle;
 }
 
+.data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
 .data-table tr:hover td {
-  background: var(--surface-2);
+  background: var(--accent);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 
 .skeleton {
-  background: linear-gradient(90deg, #e8efe9, #f7faf8, #e8efe9);
-  background-size: 200% 100%;
-  animation: shimmer 1.2s ease-in-out infinite;
+  background: var(--muted);
   border-radius: 0.5rem;
+  animation: pulse-soft 1.4s ease-in-out infinite;
 }
 
-@keyframes shimmer {
-  0% {
-    background-position: 200% 0;
-  }
+@keyframes pulse-soft {
+  0%,
   100% {
-    background-position: -200% 0;
-  }
-}
-
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
     opacity: 1;
-    transform: translateY(0);
+  }
+  50% {
+    opacity: 0.55;
   }
 }
 
+/* Kept as a no-op class name so existing pages don't need edits; motion is reserved for feedback. */
 .animate-rise {
-  animation: rise-in 0.45s ease-out both;
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
 }

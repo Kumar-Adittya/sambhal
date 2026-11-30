@@ -127,42 +127,42 @@ export function QrViewDialog({
       onClick={onClose}
     >
       <div
-        className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-[var(--surface)] p-4 shadow-2xl md:p-6"
+        className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-[var(--card)] p-4 shadow-2xl md:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-xs uppercase tracking-wide text-[var(--muted)]">QR poster</p>
-            <h2 className="font-display text-2xl text-[var(--brand)]">
+            <p className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">QR poster</p>
+            <h2 className="font-display text-2xl text-[var(--primary)]">
               {theme?.name || "View & download"}
             </h2>
             {data?.listingTitle ? (
-              <p className="mt-1 text-sm text-[var(--muted)]">{data.listingTitle}</p>
+              <p className="mt-1 text-sm text-[var(--muted-foreground)]">{data.listingTitle}</p>
             ) : null}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md px-2 py-1 text-sm text-[var(--muted)] hover:bg-[var(--surface-2)]"
+            className="rounded-md px-2 py-1 text-sm text-[var(--muted-foreground)] hover:bg-[var(--muted)]"
           >
             Close
           </button>
         </div>
 
         {loading ? (
-          <p className="py-16 text-center text-sm text-[var(--muted)]">Loading poster…</p>
+          <p className="py-16 text-center text-sm text-[var(--muted-foreground)]">Loading poster…</p>
         ) : error ? (
           <p className="py-10 text-center text-sm text-red-600">{error}</p>
         ) : data ? (
           <div className="grid gap-6 lg:grid-cols-[1fr_auto]">
-            <div ref={posterRef} className="flex justify-center overflow-auto rounded-xl bg-[var(--surface-2)] p-4">
+            <div ref={posterRef} className="flex justify-center overflow-auto rounded-xl bg-[var(--muted)] p-4">
               <QrPoster data={data} />
             </div>
             <div className="space-y-3 lg:w-56">
-              <p className="text-sm text-[var(--muted)]">
+              <p className="text-sm text-[var(--muted-foreground)]">
                 Scan opens the property microsite URL with images and dealer details.
               </p>
-              <p className="break-all rounded-lg border border-[var(--line)] bg-white p-2 font-mono text-[10px]">
+              <p className="break-all rounded-lg border border-[var(--border)] bg-white p-2 font-mono text-[10px]">
                 {data.targetUrl}
               </p>
               <Button
@@ -186,7 +186,7 @@ export function QrViewDialog({
                 href={data.targetUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-10 w-full items-center justify-center rounded-md border border-[var(--line)] px-4 text-sm hover:bg-[var(--surface-2)]"
+                className="inline-flex h-10 w-full items-center justify-center rounded-md border border-[var(--border)] px-4 text-sm hover:bg-[var(--muted)]"
               >
                 Open target URL
               </a>

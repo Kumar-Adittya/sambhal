@@ -122,7 +122,7 @@ export function CtaBar({
               </h3>
               <button
                 type="button"
-                className="rounded-md px-2 py-1 text-sm text-[var(--muted)] hover:bg-[var(--surface-2)]"
+                className="rounded-md px-2 py-1 text-sm text-[var(--muted-foreground)] hover:bg-[var(--muted)]"
                 onClick={() => setOpen(null)}
               >
                 Close

@@ -73,16 +73,16 @@ export default async function ComparePage({
   const phone = dealerPhone(dealer);
 
   return (
-    <div className="min-h-screen bg-[var(--bg)]">
-      <header className="border-b border-[var(--line)] bg-white">
+    <div className="min-h-screen bg-[var(--background)]">
+      <header className="border-b border-[var(--border)] bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 md:px-6">
           <div>
             <Link href={`/site/${slug}`} className="font-display text-xl text-[var(--ms-primary)]">
               {dealer.business_name}
             </Link>
-            <p className="text-xs text-[var(--muted)]">Property comparison</p>
+            <p className="text-xs text-[var(--muted-foreground)]">Property comparison</p>
           </div>
-          <Link href={`/site/${slug}/search`} className="text-sm text-[var(--muted)]">
+          <Link href={`/site/${slug}/search`} className="text-sm text-[var(--muted-foreground)]">
             Browse listings
           </Link>
         </div>
@@ -90,20 +90,20 @@ export default async function ComparePage({
 
       <div className="mx-auto max-w-6xl px-4 py-8 md:px-6">
         <h1 className="font-display text-3xl text-[var(--ms-primary)]">Compare side by side</h1>
-        <p className="mt-2 text-[var(--muted)]">
+        <p className="mt-2 text-[var(--muted-foreground)]">
           Shared shortlist from {dealer.owner_name} · {ordered.length} properties
         </p>
 
-        <div className="mt-8 overflow-x-auto rounded-xl border border-[var(--line)] bg-white shadow-sm">
+        <div className="mt-8 overflow-x-auto rounded-xl border border-[var(--border)] bg-white shadow-sm">
           <table className="min-w-full border-collapse text-sm">
             <thead>
               <tr>
-                <th className="sticky left-0 z-10 min-w-[140px] bg-[var(--surface-2)] p-4 text-left font-medium text-[var(--muted)]">
+                <th className="sticky left-0 z-10 min-w-[140px] bg-[var(--muted)] p-4 text-left font-medium text-[var(--muted-foreground)]">
                   Feature
                 </th>
                 {ordered.map((l) => (
                   <th key={l.id} className="min-w-[220px] p-4 text-left align-top">
-                    <div className="relative mb-3 aspect-[16/10] overflow-hidden rounded-lg bg-[var(--surface-2)]">
+                    <div className="relative mb-3 aspect-[16/10] overflow-hidden rounded-lg bg-[var(--muted)]">
                       <Image
                         src={
                           l.images?.[0] ||
@@ -121,15 +121,15 @@ export default async function ComparePage({
                     >
                       {l.title}
                     </Link>
-                    <p className="mt-1 text-xs text-[var(--muted)]">{l.property_code}</p>
+                    <p className="mt-1 text-xs text-[var(--muted-foreground)]">{l.property_code}</p>
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {ROWS.map((row) => (
-                <tr key={row.label} className="border-t border-[var(--line)]">
-                  <th className="sticky left-0 bg-[var(--surface-2)] p-4 text-left font-medium text-[var(--muted)]">
+                <tr key={row.label} className="border-t border-[var(--border)]">
+                  <th className="sticky left-0 bg-[var(--muted)] p-4 text-left font-medium text-[var(--muted-foreground)]">
                     {row.label}
                   </th>
                   {ordered.map((l) => (

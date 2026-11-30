@@ -67,13 +67,13 @@ export default async function BrochurePage({
           </div>
         </div>
 
-        <article className="overflow-hidden rounded-2xl border border-[var(--line)] bg-white shadow-sm print:rounded-none print:border-0 print:shadow-none">
-          <div className="flex items-center justify-between border-b border-[var(--line)] px-6 py-4">
+        <article className="overflow-hidden rounded-2xl border border-[var(--border)] bg-white shadow-sm print:rounded-none print:border-0 print:shadow-none">
+          <div className="flex items-center justify-between border-b border-[var(--border)] px-6 py-4">
             <div>
               <p className="font-display text-2xl text-[var(--ms-primary)]">{dealer.business_name}</p>
-              <p className="text-xs text-[var(--muted)]">{dealer.city} · Property brochure</p>
+              <p className="text-xs text-[var(--muted-foreground)]">{dealer.city} · Property brochure</p>
             </div>
-            <p className="text-xs text-[var(--muted)]">{listing.property_code}</p>
+            <p className="text-xs text-[var(--muted-foreground)]">{listing.property_code}</p>
           </div>
 
           <div className="relative aspect-[16/9]">
@@ -93,7 +93,7 @@ export default async function BrochurePage({
           <div className="space-y-5 px-6 py-6">
             <div>
               <h1 className="font-display text-3xl">{listing.title}</h1>
-              <p className="mt-1 text-[var(--muted)]">
+              <p className="mt-1 text-[var(--muted-foreground)]">
                 {listing.locality}, {listing.city}
                 {listing.address ? ` · ${listing.address}` : ""}
               </p>
@@ -112,8 +112,8 @@ export default async function BrochurePage({
                 ],
                 ["Furnishing", listing.furnishing || "—"],
               ].map(([label, value]) => (
-                <div key={label} className="rounded-lg bg-[var(--surface-2)] p-3">
-                  <p className="text-xs text-[var(--muted)]">{label}</p>
+                <div key={label} className="rounded-lg bg-[var(--muted)] p-3">
+                  <p className="text-xs text-[var(--muted-foreground)]">{label}</p>
                   <p className="font-medium">{value}</p>
                 </div>
               ))}
@@ -122,7 +122,7 @@ export default async function BrochurePage({
             {listing.description && (
               <div>
                 <h2 className="font-display text-xl">Overview</h2>
-                <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">
+                <p className="mt-2 text-sm leading-relaxed text-[var(--muted-foreground)]">
                   {listing.description}
                 </p>
               </div>
@@ -131,7 +131,7 @@ export default async function BrochurePage({
             {listing.amenities && listing.amenities.length > 0 && (
               <div>
                 <h2 className="font-display text-xl">Amenities</h2>
-                <p className="mt-2 text-sm text-[var(--muted)]">{listing.amenities.join(" · ")}</p>
+                <p className="mt-2 text-sm text-[var(--muted-foreground)]">{listing.amenities.join(" · ")}</p>
               </div>
             )}
 
@@ -145,20 +145,20 @@ export default async function BrochurePage({
               </div>
             )}
 
-            <div className="rounded-xl border border-[var(--line)] p-4 print:break-inside-avoid">
+            <div className="rounded-xl border border-[var(--border)] p-4 print:break-inside-avoid">
               <h2 className="font-display text-xl">Contact dealer</h2>
               <p className="mt-1 text-sm font-medium">{dealer.owner_name}</p>
-              <p className="text-sm text-[var(--muted)]">{dealer.business_name}</p>
+              <p className="text-sm text-[var(--muted-foreground)]">{dealer.business_name}</p>
               <p className="mt-2 text-sm">{phone}</p>
               {(dealer.contact_email || dealer.email) && (
-                <p className="text-sm text-[var(--muted)]">{dealer.contact_email || dealer.email}</p>
+                <p className="text-sm text-[var(--muted-foreground)]">{dealer.contact_email || dealer.email}</p>
               )}
               {dealer.business_address && (
-                <p className="text-sm text-[var(--muted)]">{dealer.business_address}</p>
+                <p className="text-sm text-[var(--muted-foreground)]">{dealer.business_address}</p>
               )}
             </div>
 
-            <p className="text-center text-xs text-[var(--muted)]">
+            <p className="text-center text-xs text-[var(--muted-foreground)]">
               Open {propertyUrl} · Powered by Sambhal
             </p>
           </div>

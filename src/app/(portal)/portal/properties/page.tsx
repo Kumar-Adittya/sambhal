@@ -38,8 +38,8 @@ export default async function PropertiesPage({
     <div className="space-y-5 animate-rise">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl text-[var(--brand)]">Inventory</h1>
-          <p className="text-sm text-[var(--muted)]">
+          <h1 className="text-2xl font-semibold leading-8 tracking-tight text-foreground">Inventory</h1>
+          <p className="text-sm text-[var(--muted-foreground)]">
             {filtered.length} of {listings.length} properties
           </p>
         </div>
@@ -102,11 +102,11 @@ export default async function PropertiesPage({
                     <td>
                       <Link
                         href={`/portal/properties/${l.id}`}
-                        className="font-medium text-[var(--brand)] hover:underline"
+                        className="font-medium text-[var(--primary)] hover:underline"
                       >
                         {l.title}
                       </Link>
-                      <div className="text-xs text-[var(--muted)]">
+                      <div className="text-xs text-[var(--muted-foreground)]">
                         {l.property_type} · {l.listing_type}
                       </div>
                     </td>

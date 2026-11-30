@@ -11,7 +11,7 @@ export function DealerContactSection({ dealer }: { dealer: PublicDealer }) {
     <section className="grid gap-8 lg:grid-cols-2">
       <div className="space-y-4">
         <h2 className="font-display text-3xl text-[var(--ms-ink)]">Get in touch</h2>
-        <p className="max-w-md text-[var(--muted)]">
+        <p className="max-w-md text-[var(--muted-foreground)]">
           Speak with {dealer.owner_name} at {dealer.business_name} about homes in{" "}
           {dealer.city || "your city"}.
         </p>
@@ -49,7 +49,7 @@ export function DealerContactSection({ dealer }: { dealer: PublicDealer }) {
           )}
         </ul>
       </div>
-      <div className="rounded-xl border border-[var(--line)] bg-white p-5 shadow-sm">
+      <div className="rounded-xl border border-[var(--border)] bg-white p-5 shadow-sm">
         <EnquiryForm accountId={dealer.account_id} slug={dealer.slug} />
       </div>
     </section>

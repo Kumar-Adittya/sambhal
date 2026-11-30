@@ -76,10 +76,10 @@ export function CustomReportStudio({ catalog }: { catalog: ReportDefinition[] })
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-3 lg:col-span-1">
           <Label>Report type</Label>
-          <div className="max-h-[28rem] space-y-4 overflow-auto rounded-md border border-[var(--line)] p-3">
+          <div className="max-h-[28rem] space-y-4 overflow-auto rounded-md border border-[var(--border)] p-3">
             {grouped.map(([category, items]) => (
               <div key={category} className="space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
+                <p className="text-xs font-medium text-[var(--muted-foreground)]">
                   {CATEGORY_LABEL[category] || category}
                 </p>
                 <div className="space-y-1">
@@ -94,12 +94,12 @@ export function CustomReportStudio({ catalog }: { catalog: ReportDefinition[] })
                       }}
                       className={`w-full rounded-md border px-3 py-2 text-left text-sm transition ${
                         type === item.id
-                          ? "border-[var(--brand)] bg-[var(--brand-soft)]"
-                          : "border-transparent hover:bg-[var(--surface-2)]"
+                          ? "border-[var(--primary)] bg-[var(--brand-soft)]"
+                          : "border-transparent hover:bg-[var(--muted)]"
                       }`}
                     >
                       <span className="block font-medium">{item.label}</span>
-                      <span className="block text-xs text-[var(--muted)]">{item.description}</span>
+                      <span className="block text-xs text-[var(--muted-foreground)]">{item.description}</span>
                     </button>
                   ))}
                 </div>
@@ -109,11 +109,11 @@ export function CustomReportStudio({ catalog }: { catalog: ReportDefinition[] })
         </div>
 
         <div className="space-y-4 lg:col-span-2">
-          <div className="rounded-md border border-[var(--line)] bg-[var(--surface-2)]/50 p-4">
+          <div className="rounded-md border border-[var(--border)] bg-[var(--muted)]/50 p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <p className="font-medium">{selected?.label}</p>
-                <p className="text-sm text-[var(--muted)]">{selected?.description}</p>
+                <p className="text-sm text-[var(--muted-foreground)]">{selected?.description}</p>
               </div>
               <Badge>{CATEGORY_LABEL[selected?.category || ""] || selected?.category}</Badge>
             </div>
@@ -133,7 +133,7 @@ export function CustomReportStudio({ catalog }: { catalog: ReportDefinition[] })
                 <Input id="to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
               </div>
             </div>
-            <p className="mt-2 text-xs text-[var(--muted)]">
+            <p className="mt-2 text-xs text-[var(--muted-foreground)]">
               Leave dates empty for all-time. Date filters apply where the module has timestamps
               (leads, visits, campaigns, events, etc.).
             </p>
@@ -159,7 +159,7 @@ export function CustomReportStudio({ catalog }: { catalog: ReportDefinition[] })
                   {report.title} · {report.rows.length} rows
                 </p>
                 {report.summary && (
-                  <p className="text-xs text-[var(--muted)]">
+                  <p className="text-xs text-[var(--muted-foreground)]">
                     {Object.entries(report.summary)
                       .map(([k, v]) => `${k}: ${v}`)
                       .join(" · ")}
@@ -167,13 +167,13 @@ export function CustomReportStudio({ catalog }: { catalog: ReportDefinition[] })
                 )}
               </div>
               {report.rows.length === 0 ? (
-                <p className="rounded-md border border-[var(--line)] p-6 text-center text-sm text-[var(--muted)]">
+                <p className="rounded-md border border-[var(--border)] p-6 text-center text-sm text-[var(--muted-foreground)]">
                   No rows for this selection. Try widening the date range.
                 </p>
               ) : (
-                <div className="table-wrap max-h-[32rem] overflow-auto rounded-md border border-[var(--line)]">
+                <div className="table-wrap max-h-[32rem] overflow-auto rounded-md border border-[var(--border)]">
                   <table className="data-table">
-                    <thead className="sticky top-0 bg-[var(--surface-2)]">
+                    <thead className="sticky top-0 bg-[var(--muted)]">
                       <tr>
                         {report.columns.map((c) => (
                           <th key={c.key}>{c.label}</th>
@@ -197,7 +197,7 @@ export function CustomReportStudio({ catalog }: { catalog: ReportDefinition[] })
                 </div>
               )}
               {report.rows.length > 500 && (
-                <p className="text-xs text-[var(--muted)]">
+                <p className="text-xs text-[var(--muted-foreground)]">
                   Showing first 500 rows in preview — extract CSV/Excel for the full set.
                 </p>
               )}

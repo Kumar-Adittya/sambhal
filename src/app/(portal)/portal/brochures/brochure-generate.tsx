@@ -32,7 +32,7 @@ export function BrochureGenerate({
     >
       <select
         name="listing_id"
-        className="h-10 min-w-[240px] rounded-md border border-[var(--line)] px-3 text-sm"
+        className="h-10 min-w-[240px] rounded-md border border-[var(--border)] px-3 text-sm"
         defaultValue=""
         required
       >

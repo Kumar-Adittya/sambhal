@@ -53,12 +53,12 @@ export function SettingsForm({
       <label className="block space-y-1 text-sm">
         <Label>WhatsApp welcome message</Label>
         <textarea
-          className="min-h-20 w-full rounded-md border border-[var(--line)] px-3 py-2"
+          className="min-h-20 w-full rounded-md border border-[var(--border)] px-3 py-2"
           value={welcome}
           onChange={(e) => setWelcome(e.target.value)}
         />
       </label>
-      <div className="rounded-lg bg-[var(--surface-2)] p-3 text-sm">
+      <div className="rounded-lg bg-[var(--muted)] p-3 text-sm">
         <p>
           Connection: <strong>{String(wa?.connection_status || "disconnected")}</strong>
         </p>
@@ -81,7 +81,7 @@ export function SettingsForm({
           {rules.map((r) => (
             <li
               key={r.id}
-              className="flex justify-between rounded-md border border-[var(--line)] px-3 py-2"
+              className="flex justify-between rounded-md border border-[var(--border)] px-3 py-2"
             >
               <span>{r.label}</span>
               <span>

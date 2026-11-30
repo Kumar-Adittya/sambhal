@@ -29,8 +29,8 @@ export default async function CallbacksPage({
   return (
     <div className="space-y-5 animate-rise">
       <div>
-        <h1 className="font-display text-3xl text-[var(--brand)]">Callbacks</h1>
-        <p className="text-sm text-[var(--muted)]">
+        <h1 className="text-2xl font-semibold leading-8 tracking-tight text-foreground">Callbacks</h1>
+        <p className="text-sm text-[var(--muted-foreground)]">
           {pending} pending · {filtered.length} matching
         </p>
       </div>

@@ -51,9 +51,9 @@ export function ListingCard({
   return (
     <Link
       href={href}
-      className="group block overflow-hidden rounded-xl border border-[var(--line)] bg-white transition hover:-translate-y-0.5 hover:shadow-md"
+      className="group block overflow-hidden rounded-xl border border-[var(--border)] bg-white transition hover:-translate-y-0.5 hover:shadow-md"
     >
-      <div className="relative aspect-[16/11] overflow-hidden bg-[var(--surface-2)]">
+      <div className="relative aspect-[16/11] overflow-hidden bg-[var(--muted)]">
         <Image
           src={img}
           alt={listing.title}
@@ -73,7 +73,7 @@ export function ListingCard({
           <Badge tone="default">{listing.category}</Badge>
         </div>
         <h3 className="line-clamp-2 text-base font-semibold text-[var(--ms-ink)]">{listing.title}</h3>
-        <p className="text-sm text-[var(--muted)]">{meta}</p>
+        <p className="text-sm text-[var(--muted-foreground)]">{meta}</p>
         <p className="text-lg font-semibold text-[var(--ms-primary)]">{formatInr(listing.price)}</p>
       </div>
     </Link>

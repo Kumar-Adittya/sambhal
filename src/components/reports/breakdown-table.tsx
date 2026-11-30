@@ -9,9 +9,9 @@ export function BreakdownTable({
 }) {
   return (
     <div>
-      <p className="mb-2 text-sm font-medium text-[var(--ink)]">{title}</p>
+      <p className="mb-2 text-sm font-medium text-[var(--foreground)]">{title}</p>
       {rows.length === 0 ? (
-        <p className="text-sm text-[var(--muted)]">{empty}</p>
+        <p className="text-sm text-[var(--muted-foreground)]">{empty}</p>
       ) : (
         <div className="table-wrap">
           <table className="data-table">
