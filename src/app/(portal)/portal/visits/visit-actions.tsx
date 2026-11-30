@@ -21,10 +21,10 @@ export function VisitActions({ id }: { id: string }) {
 
   return (
     <div className="flex flex-wrap gap-1">
-      <Button size="sm" disabled={pending} onClick={() => patch({ status: "completed", outcome: "interested" })}>
-        Complete
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => patch({ status: "completed", outcome: "interested" })}>
+        Mark completed
       </Button>
-      <Button size="sm" variant="outline" disabled={pending} onClick={() => patch({ status: "no_show", outcome: "no_show" })}>
+      <Button size="sm" variant="ghost" disabled={pending} onClick={() => patch({ status: "no_show", outcome: "no_show" })}>
         No-show
       </Button>
       <Button size="sm" variant="ghost" disabled={pending} onClick={() => patch({ status: "cancelled" })}>

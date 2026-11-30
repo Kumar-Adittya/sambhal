@@ -62,7 +62,7 @@ export function AddAutomationRuleForm({
               id="template_key"
               value={selectedKey}
               onChange={(e) => setSelectedKey(e.target.value)}
-              className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
+              className="flex h-10 w-full rounded-md border border-[var(--border)] bg-card px-3 text-sm"
               disabled={available.length === 0}
             >
               {AUTOMATION_CATEGORIES.map((cat) => {
@@ -172,7 +172,7 @@ export function AddAutomationRuleForm({
             <select
               id="trigger_key"
               name="trigger_key"
-              className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
+              className="flex h-10 w-full rounded-md border border-[var(--border)] bg-card px-3 text-sm"
             >
               {STANDARD_AUTOMATION_TEMPLATES.map((t) => (
                 <option key={t.key} value={t.trigger_key}>
@@ -194,7 +194,7 @@ export function AddAutomationRuleForm({
             <select
               id="channel"
               name="channel"
-              className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
+              className="flex h-10 w-full rounded-md border border-[var(--border)] bg-card px-3 text-sm"
               defaultValue="whatsapp"
             >
               <option value="whatsapp">WhatsApp</option>
@@ -212,7 +212,7 @@ export function AddAutomationRuleForm({
         </form>
       )}
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
   );
 }

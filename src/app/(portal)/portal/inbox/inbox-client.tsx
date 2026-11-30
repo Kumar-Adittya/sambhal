@@ -67,7 +67,7 @@ export function InboxClient({
             className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${
               m.direction === "outbound"
                 ? "ml-auto bg-[var(--primary)] text-white"
-                : "bg-white border border-[var(--border)]"
+                : "bg-card border border-[var(--border)]"
             }`}
           >
             <p>{m.body}</p>
@@ -89,7 +89,7 @@ export function InboxClient({
             <button
               key={q.id}
               type="button"
-              className="rounded-md border border-[var(--border)] bg-white px-2 py-1 text-xs hover:bg-[var(--muted)]"
+              className="rounded-md border border-[var(--border)] bg-card px-2 py-1 text-xs hover:bg-[var(--muted)]"
               onClick={() => setText(q.body)}
             >
               {q.title}
@@ -104,7 +104,7 @@ export function InboxClient({
           onChange={(e) => setText(e.target.value)}
           rows={2}
           placeholder="Type a reply…"
-          className="flex-1 rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm"
+          className="flex-1 rounded-md border border-[var(--border)] bg-card px-3 py-2 text-sm"
         />
         <Button
           disabled={pending || !text.trim()}

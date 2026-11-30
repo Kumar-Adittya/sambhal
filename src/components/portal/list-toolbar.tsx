@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { buildQuery, type SearchParamsRecord } from "@/lib/list-query";
 
 export type FilterOption = { value: string; label: string };
@@ -32,7 +34,7 @@ export function ListFilters({
     <form
       action={action}
       method="get"
-      className="flex flex-col gap-3 rounded-lg border border-[var(--border)] bg-card p-3 shadow-xs md:flex-row md:flex-wrap md:items-end"
+      className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center"
     >
       {Object.entries(searchParams).map(([key, value]) => {
         if (managedKeys.has(key) || value == null || value === "") return null;
@@ -40,15 +42,21 @@ export function ListFilters({
         if (!serialized) return null;
         return <input key={key} type="hidden" name={key} value={serialized} />;
       })}
-      <div className="min-w-[180px] flex-1 space-y-1">
-        <label className="text-xs font-medium text-[var(--muted-foreground)]" htmlFor={searchName}>
+      <div className="relative min-w-[200px] flex-1 md:max-w-sm">
+        <label className="sr-only" htmlFor={searchName}>
           Search
         </label>
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+          strokeWidth={1.75}
+          aria-hidden
+        />
         <Input
           id={searchName}
           name={searchName}
           defaultValue={currentSearch}
           placeholder={searchPlaceholder}
+          className="pl-9"
         />
       </div>
       {filters.map((filter) => {
@@ -56,15 +64,15 @@ export function ListFilters({
           ? searchParams[filter.name]?.[0] || "all"
           : searchParams[filter.name] || "all";
         return (
-          <div key={filter.name} className="min-w-[140px] space-y-1">
-            <label className="text-xs font-medium text-[var(--muted-foreground)]" htmlFor={filter.name}>
+          <div key={filter.name} className="min-w-[140px]">
+            <label className="sr-only" htmlFor={filter.name}>
               {filter.label}
             </label>
             <select
               id={filter.name}
               name={filter.name}
               defaultValue={current}
-              className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
+              className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {filter.options.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -79,7 +87,7 @@ export function ListFilters({
         <Button type="submit" size="sm">
           Apply
         </Button>
-        <Button asChild type="button" size="sm" variant="outline">
+        <Button asChild type="button" size="sm" variant="ghost">
           <Link href={action}>Reset</Link>
         </Button>
       </div>
@@ -96,6 +104,7 @@ export function ListPagination({
   from,
   to,
   pageKey = "page",
+  inset = false,
 }: {
   pathname: string;
   searchParams: SearchParamsRecord;
@@ -105,9 +114,15 @@ export function ListPagination({
   from: number;
   to: number;
   pageKey?: string;
+  /** Use inside a flush card (no CardContent padding): adds its own horizontal padding. */
+  inset?: boolean;
 }) {
   if (total === 0) {
-    return <p className="text-sm text-[var(--muted-foreground)]">No results.</p>;
+    return (
+      <p className={cn("py-10 text-center text-sm text-muted-foreground", inset && "px-5")}>
+        No results match these filters.
+      </p>
+    );
   }
 
   const prevHref =
@@ -124,8 +139,13 @@ export function ListPagination({
   const pages = Array.from({ length: windowEnd - windowStart + 1 }, (_, i) => windowStart + i);
 
   return (
-    <div className="flex flex-col gap-3 border-t border-[var(--border)] pt-3 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm text-[var(--muted-foreground)]">
+    <div
+      className={cn(
+        "flex flex-col gap-3 border-t border-border sm:flex-row sm:items-center sm:justify-between",
+        inset ? "px-5 py-3" : "pt-3",
+      )}
+    >
+      <p className="text-[13px] text-muted-foreground">
         Showing {from}–{to} of {total}
       </p>
       <div className="flex flex-wrap items-center gap-1">

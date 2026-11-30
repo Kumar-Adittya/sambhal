@@ -75,7 +75,7 @@ export function InboxClient({
 
   return (
     <div className="grid min-h-[70vh] gap-4 lg:grid-cols-[280px_1fr]">
-      <aside className="rounded-xl border border-[var(--border)] bg-white">
+      <aside className="rounded-xl border border-[var(--border)] bg-card">
         <div className="border-b border-[var(--border)] p-3">
           <input
             value={q}
@@ -104,7 +104,7 @@ export function InboxClient({
           )}
         </div>
       </aside>
-      <section className="flex flex-col rounded-xl border border-[var(--border)] bg-white">
+      <section className="flex flex-col rounded-xl border border-[var(--border)] bg-card">
         {current ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] p-4">

@@ -189,7 +189,7 @@ export function MessageCampaignForm({
     <form onSubmit={onSubmit} className="space-y-5">
       <div className="space-y-1.5">
         <Label>
-          Channel <span className="text-red-600">*</span>
+          Channel <span className="text-destructive">*</span>
         </Label>
         <div className="flex flex-wrap gap-2">
           {CAMPAIGN_CHANNELS.map((c) => (
@@ -200,7 +200,7 @@ export function MessageCampaignForm({
               className={`rounded-md border px-3 py-1.5 text-sm transition ${
                 channel === c.id
                   ? "border-[var(--primary)] bg-[var(--primary)] text-white"
-                  : "border-[var(--border)] bg-white hover:bg-[var(--muted)]"
+                  : "border-[var(--border)] bg-card hover:bg-[var(--muted)]"
               }`}
             >
               {c.label}
@@ -211,7 +211,7 @@ export function MessageCampaignForm({
 
       <div className="space-y-1.5">
         <Label htmlFor="msg_name">
-          Campaign name <span className="text-red-600">*</span>
+          Campaign name <span className="text-destructive">*</span>
         </Label>
         <Input
           id="msg_name"
@@ -224,7 +224,7 @@ export function MessageCampaignForm({
 
       <div className="space-y-1.5">
         <Label htmlFor="msg_template">
-          Template <span className="text-red-600">*</span>
+          Template <span className="text-destructive">*</span>
         </Label>
         <select
           id="msg_template"
@@ -235,7 +235,7 @@ export function MessageCampaignForm({
               setTemplateId("");
             }
           }}
-          className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
+          className="flex h-10 w-full rounded-md border border-[var(--border)] bg-card px-3 text-sm"
           required={!body.trim()}
         >
           <option value="">Select a saved template or write below</option>
@@ -246,7 +246,7 @@ export function MessageCampaignForm({
           ))}
         </select>
         {channelTemplates.length === 0 && (
-          <p className="text-xs text-amber-700">
+          <p className="text-xs text-warning">
             No {meta.label} templates yet — create one in Templates, or paste a message body below.
           </p>
         )}
@@ -255,7 +255,7 @@ export function MessageCampaignForm({
       {meta.needsSubject && (
         <div className="space-y-1.5">
           <Label htmlFor="msg_subject">
-            Email subject <span className="text-red-600">*</span>
+            Email subject <span className="text-destructive">*</span>
           </Label>
           <Input
             id="msg_subject"
@@ -268,7 +268,7 @@ export function MessageCampaignForm({
 
       <div className="space-y-1.5">
         <Label htmlFor="msg_body">
-          Message body <span className="text-red-600">*</span>
+          Message body <span className="text-destructive">*</span>
         </Label>
         <textarea
           id="msg_body"
@@ -276,7 +276,7 @@ export function MessageCampaignForm({
           onChange={(e) => setBody(e.target.value)}
           required
           rows={5}
-          className="w-full rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm"
+          className="w-full rounded-md border border-[var(--border)] bg-card px-3 py-2 text-sm"
           placeholder={`Hi {{name}}, ${businessName} has…`}
         />
         <p className="text-xs text-[var(--muted-foreground)]">Placeholders: {meta.placeholders}</p>
@@ -284,7 +284,7 @@ export function MessageCampaignForm({
 
       <div className="space-y-3 rounded-md border border-[var(--border)] p-3">
         <Label>
-          Audience <span className="text-red-600">*</span>
+          Audience <span className="text-destructive">*</span>
         </Label>
         <div className="flex flex-wrap gap-2">
           <button
@@ -293,7 +293,7 @@ export function MessageCampaignForm({
             className={`rounded-md border px-3 py-1.5 text-sm ${
               audienceMode === "system_leads"
                 ? "border-[var(--primary)] bg-[var(--primary)] text-white"
-                : "border-[var(--border)] bg-white"
+                : "border-[var(--border)] bg-card"
             }`}
           >
             System customer base
@@ -304,7 +304,7 @@ export function MessageCampaignForm({
             className={`rounded-md border px-3 py-1.5 text-sm ${
               audienceMode === "import"
                 ? "border-[var(--primary)] bg-[var(--primary)] text-white"
-                : "border-[var(--border)] bg-white"
+                : "border-[var(--border)] bg-card"
             }`}
           >
             Import CSV
@@ -379,7 +379,7 @@ export function MessageCampaignForm({
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
               rows={6}
-              className="w-full rounded-md border border-[var(--border)] bg-white px-3 py-2 font-mono text-xs"
+              className="w-full rounded-md border border-[var(--border)] bg-card px-3 py-2 font-mono text-xs"
               required
             />
             <p className="text-sm text-[var(--muted-foreground)]">
@@ -391,7 +391,7 @@ export function MessageCampaignForm({
 
       <div className="space-y-3 rounded-md border border-[var(--border)] p-3">
         <Label>
-          Schedule <span className="text-red-600">*</span>
+          Schedule <span className="text-destructive">*</span>
         </Label>
         <label className="flex items-center gap-2 text-sm">
           <input
@@ -415,8 +415,8 @@ export function MessageCampaignForm({
         )}
       </div>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
-      {ok && <p className="text-sm text-emerald-700">{ok}</p>}
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      {ok && <p className="text-sm text-success">{ok}</p>}
 
       <Button type="submit" disabled={pending}>
         {pending ? "Creating…" : sendNow ? "Create & send" : "Schedule campaign"}

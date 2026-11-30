@@ -97,7 +97,7 @@ export default async function ReportsPage({
               className={`rounded-md px-3 py-1.5 text-sm transition ${
                 active
                   ? "bg-[var(--primary)] text-white"
-                  : "border border-[var(--border)] bg-white hover:bg-[var(--muted)]"
+                  : "border border-[var(--border)] bg-card hover:bg-[var(--muted)]"
               }`}
             >
               {t.label}
@@ -319,7 +319,7 @@ export default async function ReportsPage({
                   <a
                     key={r.id}
                     href="/portal/reports?tab=custom"
-                    className="rounded-md border border-[var(--border)] bg-white p-3 transition hover:border-[var(--primary)]"
+                    className="rounded-md border border-[var(--border)] bg-card p-3 transition hover:border-[var(--primary)]"
                   >
                     <p className="text-sm font-medium">{r.label}</p>
                     <p className="text-xs text-[var(--muted-foreground)]">{r.description}</p>

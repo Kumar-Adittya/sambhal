@@ -7,13 +7,13 @@ export default function PortalLoading() {
       </div>
       <div className="kpi-grid">
         {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="h-24 rounded-lg border border-[var(--border)] bg-white p-4">
+          <div key={i} className="h-24 rounded-lg border border-[var(--border)] bg-card p-4">
             <div className="h-3 w-20 rounded bg-[var(--accent)]" />
             <div className="mt-4 h-7 w-16 rounded bg-[var(--accent)]" />
           </div>
         ))}
       </div>
-      <div className="h-64 rounded-lg border border-[var(--border)] bg-white p-4">
+      <div className="h-64 rounded-lg border border-[var(--border)] bg-card p-4">
         <div className="mb-4 h-4 w-32 rounded bg-[var(--accent)]" />
         <div className="space-y-3">
           {Array.from({ length: 5 }).map((_, i) => (

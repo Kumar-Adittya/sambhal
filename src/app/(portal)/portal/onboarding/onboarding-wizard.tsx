@@ -66,7 +66,7 @@ export function OnboardingWizard(props: WizardProps) {
                   ? "bg-[var(--primary)] text-white"
                   : n < step
                     ? "bg-[var(--brand-soft)] text-[var(--primary)]"
-                    : "border border-[var(--border)] bg-white text-[var(--muted-foreground)]"
+                    : "border border-[var(--border)] bg-card text-[var(--muted-foreground)]"
               }`}
             >
               {n}. {label}
