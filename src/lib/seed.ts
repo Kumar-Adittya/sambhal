@@ -83,6 +83,7 @@ export async function seedDemoData() {
        returning id`,
       [d.slug, d.email],
     );
+    if (!account?.id) throw new Error(`failed to create account ${d.slug}`);
     const accountId = account.id;
 
     await sql(
@@ -473,6 +474,59 @@ export async function seedDemoData() {
     `insert into system_errors (source, message, meta)
      values ('n8n','Demo: template send delayed', '{"opportunity":true}'::jsonb)`,
   );
+
+  // Portal rows after core seed (keeps dealer bootstrap free of heavy adapter imports).
+  await ensurePortalIntegrations();
+}
+
+/** Demo portal integration rows — tenant-isolated, Demo Mode only. */
+export async function ensurePortalIntegrations() {
+  const { PORTAL_SEED_CATALOG } = await import("./integrations/portals/catalog");
+  const accounts = await sql<{ id: string }>(
+    `select id from accounts where slug in ('aura-estates','nestfind','sharma-properties')`,
+  );
+  for (const account of accounts) {
+    for (const entry of PORTAL_SEED_CATALOG) {
+      const existing = await sqlOne<{ id: string }>(
+        `select id from portal_accounts where account_id=$1 and portal_code=$2`,
+        [account.id, entry.code],
+      );
+      if (existing) continue;
+      const inserted = await sqlOne<{ id: string }>(
+        `insert into portal_accounts
+          (account_id, portal_code, display_name, mode, connection_status, api_available,
+           can_publish, can_sync_leads, setup_notes, config)
+         values ($1,$2,$3,'demo','demo_mode',$4,$5,$6,$7,$8::jsonb)
+         returning id`,
+        [
+          account.id,
+          entry.code,
+          entry.name,
+          entry.capabilities.publishProperty || entry.capabilities.webhookLeads,
+          entry.capabilities.publishProperty,
+          entry.capabilities.webhookLeads ||
+            entry.capabilities.apiLeads ||
+            entry.capabilities.emailLeads,
+          entry.setupNotes,
+          JSON.stringify({ strategy: entry.strategy }),
+        ],
+      );
+      if (!inserted?.id) continue;
+      await sql(
+        `insert into portal_integrations
+          (account_id, portal_account_id, portal_code, strategy, capabilities, enabled, config)
+         values ($1,$2,$3,$4,$5::jsonb,true,'{}'::jsonb)
+         on conflict (account_id, portal_code) do nothing`,
+        [
+          account.id,
+          inserted.id,
+          entry.code,
+          entry.strategy,
+          JSON.stringify(entry.capabilities),
+        ],
+      );
+    }
+  }
 }
 
 /** Demo logins — architecture: dealer_admin locked to account_id; super_admin has no tenant. */

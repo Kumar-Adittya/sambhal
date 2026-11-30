@@ -34,6 +34,7 @@ export default async function LeadDetailPage({
         <p className="mt-1 text-sm text-[var(--muted-foreground)]">
           {lead.mobile}
           {lead.email ? ` · ${lead.email}` : ""} · source {lead.source}
+          {lead.duplicate_of ? " · duplicate enquiry" : ""}
         </p>
       </div>
 
@@ -44,7 +45,23 @@ export default async function LeadDetailPage({
           </CardHeader>
           <CardContent className="grid gap-3 text-sm md:grid-cols-2">
             <div>
-              <p className="text-[var(--muted-foreground)]">Intent</p>
+              <p className="text-muted-foreground">Portal / source</p>
+              <p className="font-medium">{lead.source}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">External lead ID</p>
+              <p className="font-medium">{lead.external_lead_id || "—"}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">Linked property</p>
+              <p className="font-medium">
+                {lead.listing_title
+                  ? `${lead.property_code || ""} · ${lead.listing_title}`
+                  : lead.listing_id || "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">Intent</p>
               <p className="font-medium capitalize">{lead.intent || "—"}</p>
             </div>
             <div>
@@ -96,7 +113,11 @@ export default async function LeadDetailPage({
 
       <Card>
         <CardHeader>
-          <CardTitle className="font-display">Activity timeline</CardTitle>
+          <CardTitle className="font-display">
+            {["99acres", "housing", "magicbricks", "justdial", "nobroker"].includes(lead.source)
+              ? "Portal enquiry timeline"
+              : "Activity timeline"}
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           {activities.length === 0 ? (

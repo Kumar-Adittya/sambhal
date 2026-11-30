@@ -23,6 +23,8 @@ import {
   Bot,
   Shield,
   ClipboardList,
+  Plug,
+  Share2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PortalRole } from "@/lib/auth";
@@ -50,6 +52,8 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "Inventory",
     items: [
       { href: "/portal/properties", label: "Properties", icon: Building2 },
+      { href: "/portal/integrations", label: "Integrations", icon: Plug },
+      { href: "/portal/distribution", label: "Distribution", icon: Share2 },
       { href: "/portal/quotations", label: "Quotations", icon: FileText },
       { href: "/portal/compare", label: "Comparisons", icon: GitCompare },
       { href: "/portal/brochures", label: "Brochures", icon: BookOpen },

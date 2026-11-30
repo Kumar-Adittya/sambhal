@@ -12,7 +12,13 @@ import {
   getPublicListings,
   trackWebsiteEvent,
 } from "@/lib/queries";
+import { resolveEnquirySource } from "@/lib/integrations/portals/attribution";
 import { formatInr } from "@/lib/utils";
+
+function one(value: string | string[] | undefined) {
+  if (Array.isArray(value)) return value[0];
+  return value;
+}
 
 export default async function PropertyDetailPage({
   params,
@@ -23,7 +29,14 @@ export default async function PropertyDetailPage({
 }) {
   const { slug, id } = await params;
   const sp = await searchParams;
-  const qrParam = typeof sp.qr === "string" ? sp.qr : undefined;
+  const qrParam = one(sp.qr);
+  const enquirySource = resolveEnquirySource({
+    qr: qrParam,
+    src: one(sp.src),
+    source: one(sp.source),
+    utm_source: one(sp.utm_source),
+    fallback: "website",
+  });
   const dealer = await getPublicDealer(slug);
   if (!dealer) notFound();
 
@@ -40,8 +53,8 @@ export default async function PropertyDetailPage({
     eventType: qrParam ? "qr_scan" : "page_view",
     path: `/site/${slug}/property/${id}`,
     listingId: listing.id,
-    source: qrParam ? "qr" : "website",
-    meta: qrParam ? { qr_id: qrParam } : undefined,
+    source: enquirySource,
+    meta: qrParam ? { qr_id: qrParam } : { attribution: enquirySource },
   });
 
   const similar = (
@@ -189,7 +202,12 @@ export default async function PropertyDetailPage({
               />
               <div className="rounded-xl border border-[var(--border)] bg-white p-5 shadow-sm">
                 <h3 className="mb-3 font-display text-lg">Send an enquiry</h3>
-                <EnquiryForm accountId={dealer.account_id} slug={slug} listingId={listing.id} />
+                <EnquiryForm
+                  accountId={dealer.account_id}
+                  slug={slug}
+                  listingId={listing.id}
+                  source={enquirySource}
+                />
               </div>
               <details className="rounded-xl border border-[var(--border)] bg-white p-5">
                 <summary className="cursor-pointer font-medium">Schedule site visit</summary>

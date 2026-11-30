@@ -100,7 +100,9 @@ See [Database — Prisma & legacy SQL](#database--prisma--legacy-sql) and [`pris
 | Dashboard | `/portal` | KPIs, hot leads, upcoming visits/callbacks |
 | Onboarding | `/portal/onboarding` | Resume-friendly wizard (profile, microsite, inventory) |
 | Inventory | `/portal/properties` | CRUD listings; source = manual / sheet / csv |
-| Leads CRM | `/portal/leads` | Pipeline, scoring (hot/warm/cold), activity |
+| Portal Integrations | `/portal/integrations` | Connect 99acres / Housing / Magicbricks / Justdial / NoBroker (demo or pending live) |
+| Distribution | `/portal/distribution` | Multi-portal publish / update / delist / retry with validation |
+| Leads CRM | `/portal/leads` | Pipeline, scoring, portal source filters, external IDs, duplicates |
 | WhatsApp Inbox | `/portal/inbox` | Conversations + reply UI |
 | Automations | `/portal/automations` | Standard rule catalog, explained executions |
 | Site visits | `/portal/visits` | Color-coded calendar (40/60 layout), outcomes |
@@ -503,6 +505,9 @@ Dealer APIs under `/api/*` use session `account_id`.
 | Microsite | `GET/PATCH /api/microsite` |
 | Listings | `/api/listings`, `/api/listings/[id]` |
 | Leads | `/api/leads`, `/api/leads/[id]` |
+| Portal integrations | `/api/portal/integrations` |
+| Portal distribution | `/api/portal/distribution` |
+| Portal webhooks | `/api/webhooks/portals/{99acres,housing,magicbricks,justdial,nobroker}` |
 | Inbox | `/api/inbox` |
 | Visits / callbacks | `/api/visits`, `/api/callbacks` |
 | Quotations | `/api/quotations`, `/api/quotations/[id]/export` |

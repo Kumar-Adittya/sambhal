@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { ensureSeeded, sql, sqlOne } from "@/lib/db";
+import { ensureSeeded, sqlOne } from "@/lib/db";
 import { getDealerContext } from "@/lib/session";
 import { getVisits } from "@/lib/queries";
 

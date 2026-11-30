@@ -33,3 +33,17 @@
 - PDF quotation/brochure printing uses browser print / public HTML views; server PDF polish can deepen later.
 - Meta Ads API intentionally not wired (future-ready).
 - Dealer multi-user RBAC inside one agency is still out of scope (Phase 0). Login auth ships as one `dealer_admin` per account + one `super_admin` (see `migrations/006_auth_sessions.sql`).
+
+## Multi-portal module (additive)
+
+- `/portal/integrations` + `/portal/distribution`
+- Adapter registry for 99acres, Housing.com, Magicbricks, Justdial, NoBroker
+- Webhooks under `/api/webhooks/portals/*` with secret auth + rate limit + dedupe
+- Lead CRM source filters, external IDs, duplicate indicators, portal timeline
+- Microsite enquiry attribution via `src` / `utm_source` / `qr` (URLs unchanged)
+
+### Pre-merge verification gates
+
+1. All three demo dealers continue working.
+2. Aura Estates property never appears in NestFind inventory or portal integrations.
+3. Existing `/site/[slug]` microsites, QR links, and enquiry forms continue working.

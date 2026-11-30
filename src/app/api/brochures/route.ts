@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
-import { ensureSeeded, sql, sqlOne } from "@/lib/db";
+import { ensureSeeded, sqlOne } from "@/lib/db";
 import { getDealerContext } from "@/lib/session";
 
 export async function POST(request: Request) {

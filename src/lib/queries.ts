@@ -106,7 +106,13 @@ export async function getLeads(
 
 export async function getLead(accountId: string, id: string) {
   await ensureSeeded();
-  return sqlOne<Lead>(`select * from leads where account_id=$1 and id=$2`, [accountId, id]);
+  return sqlOne<Lead>(
+    `select l.*, li.title as listing_title, li.property_code
+     from leads l
+     left join listings li on li.id = l.listing_id and li.account_id = l.account_id
+     where l.account_id=$1 and l.id=$2`,
+    [accountId, id],
+  );
 }
 
 export async function getLeadActivities(accountId: string, leadId: string) {

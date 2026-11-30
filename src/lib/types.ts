@@ -95,7 +95,12 @@ export interface Lead {
   score_explanation: string | null;
   follow_up_at: string | null;
   consent: boolean;
+  duplicate_of?: string | null;
+  external_lead_id?: string | null;
+  portal_listing_id?: string | null;
   created_at: string;
+  listing_title?: string | null;
+  property_code?: string | null;
 }
 
 export interface MicrositeSettings {

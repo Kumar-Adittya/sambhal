@@ -34,6 +34,12 @@ model Account {
   callbacks           CallbackRequest[]
   qrCodes             PropertyQrCode[]
   campaigns           MarketingCampaign[]
+  portalAccounts      PortalAccount[]
+  portalIntegrations  PortalIntegration[]
+  portalListings      PortalListing[]
+  portalSyncLogs      PortalSyncLog[]
+  portalWebhookEvents PortalWebhookEvent[]
+  portalAuditLogs     PortalAuditLog[]
 
   @@map("accounts")
 }
@@ -190,10 +196,11 @@ model Listing {
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  account  Account          @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  leads    Lead[]
-  visits   Visit[]
-  qrCodes  PropertyQrCode[]
+  account        Account         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  leads          Lead[]
+  visits         Visit[]
+  qrCodes        PropertyQrCode[]
+  portalListings PortalListing[]
 
   @@unique([accountId, propertyCode])
   @@index([accountId, city, locality])
@@ -224,17 +231,154 @@ model Lead {
   scoreExplanation  String?   @map("score_explanation")
   followUpAt        DateTime? @map("follow_up_at") @db.Timestamptz(6)
   consent           Boolean   @default(false)
+  externalLeadId    String?   @map("external_lead_id")
+  portalListingId   String?   @map("portal_listing_id") @db.Uuid
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  account   Account            @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  listing   Listing?           @relation(fields: [listingId], references: [id], onDelete: SetNull)
-  campaign  MarketingCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
-  visits    Visit[]
-  callbacks CallbackRequest[]
+  account       Account            @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  listing       Listing?           @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  campaign      MarketingCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  portalListing PortalListing?     @relation(fields: [portalListingId], references: [id], onDelete: SetNull)
+  visits        Visit[]
+  callbacks     CallbackRequest[]
+  webhookEvents PortalWebhookEvent[]
 
   @@index([accountId, status, scoreLabel])
+  @@index([accountId, source])
   @@map("leads")
+}
+
+model PortalAccount {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId             String    @map("account_id") @db.Uuid
+  portalCode            String    @map("portal_code")
+  displayName           String    @map("display_name")
+  mode                  String    @default("demo")
+  connectionStatus      String    @default("not_connected") @map("connection_status")
+  accountExternalId     String?   @map("account_external_id")
+  accountLabel          String?   @map("account_label")
+  credentialsEncrypted  String?   @map("credentials_encrypted")
+  credentialsHint       String?   @map("credentials_hint")
+  apiAvailable          Boolean   @default(false) @map("api_available")
+  canPublish            Boolean   @default(false) @map("can_publish")
+  canSyncLeads          Boolean   @default(false) @map("can_sync_leads")
+  lastSyncAt            DateTime? @map("last_sync_at") @db.Timestamptz(6)
+  lastError             String?   @map("last_error")
+  setupNotes            String?   @map("setup_notes")
+  config                Json      @default("{}")
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  account      Account             @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  integrations PortalIntegration[]
+  listings     PortalListing[]
+
+  @@unique([accountId, portalCode])
+  @@index([accountId, connectionStatus])
+  @@map("portal_accounts")
+}
+
+model PortalIntegration {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId       String   @map("account_id") @db.Uuid
+  portalAccountId String   @map("portal_account_id") @db.Uuid
+  portalCode      String   @map("portal_code")
+  strategy        String
+  capabilities    Json     @default("{}")
+  enabled         Boolean  @default(true)
+  config          Json     @default("{}")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  account       Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  portalAccount PortalAccount @relation(fields: [portalAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, portalCode])
+  @@index([accountId])
+  @@map("portal_integrations")
+}
+
+model PortalListing {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId         String    @map("account_id") @db.Uuid
+  listingId         String    @map("listing_id") @db.Uuid
+  portalAccountId   String    @map("portal_account_id") @db.Uuid
+  portalCode        String    @map("portal_code")
+  externalListingId String?   @map("external_listing_id")
+  status            String    @default("draft")
+  lastPayload       Json?     @map("last_payload")
+  lastError         String?   @map("last_error")
+  publishedAt       DateTime? @map("published_at") @db.Timestamptz(6)
+  delistedAt        DateTime? @map("delisted_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  account       Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  listing       Listing       @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  portalAccount PortalAccount @relation(fields: [portalAccountId], references: [id], onDelete: Cascade)
+  leads         Lead[]
+  syncLogs      PortalSyncLog[]
+
+  @@unique([accountId, listingId, portalCode])
+  @@index([accountId, portalCode])
+  @@map("portal_listings")
+}
+
+model PortalSyncLog {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId       String   @map("account_id") @db.Uuid
+  portalCode      String   @map("portal_code")
+  portalListingId String?  @map("portal_listing_id") @db.Uuid
+  listingId       String?  @map("listing_id") @db.Uuid
+  action          String
+  status          String
+  requestMeta     Json     @default("{}") @map("request_meta")
+  responseMeta    Json     @default("{}") @map("response_meta")
+  errorMessage    String?  @map("error_message")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  account       Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  portalListing PortalListing? @relation(fields: [portalListingId], references: [id], onDelete: SetNull)
+
+  @@index([accountId, createdAt])
+  @@map("portal_sync_logs")
+}
+
+model PortalWebhookEvent {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId        String?   @map("account_id") @db.Uuid
+  portalCode       String    @map("portal_code")
+  eventId          String?   @map("event_id")
+  payload          Json
+  headersMeta      Json      @default("{}") @map("headers_meta")
+  processingStatus String    @default("received") @map("processing_status")
+  leadId           String?   @map("lead_id") @db.Uuid
+  errorMessage     String?   @map("error_message")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  processedAt      DateTime? @map("processed_at") @db.Timestamptz(6)
+
+  account Account? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  lead    Lead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@index([accountId, createdAt])
+  @@map("portal_webhook_events")
+}
+
+model PortalAuditLog {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId   String   @map("account_id") @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String?  @map("entity_id")
+  detail      Json     @default("{}")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, createdAt])
+  @@map("portal_audit_logs")
 }
 
 model Visit {

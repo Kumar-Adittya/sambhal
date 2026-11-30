@@ -8,6 +8,7 @@ import {
   ScoreBar,
   TemperatureBadge,
 } from "@/components/portal/lead-cells";
+import { PORTAL_CODES } from "@/lib/integrations/portals/types";
 import {
   buildQuery,
   matchesQuery,
@@ -28,6 +29,7 @@ import {
 import { cn } from "@/lib/utils";
 
 const CLOSED = new Set(["converted", "lost"]);
+const PORTAL_SOURCES = new Set<string>(PORTAL_CODES);
 
 export default async function LeadsPage({
   searchParams,
@@ -49,7 +51,10 @@ export default async function LeadsPage({
       if (status !== "all" && l.status !== status) return false;
       if (score !== "all" && l.score_label !== score) return false;
       if (source !== "all" && l.source !== source) return false;
-      return matchesQuery([l.name, l.mobile, l.preferred_location, l.email], q);
+      return matchesQuery(
+        [l.name, l.mobile, l.preferred_location, l.email, l.external_lead_id],
+        q,
+      );
     })
     .sort((a, b) => {
       const closed =
@@ -58,7 +63,10 @@ export default async function LeadsPage({
     });
   const pageData = paginate(filtered, page, pageSize);
   const sources = Array.from(
-    new Set(all.map((l) => l.source).filter(Boolean)),
+    new Set([
+      ...PORTAL_CODES,
+      ...all.map((l) => l.source).filter(Boolean),
+    ]),
   ).sort();
 
   const open = all.filter((l) => !CLOSED.has(l.status));
@@ -152,7 +160,7 @@ export default async function LeadsPage({
         <ListFilters
           action="/portal/leads"
           searchParams={sp}
-          searchPlaceholder="Search name, mobile, locality"
+          searchPlaceholder="Search name, mobile, locality, external id"
           filters={[
             {
               name: "status",
@@ -211,6 +219,16 @@ export default async function LeadsPage({
                       meta={l.mobile}
                       href={`/portal/leads/${l.id}`}
                     />
+                    {l.external_lead_id ? (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Ext · {l.external_lead_id}
+                      </p>
+                    ) : null}
+                    {l.duplicate_of ? (
+                      <Badge tone="warning" className="mt-1">
+                        Duplicate enquiry
+                      </Badge>
+                    ) : null}
                   </td>
                   <td>
                     <TemperatureBadge label={l.score_label} />
@@ -235,7 +253,9 @@ export default async function LeadsPage({
                     </Badge>
                   </td>
                   <td className="whitespace-nowrap text-muted-foreground">
-                    {sourceLabel(l.source)}
+                    <span className={cn(PORTAL_SOURCES.has(l.source) && "font-medium text-foreground")}>
+                      {sourceLabel(l.source)}
+                    </span>
                   </td>
                   <td className="tabular whitespace-nowrap text-right text-muted-foreground">
                     {relativeTime(l.created_at)}

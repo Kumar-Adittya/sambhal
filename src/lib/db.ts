@@ -57,8 +57,9 @@ export async function ensureSeeded() {
         await seedDemoData();
       } else {
         // Existing DBs (e.g. Vercel Postgres) still get demo logins if missing
-        const { ensurePortalUsers } = await import("./seed");
+        const { ensurePortalUsers, ensurePortalIntegrations } = await import("./seed");
         await ensurePortalUsers();
+        await ensurePortalIntegrations();
       }
     })().catch((error: unknown) => {
       g.__sambhalSeed = undefined;

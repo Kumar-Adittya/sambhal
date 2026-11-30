@@ -7,7 +7,7 @@
     "postinstall": "prisma generate",
     "build": "node scripts/build.mjs",
     "start": "next start -p 3847",
-    "lint": "next lint",
+    "lint": "eslint .",
     "migrate": "node scripts/migrate.mjs",
     "dev:safe": "env -u DATABASE_URL next dev -p 3847",
     "seed": "tsx scripts/seed.ts",
@@ -16,7 +16,8 @@
     "prisma:deploy": "prisma migrate deploy",
     "prisma:seed": "prisma db seed",
     "prisma:studio": "prisma studio",
-    "db:setup": "prisma migrate deploy && prisma db seed"
+    "db:setup": "prisma migrate deploy && prisma db seed",
+    "verify:portals": "env -u DATABASE_URL tsx scripts/verify-portal-isolation.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
