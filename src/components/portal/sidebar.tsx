@@ -25,6 +25,8 @@ import {
   ClipboardList,
   Plug,
   Share2,
+  Activity,
+  LineChart,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PortalRole } from "@/lib/auth";
@@ -71,7 +73,11 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
   {
     label: "Insights",
-    items: [{ href: "/portal/reports", label: "Reports", icon: BarChart3 }],
+    items: [
+      { href: "/portal/reports", label: "Reports", icon: BarChart3 },
+      { href: "/portal/portal-analytics", label: "Portal analytics", icon: LineChart },
+      { href: "/portal/sync-monitor", label: "Sync monitor", icon: Activity },
+    ],
   },
   {
     label: "Workspace",

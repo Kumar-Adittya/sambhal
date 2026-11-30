@@ -17,7 +17,11 @@ export type ReportType =
   | "brochures"
   | "comparisons"
   | "funnel"
-  | "campaign_audience";
+  | "campaign_audience"
+  | "portal_performance"
+  | "portal_lead_source"
+  | "portal_publication_history"
+  | "portal_integration_errors";
 
 export type ReportDefinition = {
   id: ReportType;
@@ -138,6 +142,34 @@ export const REPORT_CATALOG: ReportDefinition[] = [
     label: "Property comparisons",
     description: "Shared comparison links and listing counts",
     category: "digital",
+    detail: true,
+  },
+  {
+    id: "portal_performance",
+    label: "Portal performance",
+    description: "Published listings, enquiries, conversion by portal",
+    category: "marketing",
+    detail: true,
+  },
+  {
+    id: "portal_lead_source",
+    label: "Portal lead source",
+    description: "Portal-sourced CRM leads with external ids",
+    category: "crm",
+    detail: true,
+  },
+  {
+    id: "portal_publication_history",
+    label: "Publication history",
+    description: "Portal listing publication statuses and external ids",
+    category: "operations",
+    detail: true,
+  },
+  {
+    id: "portal_integration_errors",
+    label: "Integration error report",
+    description: "Failed sync logs and job errors by portal",
+    category: "operations",
     detail: true,
   },
 ];
@@ -864,6 +896,123 @@ export async function runCustomReport(
       columns: [
         { key: "share_token", label: "Share token" },
         { key: "listing_count", label: "Listings" },
+        { key: "created_at", label: "Created" },
+      ],
+      rows,
+      summary: { rows: rows.length },
+    };
+  }
+
+  if (type === "portal_performance") {
+    const { getPortalPerformanceComparison } = await import(
+      "@/lib/integrations/portals/portal-analytics"
+    );
+    const rows = await getPortalPerformanceComparison(accountId, range);
+    return {
+      type,
+      title: def.label,
+      columns: [
+        { key: "rank", label: "Rank" },
+        { key: "portal_code", label: "Portal" },
+        { key: "published_listings", label: "Published" },
+        { key: "demo_listings", label: "Demo" },
+        { key: "total_enquiries", label: "Enquiries" },
+        { key: "unique_customers", label: "Unique customers" },
+        { key: "qualified_leads", label: "Qualified" },
+        { key: "site_visits", label: "Site visits" },
+        { key: "converted_leads", label: "Converted" },
+        { key: "conversion_rate", label: "Conversion %" },
+        { key: "cost_per_lead", label: "Cost per lead" },
+      ],
+      rows: rows.map((r) => ({
+        ...r,
+        cost_per_lead: r.cost_per_lead ?? "",
+      })),
+      summary: { portals: rows.length },
+    };
+  }
+
+  if (type === "portal_lead_source") {
+    const { PORTAL_CODES } = await import("@/lib/integrations/portals/types");
+    const params: unknown[] = [accountId, [...PORTAL_CODES]];
+    const dc = dateClause("created_at", range, params);
+    const rows = await sql<Record<string, string | number | boolean | null>>(
+      `select name, mobile, email, source, status, score_label, external_lead_id,
+              listing_id, assigned_to_user_id,
+              to_char(created_at, 'YYYY-MM-DD HH24:MI') as created_at
+       from leads
+       where account_id=$1 and source = any($2::text[]) ${dc}
+       order by created_at desc`,
+      params,
+    );
+    return {
+      type,
+      title: def.label,
+      columns: [
+        { key: "name", label: "Name" },
+        { key: "mobile", label: "Mobile" },
+        { key: "email", label: "Email" },
+        { key: "source", label: "Portal" },
+        { key: "status", label: "Status" },
+        { key: "score_label", label: "Score" },
+        { key: "external_lead_id", label: "External lead ID" },
+        { key: "listing_id", label: "Listing ID" },
+        { key: "assigned_to_user_id", label: "Assignee" },
+        { key: "created_at", label: "Created" },
+      ],
+      rows,
+      summary: { rows: rows.length },
+    };
+  }
+
+  if (type === "portal_publication_history") {
+    const params: unknown[] = [accountId];
+    const dc = dateClause("updated_at", range, params);
+    const rows = await sql<Record<string, string | number | boolean | null>>(
+      `select portal_code, status, external_listing_id, listing_id, last_error,
+              to_char(published_at, 'YYYY-MM-DD HH24:MI') as published_at,
+              to_char(updated_at, 'YYYY-MM-DD HH24:MI') as updated_at
+       from portal_listings
+       where account_id=$1 ${dc}
+       order by updated_at desc`,
+      params,
+    );
+    return {
+      type,
+      title: def.label,
+      columns: [
+        { key: "portal_code", label: "Portal" },
+        { key: "status", label: "Status" },
+        { key: "external_listing_id", label: "External listing ID" },
+        { key: "listing_id", label: "Listing ID" },
+        { key: "published_at", label: "Published at" },
+        { key: "updated_at", label: "Updated" },
+        { key: "last_error", label: "Last error" },
+      ],
+      rows,
+      summary: { rows: rows.length },
+    };
+  }
+
+  if (type === "portal_integration_errors") {
+    const params: unknown[] = [accountId];
+    const dc = dateClause("created_at", range, params);
+    const rows = await sql<Record<string, string | number | boolean | null>>(
+      `select portal_code, action, status, error_message,
+              to_char(created_at, 'YYYY-MM-DD HH24:MI') as created_at
+       from portal_sync_logs
+       where account_id=$1 and status='failed' ${dc}
+       order by created_at desc`,
+      params,
+    );
+    return {
+      type,
+      title: def.label,
+      columns: [
+        { key: "portal_code", label: "Portal" },
+        { key: "action", label: "Action" },
+        { key: "status", label: "Status" },
+        { key: "error_message", label: "Error" },
         { key: "created_at", label: "Created" },
       ],
       rows,

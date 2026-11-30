@@ -104,6 +104,8 @@ See [Database — Prisma & legacy SQL](#database--prisma--legacy-sql) and [`pris
 | Distribution | `/portal/distribution` | Phase 2: multi-portal preview / publish / update / delist / retry / authorized export. See `docs/PHASE2_PORTAL_DISTRIBUTION.md` |
 | Portal lead sync | `/api/webhooks/portals/[portal]` | Phase 3: centralized CRM ingest, assignment, analytics, async jobs. See `docs/PHASE3_PORTAL_WEBHOOKS.md` |
 | Lead ingest fallback | `/api/portal/leads/ingest` | Authorized email/API/poll channel when portals lack webhooks |
+| Portal analytics | `/portal/portal-analytics` | Phase 4: KPIs, ranked portal comparison, charts. See `docs/PHASE4_PORTAL_ANALYTICS.md` |
+| Sync monitor | `/portal/sync-monitor` | Phase 4: connection health, job retry, webhook status |
 | Leads CRM | `/portal/leads` | Pipeline, scoring, portal source filters, external IDs, duplicates |
 | WhatsApp Inbox | `/portal/inbox` | Conversations + reply UI |
 | Automations | `/portal/automations` | Standard rule catalog, explained executions |

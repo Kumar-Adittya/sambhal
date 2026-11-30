@@ -70,9 +70,19 @@ See [`docs/PHASE3_PORTAL_WEBHOOKS.md`](./PHASE3_PORTAL_WEBHOOKS.md).
 - Notifications for new / assignment / repeat / follow-up; DEMO samples for all portals
 - Migration `010_portal_lead_sync.sql`
 
-### Later slices (not Phase 3 exit criteria)
+### Phase 4 — portal analytics & sync monitoring (complete)
 
-- Phase 4 reporting / attribution dashboards expansion
+See [`docs/PHASE4_PORTAL_ANALYTICS.md`](./PHASE4_PORTAL_ANALYTICS.md).
+
+- `/portal/portal-analytics` KPIs, ranked portal comparison, Recharts charts
+- `/portal/sync-monitor` connection health, publish/webhook jobs, retry, error details
+- Super admin cross-tenant portal adoption KPIs on `/admin`
+- Report exports: portal performance, lead source, publication history, integration errors
+- Accuracy: no fabricated metrics; DEMO vs LIVE separated; published = confirmed only
+
+### Later slices (not Phase 4 exit criteria)
+
+- Phase 5 and later partnership workflows
 - Live partner-specific signature schemes beyond shared secret / HMAC
 
 ### Pre-merge verification gates
@@ -81,3 +91,4 @@ See [`docs/PHASE3_PORTAL_WEBHOOKS.md`](./PHASE3_PORTAL_WEBHOOKS.md).
 2. Aura Estates property never appears in NestFind inventory or portal integrations.
 3. Existing `/site/[slug]` microsites, QR links, and enquiry forms continue working.
 4. Portal leads resolve only to a verified tenant; duplicates keep enquiry history without cross-tenant merge.
+5. Portal analytics and sync monitor remain account-scoped for dealers; only `/admin` shows cross-tenant aggregates.
