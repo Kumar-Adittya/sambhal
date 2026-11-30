@@ -23,6 +23,11 @@ export function verifyPortalWebhook(request: Request, portalCode: string) {
   return { ok: false as const, demo: false, portalCode };
 }
 
+/** Shared secret auth for authorized email/API lead fallbacks. */
+export function verifyPortalIngestSecret(request: Request) {
+  return verifyPortalWebhook(request, "ingest");
+}
+
 export function rateLimitWebhook(key: string, limit = 60, windowMs = 60_000) {
   const now = Date.now();
   const row = hits.get(key);
@@ -44,8 +49,18 @@ export function webhookAccountHint(request: Request): string | null {
     "";
   const trimmed = header.trim();
   if (!trimmed) return null;
-  // UUID-ish guard
   if (!/^[0-9a-f-]{36}$/i.test(trimmed)) return null;
+  return trimmed;
+}
+
+export function webhookAccountSlugHint(request: Request): string | null {
+  const header =
+    request.headers.get("x-sambhal-account-slug") ||
+    request.headers.get("x-account-slug") ||
+    "";
+  const trimmed = header.trim().toLowerCase();
+  if (!trimmed || trimmed.length > 80) return null;
+  if (!/^[a-z0-9-]+$/.test(trimmed)) return null;
   return trimmed;
 }
 

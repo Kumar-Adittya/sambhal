@@ -54,13 +54,24 @@ See [`docs/PHASE2_PORTAL_DISTRIBUTION.md`](./PHASE2_PORTAL_DISTRIBUTION.md).
 - Publishing tracker + sync activity
 - Integration tests cover no fake `published` + cross-tenant listing denial
 
-### Later slices (not Phase 2 exit criteria)
+### Phase 3 — webhooks + lead normalization (complete)
 
-- Webhooks under `/api/webhooks/portals/*`
-- Lead CRM source filters / microsite attribution
+See [`docs/PHASE3_PORTAL_WEBHOOKS.md`](./PHASE3_PORTAL_WEBHOOKS.md).
+
+- `POST /api/webhooks/portals/[portal]` with secret/demo auth + rate limit
+- Central `lead-ingest` with UUID/slug/unique-listing account resolution
+- Email/API fallback: `POST /api/portal/leads/ingest`
+- CRM wiring: leads, activities, website_events, notification prefs, sync logs
+- Dedup via webhook event id + external_lead_id; Aura≠NestFind isolation tests
+
+### Later slices (not Phase 3 exit criteria)
+
+- Live partner signature schemes beyond shared secret
+- Phase 4 reporting / attribution dashboards expansion
 
 ### Pre-merge verification gates
 
 1. All three demo dealers continue working.
 2. Aura Estates property never appears in NestFind inventory or portal integrations.
 3. Existing `/site/[slug]` microsites, QR links, and enquiry forms continue working.
+4. Portal leads resolve only to a verified tenant; duplicates do not create extra CRM rows.

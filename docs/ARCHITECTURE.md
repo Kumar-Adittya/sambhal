@@ -162,7 +162,8 @@ Shipped in this repository as a continuous implementation of Phases 1–7 with d
 | Integrations dashboard | `/portal/integrations` |
 | Distribution dashboard | `/portal/distribution` |
 | Portal webhooks | `/api/webhooks/portals/{99acres,housing,magicbricks,justdial,nobroker}` |
-| Adapters | `src/lib/integrations/portals/` |
+| Lead ingest fallback | `/api/portal/leads/ingest` (`webhook` / `email` / `api`) |
+| Adapters + ingest | `src/lib/integrations/portals/` (`lead-ingest.ts`) |
 
 Strategies: authorized REST, XML feed, CSV export, manual workflow. Demo adapters never report live **Published**.
 
@@ -172,7 +173,7 @@ Additive tables (both PGlite `migrations/008_*.sql` and Prisma `20261130120000_p
 ### Breaking-change / regression risks (must verify before merge)
 
 1. **Three demo dealers must keep working** — `aura-estates`, `nestfind`, `sharma-properties` logins, inventory, leads, and microsites. Portal seed is additive via `ensurePortalIntegrations()` and must not wipe dealer data.
-2. **Cross-tenant isolation** — Aura Estates listings must never appear in NestFind inventory or NestFind portal integrations / portal_listings. All portal APIs derive `account_id` from session; listing lookups always include `account_id`; webhook ingest requires `x-sambhal-account-id` (or mapped external listing owned by that tenant).
+2. **Cross-tenant isolation** — Aura Estates listings must never appear in NestFind inventory or NestFind portal integrations / portal_listings. All portal APIs derive `account_id` from session; listing lookups always include `account_id`; webhook ingest resolves tenant via verified UUID, slug, or a *unique* external listing match (ambiguous matches fail closed).
 3. **Microsite continuity** — `/site/[slug]` URLs, QR links, and enquiry forms must keep working. Attribution uses optional `src` / `utm_source` / `qr` query params only; slugs and routes are unchanged.
 4. **Dual migration paths** — never apply Prisma migrations and `migrations/*.sql` together on an empty DB. Prefer one path per database.
 5. **No fake live publications** — Demo Mode → `demo_simulated`; live without partner confirmation → pending, never `published`.

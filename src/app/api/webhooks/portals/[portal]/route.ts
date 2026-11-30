@@ -1,14 +1,26 @@
 import { NextResponse } from "next/server";
-import { ingestPortalLead } from "@/lib/integrations/portals/service";
+import { ingestPortalLead } from "@/lib/integrations/portals/lead-ingest";
 import {
   rateLimitWebhook,
   verifyPortalWebhook,
   webhookAccountHint,
+  webhookAccountSlugHint,
 } from "@/lib/integrations/portals/webhook-auth";
 import { isPortalCode } from "@/lib/integrations/portals/types";
 
 type Ctx = { params: Promise<{ portal: string }> };
 
+/**
+ * Portal lead webhooks:
+ * POST /api/webhooks/portals/99acres
+ * POST /api/webhooks/portals/housing
+ * POST /api/webhooks/portals/magicbricks
+ * POST /api/webhooks/portals/justdial
+ * POST /api/webhooks/portals/nobroker
+ *
+ * Auth: x-sambhal-portal-secret (or demo mode when secret unset)
+ * Tenant: x-sambhal-account-id (UUID) and/or x-sambhal-account-slug
+ */
 export async function POST(request: Request, context: Ctx) {
   const { portal } = await context.params;
   const portalCode = portal === "99acres" ? "99acres" : portal;
@@ -49,15 +61,19 @@ export async function POST(request: Request, context: Ctx) {
     payload,
     headers,
     accountIdHint: webhookAccountHint(request),
+    accountSlugHint: webhookAccountSlugHint(request),
+    channel: "webhook",
   });
 
   if (!result.ok) {
     const status =
-      result.error === "account_unresolved"
+      result.error === "account_unresolved" || result.error === "account_ambiguous"
         ? 422
         : result.error === "normalize_failed"
           ? 400
-          : 400;
+          : result.error === "webhook_unsupported"
+            ? 405
+            : 400;
     return NextResponse.json(result, { status });
   }
 
@@ -66,6 +82,8 @@ export async function POST(request: Request, context: Ctx) {
     duplicate: result.duplicate,
     lead_id: result.leadId,
     event_id: result.eventId,
+    account_id: result.accountId,
+    channel: result.channel,
     demo_auth: auth.demo,
   });
 }
