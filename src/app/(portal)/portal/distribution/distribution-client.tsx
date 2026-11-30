@@ -22,6 +22,7 @@ type ListingOption = {
 type PortalOption = {
   code: string;
   name: string;
+  strategy: string;
   account: { status_label: string; mode: string; can_publish: boolean };
 };
 
@@ -37,14 +38,36 @@ type PortalListing = {
   property_code?: string;
 };
 
+type SyncLog = {
+  id: string;
+  portal_code: string;
+  listing_id: string | null;
+  action: string;
+  status: string;
+  error_message: string | null;
+  created_at: string;
+};
+
+function downloadJson(filename: string, data: unknown) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export function DistributionClient({
   listings,
   portals,
   portalListings,
+  syncLogs,
 }: {
   listings: ListingOption[];
   portals: PortalOption[];
   portalListings: PortalListing[];
+  syncLogs: SyncLog[];
 }) {
   const router = useRouter();
   const [listingId, setListingId] = useState(listings[0]?.id || "");
@@ -52,11 +75,17 @@ export function DistributionClient({
   const [preview, setPreview] = useState<Record<string, unknown> | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [filterListing, setFilterListing] = useState(false);
 
   const selectedListing = useMemo(
     () => listings.find((l) => l.id === listingId) || null,
     [listings, listingId],
   );
+
+  const tracked = useMemo(() => {
+    if (!filterListing || !listingId) return portalListings;
+    return portalListings.filter((row) => row.listing_id === listingId);
+  }, [filterListing, listingId, portalListings]);
 
   function togglePortal(code: string) {
     setSelected((prev) =>
@@ -64,7 +93,9 @@ export function DistributionClient({
     );
   }
 
-  async function call(action: "preview" | "publish" | "update" | "delist" | "retry") {
+  async function call(
+    action: "preview" | "publish" | "update" | "delist" | "retry" | "export",
+  ) {
     setBusy(true);
     setMessage(null);
     try {
@@ -82,12 +113,25 @@ export function DistributionClient({
       if (action === "preview") {
         setPreview(data);
         setMessage("Preview ready — review validation before submitting.");
+      } else if (action === "export") {
+        setPreview(null);
+        const code = selectedListing?.property_code || "listing";
+        downloadJson(`sambhal-portal-export-${code}.json`, {
+          warning: "EXPORT ONLY — not a live portal publication",
+          ...data,
+        });
+        setMessage(
+          "Authorized export downloaded. This file is for partner upload workflows and is not marked Published.",
+        );
+        router.refresh();
       } else {
         setPreview(null);
         const labels = (data.results || [])
           .map(
-            (r: { portal_name: string; status_label: string; demo?: boolean }) =>
-              `${r.portal_name}: ${r.status_label}${r.demo ? " (demo)" : ""}`,
+            (r: { portal_name: string; status_label: string; demo?: boolean; status?: string }) =>
+              `${r.portal_name}: ${r.status_label}${
+                r.demo || r.status === "demo_simulated" ? " (demo — not live)" : ""
+              }`,
           )
           .join(" · ");
         setMessage(labels || "Updated");
@@ -103,6 +147,16 @@ export function DistributionClient({
   const previewRows = Array.isArray((preview as { previews?: unknown })?.previews)
     ? ((preview as { previews: Array<Record<string, unknown>> }).previews)
     : [];
+
+  if (listings.length === 0) {
+    return (
+      <Card>
+        <CardContent className="py-10 text-sm text-[var(--muted)]">
+          No inventory listings yet. Add a property under Inventory before distributing to portals.
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -140,7 +194,7 @@ export function DistributionClient({
               ) : null}
             </div>
             <div className="space-y-2">
-              <Label>Connected portals</Label>
+              <Label>Target portals</Label>
               <div className="flex flex-wrap gap-2">
                 {portals.map((p) => {
                   const on = selected.includes(p.code);
@@ -149,14 +203,16 @@ export function DistributionClient({
                       key={p.code}
                       type="button"
                       onClick={() => togglePortal(p.code)}
-                      className={`rounded-md border px-3 py-1.5 text-xs transition ${
+                      className={`rounded-md border px-3 py-1.5 text-left text-xs transition ${
                         on
                           ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)]"
                           : "border-[var(--line)] text-[var(--muted)]"
                       }`}
                     >
-                      {p.name}
-                      <span className="ml-2 opacity-70">{p.account.status_label}</span>
+                      <span className="font-medium">{p.name}</span>
+                      <span className="mt-0.5 block opacity-70">
+                        {p.account.status_label} · {p.strategy.replaceAll("_", " ")}
+                      </span>
                     </button>
                   );
                 })}
@@ -165,7 +221,10 @@ export function DistributionClient({
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <Button disabled={busy || !listingId || selected.length === 0} onClick={() => call("preview")}>
+            <Button
+              disabled={busy || !listingId || selected.length === 0}
+              onClick={() => call("preview")}
+            >
               Preview & validate
             </Button>
             <Button
@@ -190,6 +249,13 @@ export function DistributionClient({
               Retry failed
             </Button>
             <Button
+              variant="outline"
+              disabled={busy || !listingId || selected.length === 0}
+              onClick={() => call("export")}
+            >
+              Export XML/CSV/manual payload
+            </Button>
+            <Button
               variant="danger"
               disabled={busy || !listingId || selected.length === 0}
               onClick={() => call("delist")}
@@ -199,8 +265,9 @@ export function DistributionClient({
           </div>
 
           <p className="text-xs text-[var(--muted)]">
+            Strategies: REST API, authorized XML feed, authorized CSV export, and manual workflow.
             Demo Mode never shows as “Published”. Live submits stay Publishing Pending until a
-            confirmed partner response exists.
+            confirmed partner response exists. Exports are labeled export-only.
           </p>
         </CardContent>
       </Card>
@@ -212,15 +279,24 @@ export function DistributionClient({
           </CardHeader>
           <CardContent className="space-y-4">
             {previewRows.map((row) => {
-              const issues = (row.validation as { issues?: Array<{ field: string; message: string; severity: string }> })
-                ?.issues;
+              const issues = (
+                row.validation as {
+                  issues?: Array<{ field: string; message: string; severity: string }>;
+                }
+              )?.issues;
               const mapped = (row.validation as { preview?: Record<string, unknown> })?.preview;
               return (
-                <div key={String(row.portal_code)} className="rounded-lg border border-[var(--line)] p-4">
+                <div
+                  key={String(row.portal_code)}
+                  className="rounded-lg border border-[var(--line)] p-4"
+                >
                   <div className="mb-2 flex flex-wrap items-center gap-2">
                     <h3 className="font-medium">{String(row.portal_name)}</h3>
                     <Badge>{String(row.status_label)}</Badge>
                     <Badge tone="default">{String(row.strategy).replaceAll("_", " ")}</Badge>
+                    <Badge tone={row.mode === "demo" ? "brand" : "warning"}>
+                      {String(row.mode)}
+                    </Badge>
                   </div>
                   {issues?.length ? (
                     <ul className="mb-3 space-y-1 text-xs">
@@ -249,8 +325,16 @@ export function DistributionClient({
       ) : null}
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
           <CardTitle className="font-display">Publishing tracker</CardTitle>
+          <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
+            <input
+              type="checkbox"
+              checked={filterListing}
+              onChange={(e) => setFilterListing(e.target.checked)}
+            />
+            Only selected property
+          </label>
         </CardHeader>
         <CardContent>
           <div className="table-wrap">
@@ -266,14 +350,14 @@ export function DistributionClient({
                 </tr>
               </thead>
               <tbody>
-                {portalListings.length === 0 ? (
+                {tracked.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="text-[var(--muted)]">
                       No distribution requests yet.
                     </td>
                   </tr>
                 ) : (
-                  portalListings.map((row) => (
+                  tracked.map((row) => (
                     <tr key={row.id}>
                       <td>
                         <div className="font-medium">{row.title || row.listing_id}</div>
@@ -293,11 +377,66 @@ export function DistributionClient({
                           }
                         >
                           {publishDisplayStatus(row.status as never)}
+                          {row.status === "demo_simulated" ? " · not live" : ""}
                         </Badge>
                       </td>
                       <td className="text-xs">{row.external_listing_id || "—"}</td>
                       <td>{formatDateTime(row.updated_at)}</td>
                       <td className="text-xs text-red-700">{row.last_error || "—"}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="font-display">Recent sync activity</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Portal</th>
+                  <th>Action</th>
+                  <th>Status</th>
+                  <th>Detail</th>
+                </tr>
+              </thead>
+              <tbody>
+                {syncLogs.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="text-[var(--muted)]">
+                      No sync logs yet.
+                    </td>
+                  </tr>
+                ) : (
+                  syncLogs.map((log) => (
+                    <tr key={log.id}>
+                      <td>{formatDateTime(log.created_at)}</td>
+                      <td>{log.portal_code}</td>
+                      <td>{log.action}</td>
+                      <td>
+                        <Badge
+                          tone={
+                            log.status === "failed"
+                              ? "danger"
+                              : log.status === "demo"
+                                ? "brand"
+                                : "default"
+                          }
+                        >
+                          {log.status}
+                        </Badge>
+                      </td>
+                      <td className="text-xs text-[var(--muted)]">
+                        {log.error_message || "—"}
+                      </td>
                     </tr>
                   ))
                 )}

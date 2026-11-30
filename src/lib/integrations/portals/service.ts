@@ -344,6 +344,91 @@ export async function listPortalListings(accountId: string) {
   );
 }
 
+export async function listPortalSyncLogs(accountId: string, limit = 25) {
+  await ensureSeeded();
+  return sql<{
+    id: string;
+    portal_code: PortalCode;
+    listing_id: string | null;
+    action: string;
+    status: string;
+    error_message: string | null;
+    response_meta: Record<string, unknown> | null;
+    created_at: string;
+  }>(
+    `select id, portal_code, listing_id, action, status, error_message, response_meta, created_at
+     from portal_sync_logs
+     where account_id=$1
+     order by created_at desc
+     limit $2`,
+    [accountId, limit],
+  );
+}
+
+/** Authorized XML/CSV/manual export preview — never marks the listing as published. */
+export async function buildDistributionExport(input: {
+  accountId: string;
+  listingId: string;
+  portalCodes: PortalCode[];
+}) {
+  const listing = await sqlOne<Listing>(
+    `select * from listings where account_id=$1 and id=$2`,
+    [input.accountId, input.listingId],
+  );
+  if (!listing) return { error: "listing_not_found" as const };
+
+  await ensurePortalRowsForAccount(input.accountId);
+  const payload = listingToPayload(listing);
+  const exports = [];
+
+  for (const code of input.portalCodes) {
+    const adapter = getPortalAdapter(code);
+    const account = await sqlOne<PortalAccountRow>(
+      `select * from portal_accounts where account_id=$1 and portal_code=$2`,
+      [input.accountId, code],
+    );
+    const validation = await adapter.validateProperty(
+      {
+        accountId: input.accountId,
+        portalCode: code,
+        mode: account?.mode ?? "demo",
+      },
+      payload,
+    );
+    const mapped = adapter.mapProperty(payload);
+    exports.push({
+      portal_code: code,
+      portal_name: adapter.name,
+      strategy: adapter.strategy,
+      mode: account?.mode ?? "demo",
+      demo: (account?.mode ?? "demo") === "demo",
+      validation_ok: validation.ok,
+      issues: validation.issues,
+      mapped,
+      // Explicit label so UI never confuses export with live publication
+      publication_claim: "export_only_not_published" as const,
+      note:
+        adapter.strategy === "csv_export"
+          ? "Authorized CSV export payload for manual partner upload. Not published."
+          : adapter.strategy === "xml_feed"
+            ? "Authorized XML/feed mapping for partner submission. Not published."
+            : "Manual workflow payload. Not a live portal publication.",
+    });
+
+    await writeSyncLog({
+      accountId: input.accountId,
+      portalCode: code,
+      listingId: input.listingId,
+      action: "export",
+      status: account?.mode === "demo" ? "demo" : "pending",
+      requestMeta: { strategy: adapter.strategy },
+      responseMeta: { publication_claim: "export_only_not_published" },
+    });
+  }
+
+  return { listing, exports };
+}
+
 export async function previewDistribution(input: {
   accountId: string;
   listingId: string;
@@ -438,7 +523,29 @@ export async function submitDistribution(input: {
     };
 
     let outcome;
-    if (input.action === "delist") {
+    if (input.action === "retry") {
+      // Retry only failed (or pending) rows; skip portals with no prior attempt.
+      if (!existing) {
+        outcome = {
+          ok: false,
+          demo: portalAccount.mode === "demo",
+          status: "failed" as PortalPublishStatus,
+          message: "Nothing to retry — submit a publishing request first.",
+        };
+      } else if (existing.status !== "failed" && !existing.status.includes("pending")) {
+        outcome = {
+          ok: true,
+          demo: portalAccount.mode === "demo" || existing.status === "demo_simulated",
+          status: existing.status,
+          externalListingId: existing.external_listing_id ?? undefined,
+          message: `Skipped retry — current status is ${publishDisplayStatus(existing.status)}.`,
+        };
+      } else if (existing.external_listing_id && adapter.capabilities.updateProperty) {
+        outcome = await adapter.updateProperty(ctx, payload, existing.external_listing_id);
+      } else {
+        outcome = await adapter.publishProperty(ctx, payload);
+      }
+    } else if (input.action === "delist") {
       if (!existing?.external_listing_id) {
         outcome = {
           ok: false,
@@ -449,11 +556,15 @@ export async function submitDistribution(input: {
       } else {
         outcome = await adapter.removeProperty(ctx, existing.external_listing_id);
       }
-    } else if (
-      (input.action === "update" || input.action === "retry") &&
-      existing?.external_listing_id
-    ) {
+    } else if (input.action === "update" && existing?.external_listing_id) {
       outcome = await adapter.updateProperty(ctx, payload, existing.external_listing_id);
+    } else if (input.action === "update") {
+      outcome = {
+        ok: false,
+        demo: portalAccount.mode === "demo",
+        status: "failed" as PortalPublishStatus,
+        message: "No existing portal listing to update — publish first.",
+      };
     } else {
       outcome = await adapter.publishProperty(ctx, payload);
     }

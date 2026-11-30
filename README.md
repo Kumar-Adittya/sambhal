@@ -101,7 +101,7 @@ See [Database — Prisma & legacy SQL](#database--prisma--legacy-sql) and [`pris
 | Onboarding | `/portal/onboarding` | Resume-friendly wizard (profile, microsite, inventory) |
 | Inventory | `/portal/properties` | CRUD listings; source = manual / sheet / csv |
 | Portal Integrations | `/portal/integrations` | Phase 1 foundation: connect 99acres / Housing / Magicbricks / Justdial / NoBroker (demo or pending live). See `docs/PHASE1_PORTAL_INTEGRATIONS.md` |
-| Distribution | `/portal/distribution` | Multi-portal publish / update / delist / retry with validation |
+| Distribution | `/portal/distribution` | Phase 2: multi-portal preview / publish / update / delist / retry / authorized export. See `docs/PHASE2_PORTAL_DISTRIBUTION.md` |
 | Leads CRM | `/portal/leads` | Pipeline, scoring, portal source filters, external IDs, duplicates |
 | WhatsApp Inbox | `/portal/inbox` | Conversations + reply UI |
 | Automations | `/portal/automations` | Standard rule catalog, explained executions |

@@ -46,9 +46,16 @@ See [`docs/PHASE1_PORTAL_INTEGRATIONS.md`](./PHASE1_PORTAL_INTEGRATIONS.md).
 - Integration tests: `npm run test:portals`
 - No fake live publication statuses
 
-### Later slices (present on branch; not Phase 1 exit criteria)
+### Phase 2 — distribution (complete)
 
-- `/portal/distribution`
+See [`docs/PHASE2_PORTAL_DISTRIBUTION.md`](./PHASE2_PORTAL_DISTRIBUTION.md).
+
+- `/portal/distribution` preview / publish / update / delist / retry / authorized export
+- Publishing tracker + sync activity
+- Integration tests cover no fake `published` + cross-tenant listing denial
+
+### Later slices (not Phase 2 exit criteria)
+
 - Webhooks under `/api/webhooks/portals/*`
 - Lead CRM source filters / microsite attribution
 

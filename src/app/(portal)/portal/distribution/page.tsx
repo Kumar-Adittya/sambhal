@@ -1,14 +1,19 @@
-import { listPortalIntegrations, listPortalListings } from "@/lib/integrations/portals/service";
+import {
+  listPortalIntegrations,
+  listPortalListings,
+  listPortalSyncLogs,
+} from "@/lib/integrations/portals/service";
 import { getListings } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
 import { DistributionClient } from "./distribution-client";
 
 export default async function PortalDistributionPage() {
   const { account } = await getDealerContext();
-  const [listings, portals, portalListings] = await Promise.all([
+  const [listings, portals, portalListings, syncLogs] = await Promise.all([
     getListings(account.id),
     listPortalIntegrations(account.id),
     listPortalListings(account.id),
+    listPortalSyncLogs(account.id, 30),
   ]);
 
   return (
@@ -16,8 +21,9 @@ export default async function PortalDistributionPage() {
       <div>
         <h1 className="font-display text-3xl text-[var(--brand)]">Property distribution</h1>
         <p className="mt-1 max-w-3xl text-sm text-[var(--muted)]">
-          Select a property, choose connected portals, validate portal-specific fields, then submit
-          publish / update / delist requests. Tenant isolation is enforced by account session.
+          Select a property, choose portals, validate portal-specific fields, then submit publish /
+          update / delist / retry requests or authorized XML/CSV/manual exports. Demo Mode never
+          claims a live publication.
         </p>
       </div>
       <DistributionClient
@@ -33,6 +39,7 @@ export default async function PortalDistributionPage() {
         portals={portals.map((p) => ({
           code: p.code,
           name: p.name,
+          strategy: p.strategy,
           account: {
             status_label: p.account.status_label,
             mode: p.account.mode,
@@ -40,6 +47,7 @@ export default async function PortalDistributionPage() {
           },
         }))}
         portalListings={portalListings}
+        syncLogs={syncLogs}
       />
     </div>
   );

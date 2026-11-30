@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import {
+  buildDistributionExport,
   listPortalListings,
+  listPortalSyncLogs,
   parsePortalCodes,
   previewDistribution,
   submitDistribution,
@@ -11,11 +13,16 @@ import { getDealerContext } from "@/lib/session";
 
 export async function GET() {
   const { account } = await getDealerContext();
-  const [listings, portalListings] = await Promise.all([
+  const [listings, portalListings, syncLogs] = await Promise.all([
     getListings(account.id),
     listPortalListings(account.id),
+    listPortalSyncLogs(account.id, 30),
   ]);
-  return NextResponse.json({ listings, portal_listings: portalListings });
+  return NextResponse.json({
+    listings,
+    portal_listings: portalListings,
+    sync_logs: syncLogs,
+  });
 }
 
 export async function POST(request: Request) {
@@ -42,6 +49,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: preview.error }, { status: 404 });
     }
     return NextResponse.json(preview);
+  }
+
+  if (action === "export") {
+    const exported = await buildDistributionExport({
+      accountId: account.id,
+      listingId,
+      portalCodes,
+    });
+    if ("error" in exported) {
+      return NextResponse.json({ error: exported.error }, { status: 404 });
+    }
+    return NextResponse.json(exported);
   }
 
   if (!["publish", "update", "delist", "retry"].includes(action)) {
