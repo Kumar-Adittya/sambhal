@@ -121,7 +121,7 @@ export function DistributionClient({
           ...data,
         });
         setMessage(
-          "Authorized export downloaded. This file is for partner upload workflows and is not marked Published.",
+        "Authorized export downloaded. This file is for partner upload workflows and is not marked Published.",
         );
         router.refresh();
       } else {
@@ -151,7 +151,7 @@ export function DistributionClient({
   if (listings.length === 0) {
     return (
       <Card>
-        <CardContent className="py-10 text-sm text-[var(--muted)]">
+        <CardContent className="py-10 text-sm text-muted-foreground">
           No inventory listings yet. Add a property under Inventory before distributing to portals.
         </CardContent>
       </Card>
@@ -161,14 +161,14 @@ export function DistributionClient({
   return (
     <div className="space-y-5">
       {message ? (
-        <p className="rounded-md border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-sm">
+        <p className="rounded-md border border-border bg-muted px-3 py-2 text-sm">
           {message}
         </p>
       ) : null}
 
       <Card>
         <CardHeader>
-          <CardTitle className="font-display">Publish property to portals</CardTitle>
+          <CardTitle>Publish property to portals</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 lg:grid-cols-2">
@@ -176,7 +176,7 @@ export function DistributionClient({
               <Label htmlFor="listing">Property</Label>
               <select
                 id="listing"
-                className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
+                className="flex h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
                 value={listingId}
                 onChange={(e) => setListingId(e.target.value)}
               >
@@ -187,7 +187,7 @@ export function DistributionClient({
                 ))}
               </select>
               {selectedListing ? (
-                <p className="text-xs text-[var(--muted)]">
+                <p className="text-xs text-muted-foreground">
                   {selectedListing.locality}, {selectedListing.city} ·{" "}
                   {formatInr(Number(selectedListing.price))}
                 </p>
@@ -205,8 +205,8 @@ export function DistributionClient({
                       onClick={() => togglePortal(p.code)}
                       className={`rounded-md border px-3 py-1.5 text-left text-xs transition ${
                         on
-                          ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)]"
-                          : "border-[var(--line)] text-[var(--muted)]"
+                          ? "border-primary bg-brand-soft text-primary"
+                          : "border-border text-muted-foreground"
                       }`}
                     >
                       <span className="font-medium">{p.name}</span>
@@ -264,7 +264,7 @@ export function DistributionClient({
             </Button>
           </div>
 
-          <p className="text-xs text-[var(--muted)]">
+          <p className="text-xs text-muted-foreground">
             Strategies: REST API, authorized XML feed, authorized CSV export, and manual workflow.
             Demo Mode never shows as “Published”. Live submits stay Publishing Pending until a
             confirmed partner response exists. Exports are labeled export-only.
@@ -275,7 +275,7 @@ export function DistributionClient({
       {previewRows.length > 0 ? (
         <Card>
           <CardHeader>
-            <CardTitle className="font-display">Portal-specific preview</CardTitle>
+            <CardTitle>Portal-specific preview</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             {previewRows.map((row) => {
@@ -288,7 +288,7 @@ export function DistributionClient({
               return (
                 <div
                   key={String(row.portal_code)}
-                  className="rounded-lg border border-[var(--line)] p-4"
+                  className="rounded-lg border border-border p-4"
                 >
                   <div className="mb-2 flex flex-wrap items-center gap-2">
                     <h3 className="font-medium">{String(row.portal_name)}</h3>
@@ -304,7 +304,7 @@ export function DistributionClient({
                         <li
                           key={`${issue.field}-${issue.message}`}
                           className={
-                            issue.severity === "error" ? "text-red-700" : "text-amber-700"
+                            issue.severity === "error" ? "text-destructive" : "text-warning"
                           }
                         >
                           {issue.field}: {issue.message}
@@ -312,9 +312,9 @@ export function DistributionClient({
                       ))}
                     </ul>
                   ) : (
-                    <p className="mb-3 text-xs text-emerald-700">No blocking validation errors.</p>
+                    <p className="mb-3 text-xs text-success">No blocking validation errors.</p>
                   )}
-                  <pre className="max-h-56 overflow-auto rounded-md bg-[var(--surface-2)] p-3 text-[11px] leading-relaxed">
+                  <pre className="max-h-56 overflow-auto rounded-md bg-muted p-3 text-[11px] leading-relaxed">
                     {JSON.stringify(mapped ?? {}, null, 2)}
                   </pre>
                 </div>
@@ -326,8 +326,8 @@ export function DistributionClient({
 
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-          <CardTitle className="font-display">Publishing tracker</CardTitle>
-          <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
+          <CardTitle>Publishing tracker</CardTitle>
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
             <input
               type="checkbox"
               checked={filterListing}
@@ -352,7 +352,7 @@ export function DistributionClient({
               <tbody>
                 {tracked.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="text-[var(--muted)]">
+                    <td colSpan={6} className="text-muted-foreground">
                       No distribution requests yet.
                     </td>
                   </tr>
@@ -361,7 +361,7 @@ export function DistributionClient({
                     <tr key={row.id}>
                       <td>
                         <div className="font-medium">{row.title || row.listing_id}</div>
-                        <div className="text-xs text-[var(--muted)]">{row.property_code}</div>
+                        <div className="text-xs text-muted-foreground">{row.property_code}</div>
                       </td>
                       <td>{row.portal_code}</td>
                       <td>
@@ -382,7 +382,7 @@ export function DistributionClient({
                       </td>
                       <td className="text-xs">{row.external_listing_id || "—"}</td>
                       <td>{formatDateTime(row.updated_at)}</td>
-                      <td className="text-xs text-red-700">{row.last_error || "—"}</td>
+                      <td className="text-xs text-destructive">{row.last_error || "—"}</td>
                     </tr>
                   ))
                 )}
@@ -394,7 +394,7 @@ export function DistributionClient({
 
       <Card>
         <CardHeader>
-          <CardTitle className="font-display">Recent sync activity</CardTitle>
+          <CardTitle>Recent sync activity</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="table-wrap">
@@ -411,7 +411,7 @@ export function DistributionClient({
               <tbody>
                 {syncLogs.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="text-[var(--muted)]">
+                    <td colSpan={5} className="text-muted-foreground">
                       No sync logs yet.
                     </td>
                   </tr>
@@ -434,7 +434,7 @@ export function DistributionClient({
                           {log.status}
                         </Badge>
                       </td>
-                      <td className="text-xs text-[var(--muted)]">
+                      <td className="text-xs text-muted-foreground">
                         {log.error_message || "—"}
                       </td>
                     </tr>

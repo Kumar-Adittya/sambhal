@@ -48,7 +48,7 @@ export function LeadActions({ id, status }: { id: string; status: string }) {
           id="status"
           name="status"
           defaultValue={status}
-          className="mt-1 flex h-10 w-full rounded-md border border-[var(--border)] px-3 text-sm"
+          className="mt-1 flex h-10 w-full rounded-md border border-border px-3 text-sm"
         >
           {STATUSES.map((s) => (
             <option key={s} value={s}>
@@ -63,7 +63,7 @@ export function LeadActions({ id, status }: { id: string; status: string }) {
           id="note"
           name="note"
           rows={3}
-          className="mt-1 w-full rounded-md border border-[var(--border)] px-3 py-2 text-sm"
+          className="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm"
           placeholder="Optional activity note"
         />
       </div>

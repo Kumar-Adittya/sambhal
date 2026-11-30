@@ -90,7 +90,7 @@ export function IntegrationsClient({ portals }: { portals: IntegrationCard[] }) 
   return (
     <div className="space-y-5">
       {message ? (
-        <p className="rounded-md border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-sm">
+        <p className="rounded-md border border-border bg-muted px-3 py-2 text-sm">
           {message}
         </p>
       ) : null}
@@ -100,11 +100,11 @@ export function IntegrationsClient({ portals }: { portals: IntegrationCard[] }) 
           const c = creds[portal.code] || { email: "", apiKey: "" };
           return (
             <Card key={portal.code} className="overflow-hidden">
-              <CardHeader className="space-y-3 border-b border-[var(--line)] bg-[var(--surface-2)]/40">
+              <CardHeader className="space-y-3 border-b border-border bg-muted/40">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <CardTitle className="font-display text-2xl">{portal.name}</CardTitle>
-                    <p className="mt-1 text-xs text-[var(--muted)]">
+                    <CardTitle className="text-lg font-semibold tracking-tight">{portal.name}</CardTitle>
+                    <p className="mt-1 text-xs text-muted-foreground">
                       Strategy: {portal.strategy.replaceAll("_", " ")} ·{" "}
                       <a
                         href={portal.website}
@@ -124,33 +124,33 @@ export function IntegrationsClient({ portals }: { portals: IntegrationCard[] }) 
               <CardContent className="space-y-4 pt-4 text-sm">
                 <div className="grid gap-2 sm:grid-cols-2">
                   <div>
-                    <p className="text-[var(--muted)]">API availability</p>
+                    <p className="text-muted-foreground">API availability</p>
                     <p className="font-medium">
                       {portal.account.api_available ? "Available (partner)" : "Not live"}
                     </p>
                   </div>
                   <div>
-                    <p className="text-[var(--muted)]">Account</p>
+                    <p className="text-muted-foreground">Account</p>
                     <p className="font-medium">
                       {portal.account.account_label ||
                         portal.account.credentials_hint ||
-                        "—"}
+                      "—"}
                     </p>
                   </div>
                   <div>
-                    <p className="text-[var(--muted)]">Publish permission</p>
+                    <p className="text-muted-foreground">Publish permission</p>
                     <p className="font-medium">
                       {portal.account.can_publish ? "Enabled" : "Disabled / pending"}
                     </p>
                   </div>
                   <div>
-                    <p className="text-[var(--muted)]">Lead sync permission</p>
+                    <p className="text-muted-foreground">Lead sync permission</p>
                     <p className="font-medium">
                       {portal.account.can_sync_leads ? "Enabled" : "Disabled"}
                     </p>
                   </div>
                   <div>
-                    <p className="text-[var(--muted)]">Last sync</p>
+                    <p className="text-muted-foreground">Last sync</p>
                     <p className="font-medium">
                       {portal.account.last_sync_at
                         ? formatDateTime(portal.account.last_sync_at)
@@ -158,29 +158,29 @@ export function IntegrationsClient({ portals }: { portals: IntegrationCard[] }) 
                     </p>
                   </div>
                   <div>
-                    <p className="text-[var(--muted)]">Mode</p>
+                    <p className="text-muted-foreground">Mode</p>
                     <p className="font-medium capitalize">{portal.account.mode}</p>
                   </div>
                 </div>
 
-                <p className="rounded-md bg-[var(--brand-soft)]/50 px-3 py-2 text-xs leading-relaxed text-[var(--brand)]">
+                <p className="rounded-md bg-brand-soft/50 px-3 py-2 text-xs leading-relaxed text-primary">
                   {portal.apiAvailabilityNote}
                 </p>
 
                 {portal.account.last_error ? (
-                  <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
+                  <p className="rounded-md bg-destructive-soft px-3 py-2 text-xs text-destructive">
                     Integration error: {portal.account.last_error}
                   </p>
                 ) : null}
 
-                <details className="rounded-md border border-[var(--line)] px-3 py-2">
+                <details className="rounded-md border border-border px-3 py-2">
                   <summary className="cursor-pointer font-medium">Setup instructions</summary>
-                  <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs text-[var(--muted)]">
+                  <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs text-muted-foreground">
                     {portal.setupInstructions.map((step) => (
                       <li key={step}>{step}</li>
                     ))}
                   </ol>
-                  <p className="mt-2 text-xs text-[var(--muted)]">
+                  <p className="mt-2 text-xs text-muted-foreground">
                     Webhook: <code>/api/webhooks/portals/{portal.code}</code>
                   </p>
                 </details>

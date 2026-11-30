@@ -17,10 +17,10 @@ export default async function PortalDistributionPage() {
   ]);
 
   return (
-    <div className="space-y-5 animate-rise">
+    <div className="space-y-6">
       <div>
-        <h1 className="font-display text-3xl text-[var(--brand)]">Property distribution</h1>
-        <p className="mt-1 max-w-3xl text-sm text-[var(--muted)]">
+        <h1 className="text-2xl font-semibold leading-8 tracking-tight">Distribution</h1>
+        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
           Select a property, choose portals, validate portal-specific fields, then submit publish /
           update / delist / retry requests or authorized XML/CSV/manual exports. Demo Mode never
           claims a live publication.

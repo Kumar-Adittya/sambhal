@@ -19,9 +19,9 @@ export default async function LeadDetailPage({
   const activities = await getLeadActivities(account.id, id);
 
   return (
-    <div className="space-y-5 animate-rise">
+    <div className="space-y-6">
       <div>
-        <Link href="/portal/leads" className="text-sm text-[var(--muted-foreground)] hover:underline">
+        <Link href="/portal/leads" className="text-sm text-muted-foreground hover:underline">
           ← Leads
         </Link>
         <div className="mt-2 flex flex-wrap items-center gap-3">
@@ -31,7 +31,7 @@ export default async function LeadDetailPage({
           </Badge>
           <Badge>{lead.status.replaceAll("_", " ")}</Badge>
         </div>
-        <p className="mt-1 text-sm text-[var(--muted-foreground)]">
+        <p className="mt-1 text-sm text-muted-foreground">
           {lead.mobile}
           {lead.email ? ` · ${lead.email}` : ""} · source {lead.source}
           {lead.duplicate_of ? " · duplicate enquiry" : ""}
@@ -41,7 +41,7 @@ export default async function LeadDetailPage({
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle className="font-display">Lead details</CardTitle>
+            <CardTitle>Lead details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-3 text-sm md:grid-cols-2">
             <div>
@@ -65,11 +65,11 @@ export default async function LeadDetailPage({
               <p className="font-medium capitalize">{lead.intent || "—"}</p>
             </div>
             <div>
-              <p className="text-[var(--muted-foreground)]">Preferred location</p>
+              <p className="text-muted-foreground">Preferred location</p>
               <p className="font-medium">{lead.preferred_location || "—"}</p>
             </div>
             <div>
-              <p className="text-[var(--muted-foreground)]">Budget</p>
+              <p className="text-muted-foreground">Budget</p>
               <p className="font-medium">
                 {lead.budget_min || lead.budget_max
                   ? `${formatInr(Number(lead.budget_min || 0))} – ${formatInr(Number(lead.budget_max || 0))}`
@@ -77,20 +77,20 @@ export default async function LeadDetailPage({
               </p>
             </div>
             <div>
-              <p className="text-[var(--muted-foreground)]">Created</p>
+              <p className="text-muted-foreground">Created</p>
               <p className="font-medium">{formatDateTime(lead.created_at)}</p>
             </div>
             <div className="md:col-span-2">
-              <p className="text-[var(--muted-foreground)]">Message</p>
+              <p className="text-muted-foreground">Message</p>
               <p className="font-medium">{lead.message || "—"}</p>
             </div>
-            <div className="md:col-span-2 rounded-lg bg-[var(--brand-soft)] p-3">
-              <p className="text-xs font-medium text-[var(--primary)]">Score explanation</p>
+            <div className="md:col-span-2 rounded-lg bg-brand-soft p-3">
+              <p className="text-xs font-medium text-primary">Score explanation</p>
               <p className="mt-1 text-sm">{lead.score_explanation || "No signals yet"}</p>
             </div>
             {lead.whatsapp_number || lead.mobile ? (
               <a
-                className="text-[var(--primary)] underline"
+                className="text-primary underline"
                 href={whatsappLink(lead.whatsapp_number || lead.mobile, `Hi ${lead.name}, following up on your property enquiry.`)}
                 target="_blank"
                 rel="noreferrer"
@@ -103,7 +103,7 @@ export default async function LeadDetailPage({
 
         <Card>
           <CardHeader>
-            <CardTitle className="font-display">Update</CardTitle>
+            <CardTitle>Update</CardTitle>
           </CardHeader>
           <CardContent>
             <LeadActions id={lead.id} status={lead.status} />
@@ -113,7 +113,7 @@ export default async function LeadDetailPage({
 
       <Card>
         <CardHeader>
-          <CardTitle className="font-display">
+          <CardTitle>
             {["99acres", "housing", "magicbricks", "justdial", "nobroker"].includes(lead.source)
               ? "Portal enquiry timeline"
               : "Activity timeline"}
@@ -121,13 +121,13 @@ export default async function LeadDetailPage({
         </CardHeader>
         <CardContent className="space-y-3">
           {activities.length === 0 ? (
-            <p className="text-sm text-[var(--muted-foreground)]">No activities yet.</p>
+            <p className="text-sm text-muted-foreground">No activities yet.</p>
           ) : (
             activities.map((a) => (
-              <div key={a.id} className="border-l-2 border-[var(--primary)] pl-3">
+              <div key={a.id} className="border-l-2 border-primary pl-3">
                 <p className="text-sm font-medium capitalize">{a.activity_type.replaceAll("_", " ")}</p>
-                <p className="text-sm text-[var(--muted-foreground)]">{a.body}</p>
-                <p className="text-xs text-[var(--muted-foreground)]">{formatDateTime(a.created_at)}</p>
+                <p className="text-sm text-muted-foreground">{a.body}</p>
+                <p className="text-xs text-muted-foreground">{formatDateTime(a.created_at)}</p>
               </div>
             ))
           )}

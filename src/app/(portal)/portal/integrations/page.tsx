@@ -7,10 +7,10 @@ export default async function PortalIntegrationsPage() {
   const portals = await listPortalIntegrations(account.id);
 
   return (
-    <div className="space-y-5 animate-rise">
+    <div className="space-y-6">
       <div>
-        <h1 className="font-display text-3xl text-[var(--brand)]">Portal integrations</h1>
-        <p className="mt-1 max-w-3xl text-sm text-[var(--muted)]">
+        <h1 className="text-2xl font-semibold leading-8 tracking-tight">Integrations</h1>
+        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
           Connect 99acres, Housing.com, Magicbricks, Justdial, and NoBroker. Demo Mode uses
           simulated adapters only — it never reports a real portal publication.
         </p>

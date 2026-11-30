@@ -36,6 +36,11 @@ export const SOURCE_LABEL: Record<string, string> = {
   csv: "CSV import",
   sheet: "Google Sheet",
   campaign: "Campaign",
+  "99acres": "99acres",
+  housing: "Housing.com",
+  magicbricks: "Magicbricks",
+  justdial: "Justdial",
+  nobroker: "NoBroker",
 };
 
 export function sourceLabel(source: string | null | undefined) {
