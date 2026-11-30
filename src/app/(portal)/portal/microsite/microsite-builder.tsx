@@ -89,7 +89,7 @@ export function MicrositeBuilder({
     >
       <div className="md:col-span-2">
         <Label>Template</Label>
-        <p className="mt-1 text-xs text-[var(--muted)]">
+        <p className="mt-1 text-xs text-[var(--muted-foreground)]">
           Use the eye icon to preview style and theme. Switching template only updates
           presentation — inventory stays intact.
         </p>
@@ -99,8 +99,8 @@ export function MicrositeBuilder({
               key={t.id}
               className={`relative rounded-xl border p-3 text-left ${
                 templateId === t.id
-                  ? "border-[var(--brand)] bg-[var(--brand-soft)]"
-                  : "border-[var(--line)] bg-white"
+                  ? "border-[var(--primary)] bg-[var(--brand-soft)]"
+                  : "border-[var(--border)] bg-white"
               }`}
             >
               <div className="absolute right-2 top-2 z-10">
@@ -116,7 +116,7 @@ export function MicrositeBuilder({
               >
                 <MicrositeTemplateMiniPreview templateId={t.id} />
                 <p className="mt-3 font-semibold">{t.name}</p>
-                <p className="mt-1 text-sm text-[var(--muted)]">{t.description}</p>
+                <p className="mt-1 text-sm text-[var(--muted-foreground)]">{t.description}</p>
               </button>
             </div>
           ))}
@@ -126,7 +126,7 @@ export function MicrositeBuilder({
           href={previewPath}
           target="_blank"
           rel="noreferrer"
-          className="mt-3 inline-block text-sm text-[var(--brand)] underline"
+          className="mt-3 inline-block text-sm text-[var(--primary)] underline"
         >
           Open live microsite preview →
         </a>
@@ -164,7 +164,7 @@ export function MicrositeBuilder({
           name="about_text"
           rows={3}
           defaultValue={initial.about_text || ""}
-          className="mt-1 w-full rounded-md border border-[var(--line)] px-3 py-2 text-sm"
+          className="mt-1 w-full rounded-md border border-[var(--border)] px-3 py-2 text-sm"
         />
       </div>
       <div>
@@ -213,7 +213,7 @@ export function MicrositeBuilder({
         <Button type="submit" disabled={pending}>
           {pending ? "Saving…" : "Save microsite"}
         </Button>
-        {msg ? <p className="text-sm text-[var(--brand)]">{msg}</p> : null}
+        {msg ? <p className="text-sm text-[var(--primary)]">{msg}</p> : null}
       </div>
     </form>
   );

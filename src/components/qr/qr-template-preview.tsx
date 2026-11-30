@@ -67,7 +67,7 @@ export function QrTemplateMiniPreview({ templateId }: { templateId: string }) {
           <div className="h-2 w-16 rounded-sm" style={{ background: theme.accent }} />
           <div className="h-1.5 w-12 rounded-sm" style={{ background: theme.soft }} />
         </div>
-        <div className="h-8 w-8 rounded-sm border border-[var(--line)] p-0.5">
+        <div className="h-8 w-8 rounded-sm border border-[var(--border)] p-0.5">
           <div className="h-full w-full" style={{ background: theme.accent }} />
         </div>
       </div>
@@ -78,7 +78,7 @@ export function QrTemplateMiniPreview({ templateId }: { templateId: string }) {
 export function QrTemplatePreviewSheet({ templateId }: { templateId: string }) {
   const theme = getQrTemplate(templateId);
   return (
-    <div className="overflow-hidden rounded-xl border border-[var(--line)] bg-white shadow-lg">
+    <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-white shadow-lg">
       <div className="px-5 py-4 text-white" style={{ background: theme.accent }}>
         <p className="text-xs uppercase tracking-[0.18em] opacity-80">QR poster template</p>
         <h3 className="mt-1 font-display text-2xl">{theme.name}</h3>
@@ -106,8 +106,8 @@ export function QrTemplatePreviewSheet({ templateId }: { templateId: string }) {
             </div>
           ))}
         </div>
-        <p className="text-sm text-[var(--muted)]">{theme.blurb}</p>
-        <p className="text-xs text-[var(--muted)]">Best for: {theme.bestFor}</p>
+        <p className="text-sm text-[var(--muted-foreground)]">{theme.blurb}</p>
+        <p className="text-xs text-[var(--muted-foreground)]">Best for: {theme.bestFor}</p>
       </div>
     </div>
   );
@@ -149,18 +149,18 @@ export function QrTemplatePreviewModal({
       onClick={onClose}
     >
       <div
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-[var(--surface)] p-4 shadow-2xl"
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-[var(--card)] p-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs uppercase tracking-wide text-[var(--muted)]">Template preview</p>
-            <h2 className="font-display text-xl text-[var(--brand)]">{theme.name}</h2>
+            <p className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">Template preview</p>
+            <h2 className="font-display text-xl text-[var(--primary)]">{theme.name}</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md px-2 py-1 text-sm text-[var(--muted)] hover:bg-[var(--surface-2)]"
+            className="rounded-md px-2 py-1 text-sm text-[var(--muted-foreground)] hover:bg-[var(--muted)]"
           >
             Close
           </button>
@@ -170,14 +170,14 @@ export function QrTemplatePreviewModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md border border-[var(--line)] px-4 py-2 text-sm"
+            className="rounded-md border border-[var(--border)] px-4 py-2 text-sm"
           >
             Keep browsing
           </button>
           <button
             type="button"
             onClick={onUse}
-            className="rounded-md bg-[var(--brand)] px-4 py-2 text-sm text-white"
+            className="rounded-md bg-[var(--primary)] px-4 py-2 text-sm text-white"
           >
             Use this template
           </button>
@@ -216,8 +216,8 @@ export function QrTemplatePicker({
               }}
               className={`cursor-pointer rounded-lg border p-2 text-left transition ${
                 selected
-                  ? "border-[var(--brand)] bg-[var(--brand-soft)]"
-                  : "border-[var(--line)] hover:border-[var(--brand)]"
+                  ? "border-[var(--primary)] bg-[var(--brand-soft)]"
+                  : "border-[var(--border)] hover:border-[var(--primary)]"
               }`}
             >
               <div className="mb-2 flex items-start justify-between gap-1">
@@ -230,13 +230,13 @@ export function QrTemplatePicker({
                     e.stopPropagation();
                     setPreviewId(theme.id);
                   }}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--line)] bg-white/90 text-[var(--ink)] shadow-sm hover:bg-[var(--brand-soft)] hover:text-[var(--brand)]"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] bg-white/90 text-[var(--foreground)] shadow-sm hover:bg-[var(--brand-soft)] hover:text-[var(--primary)]"
                 >
                   <Eye className="h-4 w-4" />
                 </button>
               </div>
               <QrTemplateMiniPreview templateId={theme.id} />
-              <p className="mt-2 text-[11px] text-[var(--muted)]">{theme.blurb}</p>
+              <p className="mt-2 text-[11px] text-[var(--muted-foreground)]">{theme.blurb}</p>
             </div>
           );
         })}

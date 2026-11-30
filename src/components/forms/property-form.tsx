@@ -88,7 +88,7 @@ export function PropertyForm({
           id="listing_type"
           name="listing_type"
           defaultValue={initial?.listing_type || "sell"}
-          className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
+          className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
         >
           <option value="sell">Sell</option>
           <option value="buy">Buy</option>
@@ -102,7 +102,7 @@ export function PropertyForm({
           id="category"
           name="category"
           defaultValue={initial?.category || "residential"}
-          className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
+          className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
         >
           <option value="residential">Residential</option>
           <option value="commercial">Commercial</option>
@@ -147,7 +147,7 @@ export function PropertyForm({
           id="availability"
           name="availability"
           defaultValue={initial?.availability || "available"}
-          className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
+          className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
         >
           <option value="available">Available</option>
           <option value="ready_to_move">Ready to move</option>
@@ -178,7 +178,7 @@ export function PropertyForm({
           name="description"
           rows={4}
           defaultValue={initial?.description ?? ""}
-          className="w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm"
+          className="w-full rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm"
         />
       </div>
       {error ? <p className="md:col-span-2 text-sm text-red-600">{error}</p> : null}

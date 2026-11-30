@@ -23,8 +23,8 @@ export default async function SettingsPage() {
   return (
     <div className="space-y-6 animate-rise">
       <div>
-        <h1 className="font-display text-3xl text-[var(--ink)]">Settings</h1>
-        <p className="text-[var(--muted)]">Account, WhatsApp, and workspace preferences.</p>
+        <h1 className="font-display text-3xl text-[var(--foreground)]">Settings</h1>
+        <p className="text-[var(--muted-foreground)]">Account, WhatsApp, and workspace preferences.</p>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -37,16 +37,16 @@ export default async function SettingsPage() {
           </CardHeader>
           <CardContent className="space-y-2 text-sm">
             <p>
-              <span className="text-[var(--muted)]">Slug:</span> {account.slug}
+              <span className="text-[var(--muted-foreground)]">Slug:</span> {account.slug}
             </p>
             <p>
-              <span className="text-[var(--muted)]">Product:</span> {account.product_name}
+              <span className="text-[var(--muted-foreground)]">Product:</span> {account.product_name}
             </p>
             <p>
-              <span className="text-[var(--muted)]">Demo:</span> {account.is_demo ? "yes" : "no"}
+              <span className="text-[var(--muted-foreground)]">Demo:</span> {account.is_demo ? "yes" : "no"}
             </p>
             <p>
-              <span className="text-[var(--muted)]">Owner email:</span>{" "}
+              <span className="text-[var(--muted-foreground)]">Owner email:</span>{" "}
               {account.owner_email || "—"}
             </p>
           </CardContent>
@@ -64,7 +64,7 @@ export default async function SettingsPage() {
               </Badge>
             </p>
             <p>Display number: {wa?.display_number || "—"}</p>
-            <p className="text-[var(--muted)]">
+            <p className="text-[var(--muted-foreground)]">
               Tokens are stored encrypted server-side and never returned to the browser.
             </p>
           </CardContent>
@@ -98,8 +98,8 @@ export default async function SettingsPage() {
         <CardHeader>
           <CardTitle>Config snapshot</CardTitle>
         </CardHeader>
-        <CardContent className="text-sm text-[var(--muted)]">
-          <pre className="overflow-x-auto rounded-lg bg-[var(--surface-2)] p-3 text-xs">
+        <CardContent className="text-sm text-[var(--muted-foreground)]">
+          <pre className="overflow-x-auto rounded-lg bg-[var(--muted)] p-3 text-xs">
             {JSON.stringify(
               {
                 business_type: config?.business_type,

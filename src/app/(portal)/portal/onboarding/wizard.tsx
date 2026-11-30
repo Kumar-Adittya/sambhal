@@ -137,7 +137,7 @@ export function OnboardingWizard(props: Props) {
                 rows={3}
                 value={profile.description || ""}
                 onChange={(e) => setProfile({ ...profile, description: e.target.value })}
-                className="w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm"
+                className="w-full rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm"
               />
             </div>
           </div>
@@ -183,7 +183,7 @@ export function OnboardingWizard(props: Props) {
                 rows={3}
                 value={String(wa.welcome_message || "")}
                 onChange={(e) => setWa({ ...wa, welcome_message: e.target.value })}
-                className="w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm"
+                className="w-full rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm"
               />
             </div>
             <div className="space-y-1.5">
@@ -220,7 +220,7 @@ export function OnboardingWizard(props: Props) {
 
         {step === 4 && (
           <div className="space-y-3">
-            <p className="text-sm text-[var(--muted)]">
+            <p className="text-sm text-[var(--muted-foreground)]">
               You already have {props.listingCount} listing(s). Add another optional starter property.
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -276,7 +276,7 @@ export function OnboardingWizard(props: Props) {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2">
               <Label>Template</Label>
-              <p className="text-xs text-[var(--muted)]">
+              <p className="text-xs text-[var(--muted-foreground)]">
                 Use the eye icon to preview style and theme before choosing.
               </p>
               <div className="mt-2 grid gap-3 sm:grid-cols-3">
@@ -285,8 +285,8 @@ export function OnboardingWizard(props: Props) {
                     key={t.id}
                     className={`relative rounded-xl border p-3 text-left ${
                       String(microsite.template_id) === t.id
-                        ? "border-[var(--brand)] bg-[var(--brand-soft)]"
-                        : "border-[var(--line)] bg-white"
+                        ? "border-[var(--primary)] bg-[var(--brand-soft)]"
+                        : "border-[var(--border)] bg-white"
                     }`}
                   >
                     <div className="absolute right-2 top-2 z-10">
@@ -302,7 +302,7 @@ export function OnboardingWizard(props: Props) {
                     >
                       <MicrositeTemplateMiniPreview templateId={t.id} />
                       <p className="mt-3 font-semibold">{t.name}</p>
-                      <p className="mt-1 text-xs text-[var(--muted)]">{t.blurb}</p>
+                      <p className="mt-1 text-xs text-[var(--muted-foreground)]">{t.blurb}</p>
                     </button>
                   </div>
                 ))}
@@ -345,7 +345,7 @@ export function OnboardingWizard(props: Props) {
                 rows={3}
                 value={String(microsite.about_text || "")}
                 onChange={(e) => setMicrosite({ ...microsite, about_text: e.target.value })}
-                className="w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm"
+                className="w-full rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm"
               />
             </div>
           </div>
@@ -357,7 +357,7 @@ export function OnboardingWizard(props: Props) {
               Public microsite will be available at{" "}
               <strong>/site/{props.slug}</strong> once you go live.
             </p>
-            <ul className="list-disc space-y-1 pl-5 text-[var(--muted)]">
+            <ul className="list-disc space-y-1 pl-5 text-[var(--muted-foreground)]">
               <li>Profile: {profile.business_name}</li>
               <li>Listings: {props.listingCount}</li>
               <li>Template: {String(microsite.template_id)}</li>

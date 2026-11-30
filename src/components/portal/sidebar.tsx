@@ -28,25 +28,55 @@ import { cn } from "@/lib/utils";
 import type { PortalRole } from "@/lib/auth";
 import { signalNavStart } from "@/components/portal/nav-progress";
 
-const NAV = [
-  { href: "/portal", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/portal/onboarding", label: "Onboarding", icon: ClipboardList },
-  { href: "/portal/properties", label: "Inventory", icon: Building2 },
-  { href: "/portal/leads", label: "Leads CRM", icon: Users },
-  { href: "/portal/inbox", label: "WhatsApp Inbox", icon: MessageSquare },
-  { href: "/portal/automations", label: "Automations", icon: Bot },
-  { href: "/portal/visits", label: "Site Visits", icon: Calendar },
-  { href: "/portal/callbacks", label: "Callbacks", icon: PhoneCall },
-  { href: "/portal/quotations", label: "Quotations", icon: FileText },
-  { href: "/portal/microsite", label: "Microsite", icon: Globe },
-  { href: "/portal/compare", label: "Comparisons", icon: GitCompare },
-  { href: "/portal/brochures", label: "Brochures", icon: BookOpen },
-  { href: "/portal/qr", label: "QR Codes", icon: QrCode },
-  { href: "/portal/campaigns", label: "Campaigns", icon: Megaphone },
-  { href: "/portal/ads", label: "Ads Manager", icon: Target },
-  { href: "/portal/reports", label: "Reports", icon: BarChart3 },
-  { href: "/portal/settings", label: "Settings", icon: Settings },
-  { href: "/admin", label: "Super Admin", icon: Shield, roles: ["super_admin"] as PortalRole[] },
+type NavItem = {
+  href: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  roles?: PortalRole[];
+};
+
+const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+  {
+    label: "Overview",
+    items: [
+      { href: "/portal", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/portal/inbox", label: "WhatsApp inbox", icon: MessageSquare },
+      { href: "/portal/leads", label: "Leads", icon: Users },
+      { href: "/portal/visits", label: "Site visits", icon: Calendar },
+      { href: "/portal/callbacks", label: "Callbacks", icon: PhoneCall },
+    ],
+  },
+  {
+    label: "Inventory",
+    items: [
+      { href: "/portal/properties", label: "Properties", icon: Building2 },
+      { href: "/portal/quotations", label: "Quotations", icon: FileText },
+      { href: "/portal/compare", label: "Comparisons", icon: GitCompare },
+      { href: "/portal/brochures", label: "Brochures", icon: BookOpen },
+    ],
+  },
+  {
+    label: "Growth",
+    items: [
+      { href: "/portal/microsite", label: "Microsite", icon: Globe },
+      { href: "/portal/campaigns", label: "Campaigns", icon: Megaphone },
+      { href: "/portal/ads", label: "Ads manager", icon: Target },
+      { href: "/portal/qr", label: "QR codes", icon: QrCode },
+      { href: "/portal/automations", label: "Automations", icon: Bot },
+    ],
+  },
+  {
+    label: "Insights",
+    items: [{ href: "/portal/reports", label: "Reports", icon: BarChart3 }],
+  },
+  {
+    label: "Workspace",
+    items: [
+      { href: "/portal/onboarding", label: "Onboarding", icon: ClipboardList },
+      { href: "/portal/settings", label: "Settings", icon: Settings },
+      { href: "/admin", label: "Super admin", icon: Shield, roles: ["super_admin"] },
+    ],
+  },
 ];
 
 function NavPendingDot() {
@@ -54,7 +84,7 @@ function NavPendingDot() {
   if (!pending) return null;
   return (
     <span
-      className="ml-auto h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-white"
+      className="ml-auto h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-sidebar-primary"
       aria-hidden
     />
   );
@@ -79,52 +109,75 @@ export function PortalSidebar({
     setPendingHref(null);
   }, [pathname]);
 
-  const items = NAV.filter((item) => {
-    if (!item.roles) return true;
-    return role ? item.roles.includes(role) : false;
-  });
+  const visible = (item: NavItem) => !item.roles || (role ? item.roles.includes(role) : false);
+  const initial = businessName.trim().charAt(0).toUpperCase() || "S";
 
   return (
-    <aside className="flex h-full w-64 flex-col bg-[var(--nav)] text-[var(--nav-ink)]">
-      <div className="border-b border-[var(--nav-border)] px-5 py-5">
-        <p className="font-display text-xl tracking-tight">Sambhal</p>
-        <p className="mt-1 truncate text-xs text-[var(--nav-muted)]">{businessName}</p>
+    <aside className="flex h-full w-[248px] flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+      <div className="m-3 flex items-center gap-3 rounded-md p-2">
+        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-sidebar-primary text-sm font-semibold text-primary-foreground">
+          {initial}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold leading-[18px] text-sidebar-accent-foreground">
+            {businessName}
+          </p>
+          <p className="text-xs leading-4 text-sidebar-muted">Sambhal · Dealer OS</p>
+        </div>
       </div>
-      <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4" aria-label="Portal">
-        {items.map((item) => {
-          const pathActive = isActivePath(pathname, item.href);
-          const active = pendingHref ? pendingHref === item.href : pathActive;
-          const navigating = pendingHref === item.href && !pathActive;
-          const Icon = item.icon;
+      <nav className="flex-1 overflow-y-auto px-3 pb-3" aria-label="Portal">
+        {NAV_GROUPS.map((group) => {
+          const items = group.items.filter(visible);
+          if (items.length === 0) return null;
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              prefetch
-              onClick={() => {
-                if (pathActive) return;
-                setPendingHref(item.href);
-                signalNavStart();
-              }}
-              aria-current={active ? "page" : undefined}
-              aria-busy={navigating || undefined}
-              className={cn(
-                "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors",
-                active
-                  ? "bg-[var(--nav-active)] font-medium text-white shadow-sm"
-                  : "text-[var(--nav-muted)] hover:bg-[var(--nav-hover)] hover:text-white",
-                navigating && "opacity-90",
-              )}
-            >
-              <Icon className={cn("h-4 w-4 shrink-0", navigating && "animate-pulse")} />
-              <span className="min-w-0 flex-1 truncate">{item.label}</span>
-              <NavPendingDot />
-            </Link>
+            <div key={group.label} className="mt-4 first:mt-1">
+              <p className="mb-1 px-2 text-xs font-medium leading-6 text-sidebar-muted">{group.label}</p>
+              <div className="space-y-0.5">
+                {items.map((item) => {
+                  const pathActive = isActivePath(pathname, item.href);
+                  const active = pendingHref ? pendingHref === item.href : pathActive;
+                  const navigating = pendingHref === item.href && !pathActive;
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      prefetch
+                      onClick={() => {
+                        if (pathActive) return;
+                        setPendingHref(item.href);
+                        signalNavStart();
+                      }}
+                      aria-current={active ? "page" : undefined}
+                      aria-busy={navigating || undefined}
+                      className={cn(
+                        "flex h-8 items-center gap-2 rounded-md px-2 text-sm transition-colors",
+                        active
+                          ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
+                          : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                        navigating && "opacity-90",
+                      )}
+                    >
+                      <Icon
+                        className={cn(
+                          "h-4 w-4 shrink-0",
+                          active && "text-sidebar-primary",
+                          navigating && "animate-pulse",
+                        )}
+                        strokeWidth={1.75}
+                      />
+                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                      <NavPendingDot />
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
           );
         })}
       </nav>
-      <div className="border-t border-[var(--nav-border)] p-4 text-xs text-[var(--nav-muted)]">
-        Property dealer OS · Demo mode
+      <div className="border-t border-sidebar-border px-5 py-3 text-xs text-sidebar-muted">
+        Demo mode
       </div>
     </aside>
   );

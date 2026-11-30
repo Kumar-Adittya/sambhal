@@ -14,10 +14,10 @@ export function AccountSwitcher({ current }: { current: string }) {
   const [pending, start] = useTransition();
 
   return (
-    <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
+    <label className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
       <span className="hidden sm:inline">Preview tenant</span>
       <select
-        className="h-9 rounded-md border border-[var(--line)] bg-white px-2 text-sm text-[var(--ink)]"
+        className="h-9 rounded-md border border-[var(--border)] bg-card px-2 text-sm text-foreground shadow-xs"
         value={current}
         disabled={pending}
         aria-label="Preview dealer tenant"

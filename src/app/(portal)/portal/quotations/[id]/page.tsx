@@ -114,15 +114,15 @@ export default async function QuotationDetailPage({
   return (
     <div className="space-y-4 animate-rise">
       <div>
-        <Link href="/portal/quotations" className="text-sm text-[var(--muted)] hover:underline">
+        <Link href="/portal/quotations" className="text-sm text-[var(--muted-foreground)] hover:underline">
           ← Quotations
         </Link>
         <div className="mt-2 flex flex-wrap items-center gap-3">
-          <h1 className="font-display text-3xl text-[var(--brand)]">
+          <h1 className="text-2xl font-semibold leading-8 tracking-tight text-foreground">
             {quotation.quotation_number}
           </h1>
           <Badge>{quotation.status}</Badge>
-          <span className="font-display text-xl text-[var(--brand)]">
+          <span className="text-lg font-semibold tracking-tight text-foreground">
             {formatInr(Number(quotation.total))}
           </span>
         </div>

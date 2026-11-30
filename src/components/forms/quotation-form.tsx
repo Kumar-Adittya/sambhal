@@ -217,8 +217,8 @@ export function QuotationForm({
       }}
     >
       <section className="space-y-3">
-        <h3 className="font-display text-lg text-[var(--brand)]">1. Choose template</h3>
-        <p className="text-sm text-[var(--muted)]">
+        <h3 className="text-base font-semibold tracking-tight text-foreground">1. Choose template</h3>
+        <p className="text-sm text-[var(--muted-foreground)]">
           Tap a card to select, or use the eye icon to preview style and theme first.
         </p>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -230,8 +230,8 @@ export function QuotationForm({
                 key={t.id}
                 className={`relative rounded-lg border p-3 text-left transition ${
                   active
-                    ? "border-[var(--brand)] bg-[var(--brand-soft)]"
-                    : "border-[var(--line)] hover:border-[var(--brand)]"
+                    ? "border-[var(--primary)] bg-[var(--brand-soft)]"
+                    : "border-[var(--border)] hover:border-[var(--primary)]"
                 }`}
               >
                 <div className="absolute right-2 top-2 z-10">
@@ -247,10 +247,10 @@ export function QuotationForm({
                 >
                   <QuotationTemplateMiniPreview templateId={t.id} />
                   <p className="mt-3 font-medium">{t.name}</p>
-                  <p className="mt-1 text-xs text-[var(--muted)]">
+                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">
                     {t.description || meta.description}
                   </p>
-                  <p className="mt-2 text-[10px] uppercase tracking-wide text-[var(--brand)]">
+                  <p className="mt-2 text-[10px] uppercase tracking-wide text-[var(--primary)]">
                     {meta.theme.mood}
                   </p>
                 </button>
@@ -272,14 +272,14 @@ export function QuotationForm({
 
       <section className="grid gap-4 md:grid-cols-2">
         <div className="md:col-span-2">
-          <h3 className="font-display text-lg text-[var(--brand)]">2. Property from inventory</h3>
+          <h3 className="text-base font-semibold tracking-tight text-foreground">2. Property from inventory</h3>
         </div>
         <div className="md:col-span-2">
           <Label htmlFor="listing_id">Inventory property</Label>
           <select
             id="listing_id"
             value={listingId}
-            className="mt-1 flex h-10 w-full rounded-md border border-[var(--line)] px-3 text-sm"
+            className="mt-1 flex h-10 w-full rounded-md border border-[var(--border)] px-3 text-sm"
             onChange={(e) => {
               const next = e.target.value;
               setListingId(next);
@@ -301,14 +301,14 @@ export function QuotationForm({
             ))}
           </select>
           {selectedListing && (
-            <div className="mt-3 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-3 text-sm">
+            <div className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--muted)] p-3 text-sm">
               <p className="font-medium">{selectedListing.title}</p>
-              <p className="text-[var(--muted)]">
+              <p className="text-[var(--muted-foreground)]">
                 {[selectedListing.property_code, selectedListing.locality, selectedListing.city]
                   .filter(Boolean)
                   .join(" · ")}
               </p>
-              <p className="text-[var(--muted)]">
+              <p className="text-[var(--muted-foreground)]">
                 {[
                   selectedListing.property_type,
                   selectedListing.bhk != null ? `${selectedListing.bhk} BHK` : null,
@@ -327,10 +327,10 @@ export function QuotationForm({
 
       <section className="grid gap-4 md:grid-cols-2">
         <div className="md:col-span-2">
-          <h3 className="font-display text-lg text-[var(--brand)]">
+          <h3 className="text-base font-semibold tracking-tight text-foreground">
             3. Send to WhatsApp number
           </h3>
-          <p className="text-sm text-[var(--muted)]">
+          <p className="text-sm text-[var(--muted-foreground)]">
             Pick an existing lead or type any interested buyer&apos;s WhatsApp number.
           </p>
         </div>
@@ -339,7 +339,7 @@ export function QuotationForm({
           <select
             id="lead_id"
             value={leadId}
-            className="mt-1 flex h-10 w-full rounded-md border border-[var(--line)] px-3 text-sm"
+            className="mt-1 flex h-10 w-full rounded-md border border-[var(--border)] px-3 text-sm"
             onChange={(e) => {
               const next = e.target.value;
               setLeadId(next);
@@ -364,7 +364,7 @@ export function QuotationForm({
             id="status"
             value={status}
             onChange={(e) => setStatus(e.target.value)}
-            className="mt-1 flex h-10 w-full rounded-md border border-[var(--line)] px-3 text-sm"
+            className="mt-1 flex h-10 w-full rounded-md border border-[var(--border)] px-3 text-sm"
           >
             {["draft", "sent", "viewed", "accepted", "rejected", "expired", "revised"].map(
               (s) => (
@@ -397,9 +397,9 @@ export function QuotationForm({
 
       <section className="grid gap-4 md:grid-cols-2">
         <div className="md:col-span-2">
-          <h3 className="font-display text-lg text-[var(--brand)]">
+          <h3 className="text-base font-semibold tracking-tight text-foreground">
             4. Quotation fields
-            <span className="ml-2 text-sm font-sans font-normal text-[var(--muted)]">
+            <span className="ml-2 text-sm font-sans font-normal text-[var(--muted-foreground)]">
               ({template.name})
             </span>
           </h3>
@@ -468,7 +468,7 @@ export function QuotationForm({
               id="special_instructions"
               value={specialInstructions}
               onChange={(e) => setSpecialInstructions(e.target.value)}
-              className="mt-1 min-h-24 w-full rounded-md border border-[var(--line)] bg-transparent px-3 py-2 text-sm"
+              className="mt-1 min-h-24 w-full rounded-md border border-[var(--border)] bg-transparent px-3 py-2 text-sm"
             />
           </div>
         )}
@@ -480,7 +480,7 @@ export function QuotationForm({
               id="terms"
               value={terms}
               onChange={(e) => setTerms(e.target.value)}
-              className="mt-1 min-h-24 w-full rounded-md border border-[var(--line)] bg-transparent px-3 py-2 text-sm"
+              className="mt-1 min-h-24 w-full rounded-md border border-[var(--border)] bg-transparent px-3 py-2 text-sm"
             />
           </div>
         )}
@@ -491,7 +491,7 @@ export function QuotationForm({
             id="dealer_notes"
             value={dealerNotes}
             onChange={(e) => setDealerNotes(e.target.value)}
-            className="mt-1 min-h-20 w-full rounded-md border border-[var(--line)] bg-transparent px-3 py-2 text-sm"
+            className="mt-1 min-h-20 w-full rounded-md border border-[var(--border)] bg-transparent px-3 py-2 text-sm"
             placeholder="Not shared on WhatsApp exports"
           />
         </div>
@@ -509,8 +509,8 @@ export function QuotationForm({
         )}
 
         <div className="md:col-span-2 rounded-lg bg-[var(--brand-soft)] p-4">
-          <p className="text-sm text-[var(--muted)]">Calculated total</p>
-          <p className="font-display text-2xl text-[var(--brand)]">{formatInr(total)}</p>
+          <p className="text-sm text-[var(--muted-foreground)]">Calculated total</p>
+          <p className="text-xl font-semibold tracking-tight text-foreground">{formatInr(total)}</p>
         </div>
       </section>
 

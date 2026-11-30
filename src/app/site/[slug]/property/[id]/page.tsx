@@ -79,13 +79,13 @@ export default async function PropertyDetailPage({
   ];
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] pb-16">
-      <header className="border-b border-[var(--line)] bg-white">
+    <div className="min-h-screen bg-[var(--background)] pb-16">
+      <header className="border-b border-[var(--border)] bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 md:px-6">
           <Link href={`/site/${slug}`} className="font-display text-xl text-[var(--ms-primary)]">
             {dealer.business_name}
           </Link>
-          <Link href={`/site/${slug}/search`} className="text-sm text-[var(--muted)]">
+          <Link href={`/site/${slug}/search`} className="text-sm text-[var(--muted-foreground)]">
             Back to search
           </Link>
         </div>
@@ -93,7 +93,7 @@ export default async function PropertyDetailPage({
 
       <div className="mx-auto max-w-6xl px-4 py-8 md:px-6">
         <div className="grid gap-3 md:grid-cols-2">
-          <div className="relative aspect-[16/11] overflow-hidden rounded-xl bg-[var(--surface-2)] md:row-span-2 md:aspect-auto md:min-h-[420px]">
+          <div className="relative aspect-[16/11] overflow-hidden rounded-xl bg-[var(--muted)] md:row-span-2 md:aspect-auto md:min-h-[420px]">
             <Image
               src={images[0]}
               alt={listing.title}
@@ -106,7 +106,7 @@ export default async function PropertyDetailPage({
           {images.slice(1, 3).map((src) => (
             <div
               key={src}
-              className="relative aspect-[16/10] overflow-hidden rounded-xl bg-[var(--surface-2)]"
+              className="relative aspect-[16/10] overflow-hidden rounded-xl bg-[var(--muted)]"
             >
               <Image src={src} alt="" fill className="object-cover" sizes="(max-width:768px) 100vw, 30vw" />
             </div>
@@ -123,21 +123,21 @@ export default async function PropertyDetailPage({
             <h1 className="mt-3 font-display text-3xl text-[var(--ms-primary)] md:text-4xl">
               {listing.title}
             </h1>
-            <p className="mt-2 text-[var(--muted)]">
+            <p className="mt-2 text-[var(--muted-foreground)]">
               {listing.locality}, {listing.city}
               {listing.address ? ` · ${listing.address}` : ""}
             </p>
             <p className="mt-4 text-3xl font-semibold text-[var(--ms-ink)]">
               {formatInr(listing.price)}
               {listing.negotiable ? (
-                <span className="ml-2 text-sm font-normal text-[var(--muted)]">Negotiable</span>
+                <span className="ml-2 text-sm font-normal text-[var(--muted-foreground)]">Negotiable</span>
               ) : null}
             </p>
 
             <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
               {specs.map((s) => (
-                <div key={s.label} className="rounded-lg border border-[var(--line)] bg-white px-3 py-3">
-                  <p className="text-xs uppercase tracking-wide text-[var(--muted)]">{s.label}</p>
+                <div key={s.label} className="rounded-lg border border-[var(--border)] bg-white px-3 py-3">
+                  <p className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">{s.label}</p>
                   <p className="mt-1 text-sm font-medium capitalize">{s.value}</p>
                 </div>
               ))}
@@ -146,7 +146,7 @@ export default async function PropertyDetailPage({
             {listing.description && (
               <div className="mt-8">
                 <h2 className="font-display text-2xl text-[var(--ms-primary)]">About this property</h2>
-                <p className="mt-3 leading-relaxed text-[var(--muted)]">{listing.description}</p>
+                <p className="mt-3 leading-relaxed text-[var(--muted-foreground)]">{listing.description}</p>
               </div>
             )}
 
@@ -157,7 +157,7 @@ export default async function PropertyDetailPage({
                   {listing.amenities.map((a) => (
                     <li
                       key={a}
-                      className="rounded-md border border-[var(--line)] bg-white px-3 py-1.5 text-sm"
+                      className="rounded-md border border-[var(--border)] bg-white px-3 py-1.5 text-sm"
                     >
                       {a}
                     </li>
@@ -166,13 +166,13 @@ export default async function PropertyDetailPage({
               </div>
             )}
 
-            <div className="mt-10 rounded-xl border border-[var(--line)] bg-white p-5">
+            <div className="mt-10 rounded-xl border border-[var(--border)] bg-white p-5">
               <h2 className="font-display text-xl text-[var(--ms-primary)]">Listed by</h2>
               <p className="mt-2 text-lg font-medium">{dealer.owner_name}</p>
-              <p className="text-sm text-[var(--muted)]">{dealer.business_name}</p>
+              <p className="text-sm text-[var(--muted-foreground)]">{dealer.business_name}</p>
               <p className="mt-2 text-sm">{dealer.contact_phone || dealer.mobile}</p>
               {(dealer.contact_email || dealer.email) && (
-                <p className="text-sm text-[var(--muted)]">{dealer.contact_email || dealer.email}</p>
+                <p className="text-sm text-[var(--muted-foreground)]">{dealer.contact_email || dealer.email}</p>
               )}
             </div>
           </div>
@@ -187,17 +187,17 @@ export default async function PropertyDetailPage({
                 listingId={listing.id}
                 listingTitle={listing.title}
               />
-              <div className="rounded-xl border border-[var(--line)] bg-white p-5 shadow-sm">
+              <div className="rounded-xl border border-[var(--border)] bg-white p-5 shadow-sm">
                 <h3 className="mb-3 font-display text-lg">Send an enquiry</h3>
                 <EnquiryForm accountId={dealer.account_id} slug={slug} listingId={listing.id} />
               </div>
-              <details className="rounded-xl border border-[var(--line)] bg-white p-5">
+              <details className="rounded-xl border border-[var(--border)] bg-white p-5">
                 <summary className="cursor-pointer font-medium">Schedule site visit</summary>
                 <div className="mt-4">
                   <SiteVisitForm accountId={dealer.account_id} slug={slug} listingId={listing.id} />
                 </div>
               </details>
-              <details className="rounded-xl border border-[var(--line)] bg-white p-5">
+              <details className="rounded-xl border border-[var(--border)] bg-white p-5">
                 <summary className="cursor-pointer font-medium">Request callback</summary>
                 <div className="mt-4">
                   <CallbackForm accountId={dealer.account_id} slug={slug} listingId={listing.id} />

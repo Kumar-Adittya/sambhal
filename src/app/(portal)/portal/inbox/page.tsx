@@ -46,8 +46,8 @@ export default async function InboxPage({
   return (
     <div className="space-y-6 animate-rise">
       <div>
-        <h1 className="font-display text-3xl text-[var(--ink)]">WhatsApp inbox</h1>
-        <p className="text-[var(--muted)]">
+        <h1 className="font-display text-3xl text-[var(--foreground)]">WhatsApp inbox</h1>
+        <p className="text-[var(--muted-foreground)]">
           Reply manually or pause the bot for human takeover. {filtered.length} matching threads.
         </p>
       </div>
@@ -70,7 +70,7 @@ export default async function InboxPage({
 
       {filtered.length === 0 ? (
         <Card>
-          <CardContent className="py-12 text-center text-sm text-[var(--muted)]">
+          <CardContent className="py-12 text-center text-sm text-[var(--muted-foreground)]">
             No conversations match these filters.
           </CardContent>
         </Card>
@@ -88,8 +88,8 @@ export default async function InboxPage({
                     href={`/portal/inbox${buildQuery(sp, { c: conv.id, page })}`}
                     className={`block rounded-lg px-3 py-2 text-sm ${
                       conv.id === activeId
-                        ? "bg-[var(--brand-soft)] text-[var(--brand)]"
-                        : "hover:bg-[var(--surface-2)]"
+                        ? "bg-[var(--brand-soft)] text-[var(--primary)]"
+                        : "hover:bg-[var(--muted)]"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -100,7 +100,7 @@ export default async function InboxPage({
                         <Badge tone="hot">{conv.unread_count}</Badge>
                       )}
                     </div>
-                    <p className="text-xs text-[var(--muted)]">
+                    <p className="text-xs text-[var(--muted-foreground)]">
                       {conv.status} · {formatDateTime(conv.last_message_at)}
                     </p>
                   </a>
@@ -124,7 +124,7 @@ export default async function InboxPage({
             <CardHeader className="flex-row items-center justify-between">
               <div>
                 <CardTitle>{active?.customer_name || active?.wa_id || "Conversation"}</CardTitle>
-                <p className="text-xs text-[var(--muted)]">
+                <p className="text-xs text-[var(--muted-foreground)]">
                   {active?.status}
                   {active?.human_takeover_until
                     ? ` · takeover until ${formatDateTime(active.human_takeover_until)}`
@@ -141,7 +141,7 @@ export default async function InboxPage({
                   status={active?.status || "bot"}
                 />
               ) : (
-                <p className="text-sm text-[var(--muted)]">Select a thread.</p>
+                <p className="text-sm text-[var(--muted-foreground)]">Select a thread.</p>
               )}
             </CardContent>
           </Card>

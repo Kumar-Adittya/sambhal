@@ -106,7 +106,7 @@ export function QrCreateForm({
       <form onSubmit={submit} className="space-y-4">
         <div className="space-y-2">
           <Label>QR kind</Label>
-          <p className="text-xs text-[var(--muted)]">
+          <p className="text-xs text-[var(--muted-foreground)]">
             Choose what the scan opens — property page, full microsite, or visiting card.
           </p>
           <div className="grid gap-2">
@@ -120,20 +120,20 @@ export function QrCreateForm({
                   onClick={() => onKindChange(opt.id)}
                   className={`flex items-start gap-3 rounded-lg border p-3 text-left transition ${
                     selected
-                      ? "border-[var(--brand)] bg-[var(--brand-soft)]"
-                      : "border-[var(--line)] hover:border-[var(--brand)]"
+                      ? "border-[var(--primary)] bg-[var(--brand-soft)]"
+                      : "border-[var(--border)] hover:border-[var(--primary)]"
                   }`}
                 >
                   <span
                     className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md ${
-                      selected ? "bg-[var(--brand)] text-white" : "bg-[var(--surface-2)] text-[var(--brand)]"
+                      selected ? "bg-[var(--primary)] text-white" : "bg-[var(--muted)] text-[var(--primary)]"
                     }`}
                   >
                     <Icon className="h-4 w-4" />
                   </span>
                   <span className="min-w-0">
                     <span className="block text-sm font-medium">{opt.label}</span>
-                    <span className="mt-0.5 block text-[11px] text-[var(--muted)]">{opt.blurb}</span>
+                    <span className="mt-0.5 block text-[11px] text-[var(--muted-foreground)]">{opt.blurb}</span>
                   </span>
                 </button>
               );
@@ -143,9 +143,9 @@ export function QrCreateForm({
 
         <div className="space-y-1.5">
           <Label>Poster template</Label>
-          <p className="text-xs text-[var(--muted)]">
+          <p className="text-xs text-[var(--muted-foreground)]">
             Suggested for {selectedKind.label}:{" "}
-            <span className="font-medium text-[var(--ink)]">{selectedKind.defaultTemplate}</span>.
+            <span className="font-medium text-[var(--foreground)]">{selectedKind.defaultTemplate}</span>.
             Preview with the eye icon before choosing.
           </p>
           <QrTemplatePicker value={templateId} onChange={setTemplateId} />
@@ -161,7 +161,7 @@ export function QrCreateForm({
                 setListingId(e.target.value);
                 setTargetUrl(targetFor("property", e.target.value));
               }}
-              className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
+              className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
               required
             >
               {listings.length === 0 ? (
@@ -178,16 +178,16 @@ export function QrCreateForm({
         )}
 
         {kind === "microsite" && (
-          <div className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-3 text-xs text-[var(--muted)]">
-            Scan opens <span className="font-mono text-[var(--ink)]">/site/{slug}</span> — your
+          <div className="rounded-lg border border-[var(--border)] bg-[var(--muted)] p-3 text-xs text-[var(--muted-foreground)]">
+            Scan opens <span className="font-mono text-[var(--foreground)]">/site/{slug}</span> — your
             published microsite with listings and branding.
           </div>
         )}
 
         {kind === "visiting_card" && (
-          <div className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-3 text-xs text-[var(--muted)]">
+          <div className="rounded-lg border border-[var(--border)] bg-[var(--muted)] p-3 text-xs text-[var(--muted-foreground)]">
             Prints as a dealer contact card. Scan still opens{" "}
-            <span className="font-mono text-[var(--ink)]">/site/{slug}</span> so customers see your
+            <span className="font-mono text-[var(--foreground)]">/site/{slug}</span> so customers see your
             microsite details.
           </div>
         )}
@@ -200,7 +200,7 @@ export function QrCreateForm({
             onChange={(e) => setTargetUrl(e.target.value)}
             required
           />
-          <p className="text-[11px] text-[var(--muted)]">{selectedKind.blurb}</p>
+          <p className="text-[11px] text-[var(--muted-foreground)]">{selectedKind.blurb}</p>
         </div>
 
         {error && <p className="text-sm text-red-600">{error}</p>}

@@ -64,8 +64,8 @@ export default async function AdminPage({
   return (
     <div className="space-y-6 animate-rise">
       <div>
-        <h1 className="font-display text-3xl text-[var(--ink)]">Super admin</h1>
-        <p className="text-[var(--muted)]">All dealer accounts on this Sambhal instance.</p>
+        <h1 className="font-display text-3xl text-[var(--foreground)]">Super admin</h1>
+        <p className="text-[var(--muted-foreground)]">All dealer accounts on this Sambhal instance.</p>
       </div>
 
       <div className="kpi-grid">
@@ -77,7 +77,7 @@ export default async function AdminPage({
         ].map(([label, value]) => (
           <Card key={String(label)}>
             <CardContent className="p-4">
-              <p className="text-xs uppercase tracking-wide text-[var(--muted)]">{label}</p>
+              <p className="text-xs font-medium text-[var(--muted-foreground)]">{label}</p>
               <p className="mt-2 font-display text-2xl">{value}</p>
             </CardContent>
           </Card>
@@ -120,7 +120,7 @@ export default async function AdminPage({
         </CardHeader>
         <CardContent className="space-y-4">
           {filtered.length === 0 ? (
-            <p className="text-sm text-[var(--muted)]">No accounts match.</p>
+            <p className="text-sm text-[var(--muted-foreground)]">No accounts match.</p>
           ) : (
             <>
               <div className="table-wrap">
@@ -140,7 +140,7 @@ export default async function AdminPage({
                       <tr key={a.id}>
                         <td>
                           <p className="font-medium">{a.business_name || a.slug}</p>
-                          <p className="text-xs text-[var(--muted)]">
+                          <p className="text-xs text-[var(--muted-foreground)]">
                             {a.slug}
                             {a.city ? ` · ${a.city}` : ""}
                             {a.is_demo ? " · demo" : ""}
@@ -157,12 +157,12 @@ export default async function AdminPage({
                         <td className="space-x-2 whitespace-nowrap text-sm">
                           <Link
                             href={`/site/${a.slug}`}
-                            className="text-[var(--brand)] underline"
+                            className="text-[var(--primary)] underline"
                             target="_blank"
                           >
                             Site
                           </Link>
-                          <Link href="/portal" className="text-[var(--muted)] underline">
+                          <Link href="/portal" className="text-[var(--muted-foreground)] underline">
                             Portal
                           </Link>
                         </td>

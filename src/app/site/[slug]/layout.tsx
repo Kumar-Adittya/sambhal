@@ -29,6 +29,9 @@ export default async function MicrositeLayout({
           "--ms-accent": accent,
           "--ms-ink": "#17211c",
           "--brand": primary,
+          "--primary": primary,
+          "--primary-foreground": "#ffffff",
+          "--ring": primary,
           "--accent": accent,
         } as React.CSSProperties
       }

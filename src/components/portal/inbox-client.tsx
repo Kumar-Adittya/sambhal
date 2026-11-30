@@ -75,13 +75,13 @@ export function InboxClient({
 
   return (
     <div className="grid min-h-[70vh] gap-4 lg:grid-cols-[280px_1fr]">
-      <aside className="rounded-xl border border-[var(--line)] bg-white">
-        <div className="border-b border-[var(--line)] p-3">
+      <aside className="rounded-xl border border-[var(--border)] bg-white">
+        <div className="border-b border-[var(--border)] p-3">
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search conversations"
-            className="h-9 w-full rounded-md border border-[var(--line)] px-3 text-sm"
+            className="h-9 w-full rounded-md border border-[var(--border)] px-3 text-sm"
           />
         </div>
         <div className="max-h-[65vh] overflow-y-auto">
@@ -90,27 +90,27 @@ export function InboxClient({
               key={c.id}
               type="button"
               onClick={() => setSelected(c.id)}
-              className={`block w-full border-b border-[var(--line)] px-3 py-3 text-left ${selected === c.id ? "bg-[var(--brand-soft)]" : "hover:bg-[var(--surface-2)]"}`}
+              className={`block w-full border-b border-[var(--border)] px-3 py-3 text-left ${selected === c.id ? "bg-[var(--brand-soft)]" : "hover:bg-[var(--muted)]"}`}
             >
               <div className="flex items-center justify-between gap-2">
                 <p className="font-medium">{c.customer_name || c.wa_id}</p>
                 {c.unread_count > 0 && <Badge tone="hot">{c.unread_count}</Badge>}
               </div>
-              <p className="text-xs text-[var(--muted)]">{c.property_title || c.status}</p>
+              <p className="text-xs text-[var(--muted-foreground)]">{c.property_title || c.status}</p>
             </button>
           ))}
           {filtered.length === 0 && (
-            <p className="p-4 text-sm text-[var(--muted)]">No conversations yet.</p>
+            <p className="p-4 text-sm text-[var(--muted-foreground)]">No conversations yet.</p>
           )}
         </div>
       </aside>
-      <section className="flex flex-col rounded-xl border border-[var(--line)] bg-white">
+      <section className="flex flex-col rounded-xl border border-[var(--border)] bg-white">
         {current ? (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] p-4">
               <div>
                 <p className="font-semibold">{current.customer_name || current.wa_id}</p>
-                <p className="text-xs text-[var(--muted)]">
+                <p className="text-xs text-[var(--muted-foreground)]">
                   Status: {current.status}
                   {current.human_takeover_until
                     ? ` · takeover until ${formatDateTime(current.human_takeover_until)}`
@@ -128,18 +128,18 @@ export function InboxClient({
                   className={`max-w-[80%] rounded-lg px-3 py-2 text-sm ${
                     m.direction === "outbound"
                       ? "ml-auto bg-[var(--brand-soft)]"
-                      : "bg-[var(--surface-2)]"
+                      : "bg-[var(--muted)]"
                   }`}
                 >
                   <p>{m.body}</p>
-                  <p className="mt-1 text-[10px] text-[var(--muted)]">
+                  <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">
                     {formatDateTime(m.created_at)}
                     {m.is_automated ? " · auto" : ""}
                   </p>
                 </div>
               ))}
             </div>
-            <div className="flex flex-wrap gap-2 border-t border-[var(--line)] p-3">
+            <div className="flex flex-wrap gap-2 border-t border-[var(--border)] p-3">
               {quickReplies.map((qr) => (
                 <Button key={qr.id} size="sm" variant="outline" disabled={pending} onClick={() => sendQuick(qr.body)}>
                   {qr.title}
@@ -148,7 +148,7 @@ export function InboxClient({
             </div>
           </>
         ) : (
-          <p className="p-8 text-sm text-[var(--muted)]">Select a conversation</p>
+          <p className="p-8 text-sm text-[var(--muted-foreground)]">Select a conversation</p>
         )}
       </section>
     </div>

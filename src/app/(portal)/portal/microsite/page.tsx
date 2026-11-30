@@ -16,8 +16,8 @@ export default async function MicrositePage() {
     <div className="space-y-6 animate-rise">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl text-[var(--ink)]">Microsite</h1>
-          <p className="text-[var(--muted)]">
+          <h1 className="font-display text-3xl text-[var(--foreground)]">Microsite</h1>
+          <p className="text-[var(--muted-foreground)]">
             Change template, colors, images, and all public content from one place.
           </p>
         </div>
@@ -35,7 +35,7 @@ export default async function MicrositePage() {
 
       {!microsite ? (
         <Card>
-          <CardContent className="py-10 text-center text-sm text-[var(--muted)]">
+          <CardContent className="py-10 text-center text-sm text-[var(--muted-foreground)]">
             Microsite settings missing for this account.
           </CardContent>
         </Card>
@@ -58,24 +58,24 @@ export default async function MicrositePage() {
               <CardTitle>Live URL</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
-              <p className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-3 font-mono text-xs">
+              <p className="rounded-lg border border-[var(--border)] bg-[var(--muted)] p-3 font-mono text-xs">
                 /site/{account.slug}
               </p>
-              <p className="text-[var(--muted)]">
+              <p className="text-[var(--muted-foreground)]">
                 Use color pickers for brand colors, upload or paste image URLs for logo and
                 banners, and edit hero/about/testimonials here. Inventory listings stay intact when
                 you switch templates.
               </p>
-              <div className="rounded-lg border border-[var(--line)] p-3">
-                <p className="text-xs uppercase tracking-wide text-[var(--muted)]">Current theme</p>
+              <div className="rounded-lg border border-[var(--border)] p-3">
+                <p className="text-xs font-medium text-[var(--muted-foreground)]">Current theme</p>
                 <p className="mt-1 font-medium capitalize">{microsite.template_id}</p>
                 <div className="mt-3 flex gap-2">
                   <span
-                    className="h-8 w-8 rounded-md border border-[var(--line)]"
+                    className="h-8 w-8 rounded-md border border-[var(--border)]"
                     style={{ background: microsite.primary_color || "#0F3D2E" }}
                   />
                   <span
-                    className="h-8 w-8 rounded-md border border-[var(--line)]"
+                    className="h-8 w-8 rounded-md border border-[var(--border)]"
                     style={{ background: microsite.accent_color || "#C45C26" }}
                   />
                 </div>

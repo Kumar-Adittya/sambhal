@@ -74,8 +74,8 @@ export default async function ReportsPage({
     <div className="space-y-6 animate-rise">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-display text-3xl text-[var(--ink)]">Reports</h1>
-          <p className="text-[var(--muted)]">
+          <h1 className="font-display text-3xl text-[var(--foreground)]">Reports</h1>
+          <p className="text-[var(--muted-foreground)]">
             Overall and custom extracts across CRM, operations, marketing, and digital for{" "}
             {profile?.business_name || account.slug}. {REPORT_CATALOG.length} report types.
           </p>
@@ -83,7 +83,7 @@ export default async function ReportsPage({
         {tab === "overall" && <OverallExtract from={from} to={to} />}
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-[var(--line)] pb-3">
+      <div className="flex flex-wrap gap-2 border-b border-[var(--border)] pb-3">
         {tabs.map((t) => {
           const qs = new URLSearchParams();
           qs.set("tab", t.id);
@@ -96,8 +96,8 @@ export default async function ReportsPage({
               href={`/portal/reports?${qs.toString()}`}
               className={`rounded-md px-3 py-1.5 text-sm transition ${
                 active
-                  ? "bg-[var(--brand)] text-white"
-                  : "border border-[var(--line)] bg-white hover:bg-[var(--surface-2)]"
+                  ? "bg-[var(--primary)] text-white"
+                  : "border border-[var(--border)] bg-white hover:bg-[var(--muted)]"
               }`}
             >
               {t.label}
@@ -112,7 +112,7 @@ export default async function ReportsPage({
             <CardTitle>Custom report builder</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="mb-4 text-sm text-[var(--muted)]">
+            <p className="mb-4 text-sm text-[var(--muted-foreground)]">
               Pick any module report, optional date range, run a preview, then extract CSV or Excel.
               Covers leads, inventory, visits, callbacks, quotations, WhatsApp, automations,
               campaigns, QR, microsite events, brochures, and comparisons.
@@ -152,7 +152,7 @@ export default async function ReportsPage({
             {kpiCards.map(([label, value]) => (
               <Card key={String(label)}>
                 <CardContent className="p-4">
-                  <p className="text-xs uppercase tracking-wide text-[var(--muted)]">{label}</p>
+                  <p className="text-xs font-medium text-[var(--muted-foreground)]">{label}</p>
                   <p className="mt-2 font-display text-2xl">{value}</p>
                 </CardContent>
               </Card>
@@ -166,7 +166,7 @@ export default async function ReportsPage({
               </CardHeader>
               <CardContent>
                 {chartData.length === 0 ? (
-                  <p className="text-sm text-[var(--muted)]">No lead activity in this window.</p>
+                  <p className="text-sm text-[var(--muted-foreground)]">No lead activity in this window.</p>
                 ) : (
                   <LeadChart data={chartData} />
                 )}
@@ -189,9 +189,9 @@ export default async function ReportsPage({
                         </span>
                         <span className="font-medium">{stage.count}</span>
                       </div>
-                      <div className="h-2 overflow-hidden rounded-full bg-[var(--surface-3)]">
+                      <div className="h-2 overflow-hidden rounded-full bg-[var(--accent)]">
                         <div
-                          className="h-full rounded-full bg-[var(--brand)]"
+                          className="h-full rounded-full bg-[var(--primary)]"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -238,7 +238,7 @@ export default async function ReportsPage({
                 <div>
                   <p className="mb-2 text-sm font-medium">Message campaigns</p>
                   {breakdowns.messagingCampaigns.length === 0 ? (
-                    <p className="text-sm text-[var(--muted)]">No WhatsApp/Email/SMS campaigns.</p>
+                    <p className="text-sm text-[var(--muted-foreground)]">No WhatsApp/Email/SMS campaigns.</p>
                   ) : (
                     <div className="table-wrap">
                       <table className="data-table">
@@ -278,7 +278,7 @@ export default async function ReportsPage({
                 />
                 <div className="space-y-1 text-sm">
                   <p className="font-medium">WhatsApp inbox</p>
-                  <p className="text-[var(--muted)]">
+                  <p className="text-[var(--muted-foreground)]">
                     {breakdowns.inbox.conversations} chats · {breakdowns.inbox.open} open ·{" "}
                     {breakdowns.inbox.unread} unread · {breakdowns.inbox.messages} messages (
                     {breakdowns.inbox.inbound} in / {breakdowns.inbox.outbound} out)
@@ -286,14 +286,14 @@ export default async function ReportsPage({
                 </div>
                 <div className="space-y-1 text-sm">
                   <p className="font-medium">Automations</p>
-                  <p className="text-[var(--muted)]">
+                  <p className="text-[var(--muted-foreground)]">
                     {breakdowns.automations.enabled}/{breakdowns.automations.rules} enabled ·{" "}
                     {breakdowns.automations.logs} execution logs
                   </p>
                 </div>
                 <div className="space-y-1 text-sm">
                   <p className="font-medium">Assets</p>
-                  <p className="text-[var(--muted)]">
+                  <p className="text-[var(--muted-foreground)]">
                     {breakdowns.assets.brochures} brochures ({breakdowns.assets.downloads}{" "}
                     downloads) · {breakdowns.assets.comparisons} comparisons
                   </p>
@@ -311,7 +311,7 @@ export default async function ReportsPage({
               <CardTitle>Report catalog</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="mb-3 text-sm text-[var(--muted)]">
+              <p className="mb-3 text-sm text-[var(--muted-foreground)]">
                 Open Custom reports to run and extract any of these.
               </p>
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -319,10 +319,10 @@ export default async function ReportsPage({
                   <a
                     key={r.id}
                     href="/portal/reports?tab=custom"
-                    className="rounded-md border border-[var(--line)] bg-white p-3 transition hover:border-[var(--brand)]"
+                    className="rounded-md border border-[var(--border)] bg-white p-3 transition hover:border-[var(--primary)]"
                   >
                     <p className="text-sm font-medium">{r.label}</p>
-                    <p className="text-xs text-[var(--muted)]">{r.description}</p>
+                    <p className="text-xs text-[var(--muted-foreground)]">{r.description}</p>
                   </a>
                 ))}
               </div>

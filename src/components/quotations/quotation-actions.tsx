@@ -29,10 +29,10 @@ export function QuotationActions({
   }
 
   return (
-    <div className="space-y-4 rounded-lg border border-[var(--line)] p-4">
+    <div className="space-y-4 rounded-lg border border-[var(--border)] p-4">
       <div>
-        <h2 className="font-display text-xl text-[var(--brand)]">Send & download</h2>
-        <p className="text-sm text-[var(--muted)]">
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">Send & download</h2>
+        <p className="text-sm text-[var(--muted-foreground)]">
           Open WhatsApp with a ready message, or download Excel / Word copies.
         </p>
       </div>

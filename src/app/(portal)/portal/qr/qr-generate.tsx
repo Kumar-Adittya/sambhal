@@ -46,16 +46,16 @@ export function QrGenerate({
         }}
       >
         <div>
-          <label className="text-xs text-[var(--muted)]">Kind</label>
-          <select name="kind" className="mt-1 flex h-10 rounded-md border border-[var(--line)] px-3 text-sm" defaultValue="property">
+          <label className="text-xs text-[var(--muted-foreground)]">Kind</label>
+          <select name="kind" className="mt-1 flex h-10 rounded-md border border-[var(--border)] px-3 text-sm" defaultValue="property">
             <option value="property">Property</option>
             <option value="microsite">Microsite</option>
             <option value="visiting_card">Visiting card</option>
           </select>
         </div>
         <div>
-          <label className="text-xs text-[var(--muted)]">Listing</label>
-          <select name="listing_id" className="mt-1 flex h-10 min-w-[220px] rounded-md border border-[var(--line)] px-3 text-sm" defaultValue="">
+          <label className="text-xs text-[var(--muted-foreground)]">Listing</label>
+          <select name="listing_id" className="mt-1 flex h-10 min-w-[220px] rounded-md border border-[var(--border)] px-3 text-sm" defaultValue="">
             <option value="">None / microsite</option>
             {listings.map((l) => (
               <option key={l.id} value={l.id}>
@@ -70,7 +70,7 @@ export function QrGenerate({
       </form>
       {preview ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={preview} alt="Generated QR" className="h-40 w-40 rounded border border-[var(--line)] bg-white p-2" />
+        <img src={preview} alt="Generated QR" className="h-40 w-40 rounded border border-[var(--border)] bg-white p-2" />
       ) : null}
     </div>
   );
@@ -97,7 +97,7 @@ export function QrPreviewButton({ url }: { url: string }) {
       </Button>
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="QR" className="h-12 w-12 rounded border border-[var(--line)]" />
+        <img src={src} alt="QR" className="h-12 w-12 rounded border border-[var(--border)]" />
       ) : null}
     </div>
   );

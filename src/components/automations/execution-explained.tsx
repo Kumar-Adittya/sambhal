@@ -32,7 +32,7 @@ export function ExecutionExplainedList({ logs }: { logs: LogRow[] }) {
   const [openId, setOpenId] = useState<string | null>(logs[0]?.id || null);
 
   if (!logs.length) {
-    return <p className="text-sm text-[var(--muted)]">No execution logs yet.</p>;
+    return <p className="text-sm text-[var(--muted-foreground)]">No execution logs yet.</p>;
   }
 
   return (
@@ -52,7 +52,7 @@ export function ExecutionExplainedList({ logs }: { logs: LogRow[] }) {
         const open = openId === log.id;
 
         return (
-          <div key={log.id} className="rounded-lg border border-[var(--line)]">
+          <div key={log.id} className="rounded-lg border border-[var(--border)]">
             <button
               type="button"
               className="flex w-full flex-wrap items-center justify-between gap-3 p-4 text-left"
@@ -62,12 +62,12 @@ export function ExecutionExplainedList({ logs }: { logs: LogRow[] }) {
                 <p className="font-medium">
                   {log.rule_name || explained.title}
                   {log.lead_name ? (
-                    <span className="ml-2 text-sm font-normal text-[var(--muted)]">
+                    <span className="ml-2 text-sm font-normal text-[var(--muted-foreground)]">
                       · {log.lead_name}
                     </span>
                   ) : null}
                 </p>
-                <p className="text-sm text-[var(--muted)]">
+                <p className="text-sm text-[var(--muted-foreground)]">
                   {formatDateTime(log.created_at)}
                   {log.trigger_event ? ` · ${log.trigger_event}` : ""}
                   {log.channel ? ` · ${log.channel}` : ""}
@@ -75,26 +75,26 @@ export function ExecutionExplainedList({ logs }: { logs: LogRow[] }) {
               </div>
               <div className="flex items-center gap-2">
                 <Badge tone={toneFor(log.status)}>{log.status}</Badge>
-                <span className="text-xs text-[var(--muted)]">
+                <span className="text-xs text-[var(--muted-foreground)]">
                   {open ? "Hide explanation" : "Explained view"}
                 </span>
               </div>
             </button>
 
             {open && (
-              <div className="space-y-4 border-t border-[var(--line)] bg-[var(--surface-2)] p-4">
+              <div className="space-y-4 border-t border-[var(--border)] bg-[var(--muted)] p-4">
                 <div>
-                  <p className="text-xs uppercase tracking-wide text-[var(--muted)]">What happened</p>
+                  <p className="text-xs font-medium text-[var(--muted-foreground)]">What happened</p>
                   <p className="mt-1 text-sm">
                     {String(stored.summary || explained.summary)}
                   </p>
                   {log.detail && (
-                    <p className="mt-1 text-sm text-[var(--muted)]">{log.detail}</p>
+                    <p className="mt-1 text-sm text-[var(--muted-foreground)]">{log.detail}</p>
                   )}
                 </div>
 
                 <div>
-                  <p className="text-xs uppercase tracking-wide text-[var(--muted)]">
+                  <p className="text-xs font-medium text-[var(--muted-foreground)]">
                     When this rule runs
                   </p>
                   <p className="mt-1 text-sm">
@@ -103,14 +103,14 @@ export function ExecutionExplainedList({ logs }: { logs: LogRow[] }) {
                 </div>
 
                 <div>
-                  <p className="mb-2 text-xs uppercase tracking-wide text-[var(--muted)]">
+                  <p className="mb-2 text-xs font-medium text-[var(--muted-foreground)]">
                     Execution steps
                   </p>
                   <ol className="space-y-2">
                     {steps.map((step, idx) => (
                       <li key={`${log.id}-step-${idx}`} className="flex gap-3 text-sm">
                         <span
-                          className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--brand)] text-[10px] font-semibold text-white"
+                          className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--primary)] text-[10px] font-semibold text-white"
                         >
                           {idx + 1}
                         </span>
@@ -122,10 +122,10 @@ export function ExecutionExplainedList({ logs }: { logs: LogRow[] }) {
 
                 {(log.message_preview || explained.sample_message) && (
                   <div>
-                    <p className="text-xs uppercase tracking-wide text-[var(--muted)]">
+                    <p className="text-xs font-medium text-[var(--muted-foreground)]">
                       Message preview
                     </p>
-                    <p className="mt-1 rounded-md border border-[var(--line)] bg-white p-3 text-sm italic">
+                    <p className="mt-1 rounded-md border border-[var(--border)] bg-white p-3 text-sm italic">
                       {log.message_preview || explained.sample_message}
                     </p>
                   </div>
@@ -133,8 +133,8 @@ export function ExecutionExplainedList({ logs }: { logs: LogRow[] }) {
 
                 {log.next_action && (
                   <div>
-                    <p className="text-xs uppercase tracking-wide text-[var(--muted)]">Next action</p>
-                    <p className="mt-1 text-sm font-medium text-[var(--brand)]">{log.next_action}</p>
+                    <p className="text-xs font-medium text-[var(--muted-foreground)]">Next action</p>
+                    <p className="mt-1 text-sm font-medium text-[var(--primary)]">{log.next_action}</p>
                   </div>
                 )}
 

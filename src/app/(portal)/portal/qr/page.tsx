@@ -38,8 +38,8 @@ export default async function QrPage({
   return (
     <div className="space-y-6 animate-rise">
       <div>
-        <h1 className="font-display text-3xl text-[var(--ink)]">QR codes</h1>
-        <p className="text-[var(--muted)]">
+        <h1 className="font-display text-3xl text-[var(--foreground)]">QR codes</h1>
+        <p className="text-[var(--muted-foreground)]">
           Create a Property, Microsite, or Visiting card QR. Preview poster templates, then view and
           download JPEG or PDF. Scanning opens the matching microsite URL. {filtered.length} matching.
         </p>
@@ -82,7 +82,7 @@ export default async function QrPage({
           </CardHeader>
           <CardContent className="space-y-4">
             {filtered.length === 0 ? (
-              <p className="py-8 text-center text-sm text-[var(--muted)]">No QR codes match.</p>
+              <p className="py-8 text-center text-sm text-[var(--muted-foreground)]">No QR codes match.</p>
             ) : (
               <>
                 <div className="table-wrap">
@@ -106,7 +106,7 @@ export default async function QrPage({
                             <td>
                               <Badge tone="brand">{item.kind.replace(/_/g, " ")}</Badge>
                               {item.listing_title && (
-                                <p className="mt-1 text-xs text-[var(--muted)]">
+                                <p className="mt-1 text-xs text-[var(--muted-foreground)]">
                                   {item.listing_title}
                                 </p>
                               )}

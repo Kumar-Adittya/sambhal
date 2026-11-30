@@ -24,11 +24,11 @@ export function ProfessionalTemplate({
 
   return (
     <div className="bg-[#f4f1eb] text-[var(--ms-ink)]">
-      <header className="border-b border-[var(--line)] bg-[#fcfbf8]">
+      <header className="border-b border-[var(--border)] bg-[#fcfbf8]">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
           <div>
             <p className="font-display text-2xl text-[var(--ms-primary)]">{dealer.business_name}</p>
-            <p className="text-xs text-[var(--muted)]">Property dealer · {dealer.city}</p>
+            <p className="text-xs text-[var(--muted-foreground)]">Property dealer · {dealer.city}</p>
           </div>
           <div className="hidden items-center gap-4 text-sm md:flex">
             <a href="#about">About</a>
@@ -69,7 +69,7 @@ export function ProfessionalTemplate({
           <div id="about" className="rounded-2xl bg-[#fcfbf8]/95 p-6 shadow-lg backdrop-blur">
             <p className="text-xs uppercase tracking-[0.2em] text-[var(--ms-accent)]">Meet the dealer</p>
             <h2 className="mt-2 font-display text-3xl text-[var(--ms-primary)]">{dealer.owner_name}</h2>
-            <p className="mt-3 text-sm leading-relaxed text-[var(--muted)]">
+            <p className="mt-3 text-sm leading-relaxed text-[var(--muted-foreground)]">
               {dealer.about_text || dealer.description}
             </p>
             <ul className="mt-5 space-y-2">
@@ -95,7 +95,7 @@ export function ProfessionalTemplate({
             <Link
               key={label}
               href={`/site/${dealer.slug}/search?${qs}`}
-              className="rounded-xl border border-[var(--line)] bg-white px-4 py-5 font-medium hover:border-[var(--ms-primary)]"
+              className="rounded-xl border border-[var(--border)] bg-white px-4 py-5 font-medium hover:border-[var(--ms-primary)]"
             >
               {label}
             </Link>
@@ -125,13 +125,13 @@ export function ProfessionalTemplate({
       </section>
 
       {testimonials.length > 0 && (
-        <section className="border-y border-[var(--line)] bg-[#fcfbf8] py-12">
+        <section className="border-y border-[var(--border)] bg-[#fcfbf8] py-12">
           <div className="mx-auto max-w-6xl px-5">
             <h2 className="font-display text-3xl">What clients say</h2>
             <div className="mt-6 grid gap-4 md:grid-cols-2">
               {testimonials.map((t) => (
-                <blockquote key={t.name} className="rounded-xl border border-[var(--line)] bg-white p-5">
-                  <p className="text-[var(--ink)]">&ldquo;{t.text}&rdquo;</p>
+                <blockquote key={t.name} className="rounded-xl border border-[var(--border)] bg-white p-5">
+                  <p className="text-[var(--foreground)]">&ldquo;{t.text}&rdquo;</p>
                   <footer className="mt-3 text-sm text-[var(--ms-accent)]">
                     {t.name}
                     {t.city ? ` · ${t.city}` : ""}

@@ -62,7 +62,7 @@ export function AddAutomationRuleForm({
               id="template_key"
               value={selectedKey}
               onChange={(e) => setSelectedKey(e.target.value)}
-              className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
+              className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
               disabled={available.length === 0}
             >
               {AUTOMATION_CATEGORIES.map((cat) => {
@@ -80,31 +80,31 @@ export function AddAutomationRuleForm({
               })}
             </select>
             {available.length === 0 && (
-              <p className="text-xs text-[var(--muted)]">
+              <p className="text-xs text-[var(--muted-foreground)]">
                 All standard templates are already listed. Toggle them on/off below.
               </p>
             )}
           </div>
 
           {selected && available.length > 0 && (
-            <div className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-3 text-sm">
+            <div className="rounded-lg border border-[var(--border)] bg-[var(--muted)] p-3 text-sm">
               <p className="font-medium">{selected.name}</p>
-              <p className="mt-1 text-[var(--muted)]">{selected.description}</p>
-              <dl className="mt-3 space-y-1 text-xs text-[var(--muted)]">
+              <p className="mt-1 text-[var(--muted-foreground)]">{selected.description}</p>
+              <dl className="mt-3 space-y-1 text-xs text-[var(--muted-foreground)]">
                 <div>
-                  <span className="font-medium text-[var(--ink)]">When: </span>
+                  <span className="font-medium text-[var(--foreground)]">When: </span>
                   {selected.when_it_runs}
                 </div>
                 <div>
-                  <span className="font-medium text-[var(--ink)]">Does: </span>
+                  <span className="font-medium text-[var(--foreground)]">Does: </span>
                   {selected.what_it_does}
                 </div>
                 <div>
-                  <span className="font-medium text-[var(--ink)]">Trigger: </span>
+                  <span className="font-medium text-[var(--foreground)]">Trigger: </span>
                   {selected.trigger_key} · wait {selected.wait_hours}h · {selected.channel}
                 </div>
               </dl>
-              <p className="mt-3 rounded-md bg-white/80 p-2 text-xs italic text-[var(--ink)]">
+              <p className="mt-3 rounded-md bg-white/80 p-2 text-xs italic text-[var(--foreground)]">
                 “{selected.sample_message}”
               </p>
             </div>
@@ -172,7 +172,7 @@ export function AddAutomationRuleForm({
             <select
               id="trigger_key"
               name="trigger_key"
-              className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
+              className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
             >
               {STANDARD_AUTOMATION_TEMPLATES.map((t) => (
                 <option key={t.key} value={t.trigger_key}>
@@ -194,7 +194,7 @@ export function AddAutomationRuleForm({
             <select
               id="channel"
               name="channel"
-              className="flex h-10 w-full rounded-md border border-[var(--line)] bg-white px-3 text-sm"
+              className="flex h-10 w-full rounded-md border border-[var(--border)] bg-white px-3 text-sm"
               defaultValue="whatsapp"
             >
               <option value="whatsapp">WhatsApp</option>

@@ -21,17 +21,17 @@ export default async function LeadDetailPage({
   return (
     <div className="space-y-5 animate-rise">
       <div>
-        <Link href="/portal/leads" className="text-sm text-[var(--muted)] hover:underline">
+        <Link href="/portal/leads" className="text-sm text-[var(--muted-foreground)] hover:underline">
           ← Leads
         </Link>
         <div className="mt-2 flex flex-wrap items-center gap-3">
-          <h1 className="font-display text-3xl text-[var(--brand)]">{lead.name}</h1>
+          <h1 className="text-2xl font-semibold leading-8 tracking-tight text-foreground">{lead.name}</h1>
           <Badge tone={lead.score_label}>
             {lead.score_label} · {lead.score}
           </Badge>
           <Badge>{lead.status.replaceAll("_", " ")}</Badge>
         </div>
-        <p className="mt-1 text-sm text-[var(--muted)]">
+        <p className="mt-1 text-sm text-[var(--muted-foreground)]">
           {lead.mobile}
           {lead.email ? ` · ${lead.email}` : ""} · source {lead.source}
         </p>
@@ -44,15 +44,15 @@ export default async function LeadDetailPage({
           </CardHeader>
           <CardContent className="grid gap-3 text-sm md:grid-cols-2">
             <div>
-              <p className="text-[var(--muted)]">Intent</p>
+              <p className="text-[var(--muted-foreground)]">Intent</p>
               <p className="font-medium capitalize">{lead.intent || "—"}</p>
             </div>
             <div>
-              <p className="text-[var(--muted)]">Preferred location</p>
+              <p className="text-[var(--muted-foreground)]">Preferred location</p>
               <p className="font-medium">{lead.preferred_location || "—"}</p>
             </div>
             <div>
-              <p className="text-[var(--muted)]">Budget</p>
+              <p className="text-[var(--muted-foreground)]">Budget</p>
               <p className="font-medium">
                 {lead.budget_min || lead.budget_max
                   ? `${formatInr(Number(lead.budget_min || 0))} – ${formatInr(Number(lead.budget_max || 0))}`
@@ -60,20 +60,20 @@ export default async function LeadDetailPage({
               </p>
             </div>
             <div>
-              <p className="text-[var(--muted)]">Created</p>
+              <p className="text-[var(--muted-foreground)]">Created</p>
               <p className="font-medium">{formatDateTime(lead.created_at)}</p>
             </div>
             <div className="md:col-span-2">
-              <p className="text-[var(--muted)]">Message</p>
+              <p className="text-[var(--muted-foreground)]">Message</p>
               <p className="font-medium">{lead.message || "—"}</p>
             </div>
             <div className="md:col-span-2 rounded-lg bg-[var(--brand-soft)] p-3">
-              <p className="text-xs uppercase tracking-wide text-[var(--brand)]">Score explanation</p>
+              <p className="text-xs font-medium text-[var(--primary)]">Score explanation</p>
               <p className="mt-1 text-sm">{lead.score_explanation || "No signals yet"}</p>
             </div>
             {lead.whatsapp_number || lead.mobile ? (
               <a
-                className="text-[var(--brand)] underline"
+                className="text-[var(--primary)] underline"
                 href={whatsappLink(lead.whatsapp_number || lead.mobile, `Hi ${lead.name}, following up on your property enquiry.`)}
                 target="_blank"
                 rel="noreferrer"
@@ -100,13 +100,13 @@ export default async function LeadDetailPage({
         </CardHeader>
         <CardContent className="space-y-3">
           {activities.length === 0 ? (
-            <p className="text-sm text-[var(--muted)]">No activities yet.</p>
+            <p className="text-sm text-[var(--muted-foreground)]">No activities yet.</p>
           ) : (
             activities.map((a) => (
-              <div key={a.id} className="border-l-2 border-[var(--brand)] pl-3">
+              <div key={a.id} className="border-l-2 border-[var(--primary)] pl-3">
                 <p className="text-sm font-medium capitalize">{a.activity_type.replaceAll("_", " ")}</p>
-                <p className="text-sm text-[var(--muted)]">{a.body}</p>
-                <p className="text-xs text-[var(--muted)]">{formatDateTime(a.created_at)}</p>
+                <p className="text-sm text-[var(--muted-foreground)]">{a.body}</p>
+                <p className="text-xs text-[var(--muted-foreground)]">{formatDateTime(a.created_at)}</p>
               </div>
             ))
           )}

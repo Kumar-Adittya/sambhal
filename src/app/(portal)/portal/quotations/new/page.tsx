@@ -29,11 +29,11 @@ export default async function NewQuotationPage() {
   return (
     <div className="space-y-4 animate-rise">
       <div>
-        <Link href="/portal/quotations" className="text-sm text-[var(--muted)] hover:underline">
+        <Link href="/portal/quotations" className="text-sm text-[var(--muted-foreground)] hover:underline">
           ← Quotations
         </Link>
-        <h1 className="mt-2 font-display text-3xl text-[var(--brand)]">New quotation</h1>
-        <p className="text-sm text-[var(--muted)]">
+        <h1 className="mt-2 text-2xl font-semibold leading-8 tracking-tight text-foreground">New quotation</h1>
+        <p className="text-sm text-[var(--muted-foreground)]">
           Pick an inventory property, choose a standard template, then send on WhatsApp or
           download Excel / Word after saving.
         </p>

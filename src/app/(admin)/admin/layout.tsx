@@ -10,12 +10,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const account = await getCurrentAccount();
 
   return (
-    <div className="min-h-screen bg-[var(--bg)]">
-      <header className="border-b border-[var(--line)] bg-[var(--sidebar)] text-[var(--sidebar-ink)]">
+    <div className="min-h-screen bg-[var(--background)]">
+      <header className="border-b border-border bg-sidebar text-foreground">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4">
           <div>
-            <p className="font-display text-xl">Sambhal Admin</p>
-            <p className="text-xs text-white/60">
+            <p className="text-lg font-semibold tracking-tight">Sambhal admin</p>
+            <p className="text-xs text-muted-foreground">
               {user.email} · platform overview
               {account ? ` · preview tenant ${account.slug}` : ""}
             </p>
@@ -23,11 +23,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <Link
               href="/portal"
-              className="rounded-md border border-white/20 px-3 py-1.5 hover:bg-white/10"
+              className="inline-flex h-8 items-center rounded-md border border-border bg-card px-3 text-[13px] font-medium shadow-xs hover:bg-accent"
             >
               Dealer portal
             </Link>
-            <Link href="/" className="rounded-md border border-white/20 px-3 py-1.5 hover:bg-white/10">
+            <Link href="/" className="inline-flex h-8 items-center rounded-md border border-border bg-card px-3 text-[13px] font-medium shadow-xs hover:bg-accent">
               Home
             </Link>
             <LogoutButton />

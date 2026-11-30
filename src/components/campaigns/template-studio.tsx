@@ -119,8 +119,8 @@ export function TemplateStudio({ templates }: { templates: TemplateRow[] }) {
             onClick={() => onChannelChange(c.id)}
             className={`rounded-md border px-3 py-1.5 text-sm transition ${
               channel === c.id
-                ? "border-[var(--brand)] bg-[var(--brand)] text-white"
-                : "border-[var(--line)] bg-white text-[var(--ink)] hover:bg-[var(--surface-2)]"
+                ? "border-[var(--primary)] bg-[var(--primary)] text-white"
+                : "border-[var(--border)] bg-white text-[var(--foreground)] hover:bg-[var(--muted)]"
             }`}
           >
             {c.label}
@@ -166,9 +166,9 @@ export function TemplateStudio({ templates }: { templates: TemplateRow[] }) {
             onChange={(e) => setBody(e.target.value)}
             required
             rows={5}
-            className="w-full rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm"
+            className="w-full rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm"
           />
-          <p className="text-xs text-[var(--muted)]">Placeholders: {meta.placeholders}</p>
+          <p className="text-xs text-[var(--muted-foreground)]">Placeholders: {meta.placeholders}</p>
         </div>
 
         <div className="space-y-1.5">
@@ -189,26 +189,26 @@ export function TemplateStudio({ templates }: { templates: TemplateRow[] }) {
         </Button>
       </form>
 
-      <div className="space-y-2 border-t border-[var(--line)] pt-4">
-        <p className="text-sm font-medium text-[var(--ink)]">
+      <div className="space-y-2 border-t border-[var(--border)] pt-4">
+        <p className="text-sm font-medium text-[var(--foreground)]">
           Saved {meta.label} templates ({byChannel.length})
         </p>
         {byChannel.length === 0 ? (
-          <p className="text-sm text-[var(--muted)]">None yet — create one above.</p>
+          <p className="text-sm text-[var(--muted-foreground)]">None yet — create one above.</p>
         ) : (
           <ul className="space-y-2">
             {byChannel.map((t) => (
               <li
                 key={t.id}
-                className="rounded-md border border-[var(--line)] bg-[var(--surface-2)]/40 p-3"
+                className="rounded-md border border-[var(--border)] bg-[var(--muted)]/40 p-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="font-medium text-sm">{t.name}</p>
                     {t.subject && (
-                      <p className="text-xs text-[var(--muted)]">Subject: {t.subject}</p>
+                      <p className="text-xs text-[var(--muted-foreground)]">Subject: {t.subject}</p>
                     )}
-                    <p className="mt-1 whitespace-pre-wrap text-xs text-[var(--ink)]/80">
+                    <p className="mt-1 whitespace-pre-wrap text-xs text-[var(--foreground)]/80">
                       {t.body}
                     </p>
                   </div>

@@ -33,8 +33,8 @@ export default async function ComparePage({
   return (
     <div className="space-y-6 animate-rise">
       <div>
-        <h1 className="font-display text-3xl text-[var(--ink)]">Comparisons</h1>
-        <p className="text-[var(--muted)]">
+        <h1 className="font-display text-3xl text-[var(--foreground)]">Comparisons</h1>
+        <p className="text-[var(--muted-foreground)]">
           Build shareable 2–4 property comparison sheets. {filtered.length} matching.
         </p>
       </div>
@@ -66,17 +66,17 @@ export default async function ComparePage({
           </CardHeader>
           <CardContent className="space-y-4">
             {filtered.length === 0 ? (
-              <p className="py-8 text-center text-sm text-[var(--muted)]">
+              <p className="py-8 text-center text-sm text-[var(--muted-foreground)]">
                 No comparisons match these filters.
               </p>
             ) : (
               <>
                 {pageData.rows.map((c) => (
-                  <div key={c.id} className="rounded-lg border border-[var(--line)] p-4">
+                  <div key={c.id} className="rounded-lg border border-[var(--border)] p-4">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <p className="font-medium">Share token: {c.share_token}</p>
-                        <p className="text-xs text-[var(--muted)]">{formatDate(c.created_at)}</p>
+                        <p className="text-xs text-[var(--muted-foreground)]">{formatDate(c.created_at)}</p>
                       </div>
                       <StatusAction
                         action="/api/compare"
@@ -90,10 +90,10 @@ export default async function ComparePage({
                       {c.listing_ids.map((id) => {
                         const l = listingMap[id];
                         return (
-                          <div key={id} className="rounded-md bg-[var(--surface-2)] p-3 text-sm">
+                          <div key={id} className="rounded-md bg-[var(--muted)] p-3 text-sm">
                             <p className="font-medium">{l?.title || id}</p>
                             {l && (
-                              <p className="text-[var(--muted)]">
+                              <p className="text-[var(--muted-foreground)]">
                                 {formatInr(l.price)} · {l.locality}
                               </p>
                             )}
@@ -123,7 +123,7 @@ export default async function ComparePage({
           </CardHeader>
           <CardContent>
             {listings.length < 2 ? (
-              <p className="text-sm text-[var(--muted)]">Need at least 2 active listings.</p>
+              <p className="text-sm text-[var(--muted-foreground)]">Need at least 2 active listings.</p>
             ) : (
               <CompareForm
                 listings={listings.map((l) => ({

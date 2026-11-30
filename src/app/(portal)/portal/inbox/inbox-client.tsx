@@ -57,23 +57,23 @@ export function InboxClient({
         )}
       </div>
 
-      <div className="max-h-[420px] space-y-3 overflow-y-auto rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-4">
+      <div className="max-h-[420px] space-y-3 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--muted)] p-4">
         {messages.length === 0 && (
-          <p className="text-sm text-[var(--muted)]">No messages in this thread.</p>
+          <p className="text-sm text-[var(--muted-foreground)]">No messages in this thread.</p>
         )}
         {messages.map((m) => (
           <div
             key={m.id}
             className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${
               m.direction === "outbound"
-                ? "ml-auto bg-[var(--brand)] text-white"
-                : "bg-white border border-[var(--line)]"
+                ? "ml-auto bg-[var(--primary)] text-white"
+                : "bg-white border border-[var(--border)]"
             }`}
           >
             <p>{m.body}</p>
             <p
               className={`mt-1 text-[10px] ${
-                m.direction === "outbound" ? "text-white/70" : "text-[var(--muted)]"
+                m.direction === "outbound" ? "text-white/70" : "text-[var(--muted-foreground)]"
               }`}
             >
               {formatDateTime(m.created_at)}
@@ -89,7 +89,7 @@ export function InboxClient({
             <button
               key={q.id}
               type="button"
-              className="rounded-md border border-[var(--line)] bg-white px-2 py-1 text-xs hover:bg-[var(--surface-2)]"
+              className="rounded-md border border-[var(--border)] bg-white px-2 py-1 text-xs hover:bg-[var(--muted)]"
               onClick={() => setText(q.body)}
             >
               {q.title}
@@ -104,7 +104,7 @@ export function InboxClient({
           onChange={(e) => setText(e.target.value)}
           rows={2}
           placeholder="Type a reply…"
-          className="flex-1 rounded-md border border-[var(--line)] bg-white px-3 py-2 text-sm"
+          className="flex-1 rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm"
         />
         <Button
           disabled={pending || !text.trim()}

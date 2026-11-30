@@ -10,7 +10,7 @@ export function BrochureActions({ listings }: { listings: { id: string; title: s
   const router = useRouter();
   return (
     <div className="flex flex-wrap gap-2">
-      <select className="h-10 rounded-md border border-[var(--line)] px-3 text-sm" value={listingId} onChange={(e) => setListingId(e.target.value)}>
+      <select className="h-10 rounded-md border border-[var(--border)] px-3 text-sm" value={listingId} onChange={(e) => setListingId(e.target.value)}>
         {listings.map((l) => (
           <option key={l.id} value={l.id}>{l.title}</option>
         ))}
