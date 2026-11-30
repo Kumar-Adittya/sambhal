@@ -21,6 +21,9 @@ export function mapMagicbricksProperty(property: PortalPropertyPayload) {
     images: property.images ?? [],
     amenities: property.amenities ?? [],
     availability: property.availability,
+    contactName: property.dealerContact?.ownerName ?? property.dealerContact?.businessName ?? null,
+    contactMobile: property.dealerContact?.phone ?? property.dealerContact?.whatsapp ?? null,
+    contactEmail: property.dealerContact?.email ?? null,
   };
 }
 

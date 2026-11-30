@@ -46,13 +46,16 @@ See [`docs/PHASE1_PORTAL_INTEGRATIONS.md`](./PHASE1_PORTAL_INTEGRATIONS.md).
 - Integration tests: `npm run test:portals`
 - No fake live publication statuses
 
-### Phase 2 — distribution (complete)
+### Phase 2 — distribution engine (complete)
 
 See [`docs/PHASE2_PORTAL_DISTRIBUTION.md`](./PHASE2_PORTAL_DISTRIBUTION.md).
 
 - `/portal/distribution` preview / publish / update / delist / retry / authorized export
-- Publishing tracker + sync activity
-- Integration tests cover no fake `published` + cross-tenant listing denial
+- DB-backed `portal_publish_jobs` worker (inline, no Redis)
+- Expanded publication statuses; **Published** only after authorized confirmation
+- Publication history search / filters / pagination
+- Portal mappers include dealer contact where supported
+- Integration tests: multi-portal, validation, disconnected, retry, duplicate publish, tenant isolation
 
 ### Phase 3 — webhooks + lead normalization (complete)
 

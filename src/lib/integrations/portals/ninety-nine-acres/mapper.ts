@@ -21,6 +21,9 @@ export function mapNinetyNineAcresProperty(property: PortalPropertyPayload) {
     ImageURLs: property.images ?? [],
     Amenities: property.amenities ?? [],
     Availability: property.availability,
+    DealerName: property.dealerContact?.businessName ?? null,
+    DealerContact: property.dealerContact?.phone ?? property.dealerContact?.whatsapp ?? null,
+    DealerEmail: property.dealerContact?.email ?? null,
   };
 }
 

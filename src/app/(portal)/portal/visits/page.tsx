@@ -325,7 +325,12 @@ export default async function VisitsPage({
         <Card className="lg:sticky lg:top-20 lg:self-start">
           <CardContent className="pt-5">
             <VisitsCalendar
-              visits={visits.map(({ at: _at, key: _key, ...v }) => v)}
+              visits={visits.map((v) => {
+                const { at, key, ...rest } = v;
+                void at;
+                void key;
+                return rest;
+              })}
               selectedDate={date || undefined}
               searchParams={sp}
             />

@@ -160,8 +160,8 @@ export abstract class BasePortalAdapter implements PortalAdapter {
       return {
         ok: false,
         demo: ctx.mode === "demo",
-        status: "failed",
-        message: "Validation failed — fix required fields before publishing.",
+        status: "validation_failed",
+        message: "Validation Failed — fix required fields before publishing.",
         responseMeta: { issues: validation.issues },
       };
     }
@@ -173,18 +173,25 @@ export abstract class BasePortalAdapter implements PortalAdapter {
         status: "demo_simulated",
         externalListingId: `demo-${this.code}-${property.propertyCode}`,
         message:
-          "Demo Mode: listing mapped and queued locally. This is not a real portal publication.",
-        responseMeta: { preview: validation.preview, strategy: this.strategy },
+          "DEMO: mock publish response accepted locally. This is not a real portal publication.",
+        responseMeta: {
+          preview: validation.preview,
+          strategy: this.strategy,
+          demo_label: "DEMO",
+          mock: true,
+        },
       };
     }
 
+    // Live path never invents Published — stays Awaiting Approval until an
+    // authorized partner confirmation is recorded separately.
     return {
-      ok: false,
+      ok: true,
       demo: false,
-      status: "publishing_pending",
+      status: "awaiting_approval",
       message:
-        "Publishing Pending: live portal API/feed submission requires an authorized partner connection.",
-      responseMeta: { preview: validation.preview },
+        "Awaiting Approval: live submission prepared. Status becomes Published only after an authorized portal confirmation.",
+      responseMeta: { preview: validation.preview, strategy: this.strategy },
     };
   }
 
@@ -207,16 +214,17 @@ export abstract class BasePortalAdapter implements PortalAdapter {
         demo: true,
         status: "demo_simulated",
         externalListingId,
-        message: "Demo Mode: update simulated locally. Not a live portal change.",
-        responseMeta: { preview: this.mapProperty(property) },
+        message: "DEMO: update simulated locally. Not a live portal change.",
+        responseMeta: { preview: this.mapProperty(property), demo_label: "DEMO", mock: true },
       };
     }
     return {
-      ok: false,
+      ok: true,
       demo: false,
-      status: "update_pending",
+      status: "awaiting_approval",
       externalListingId,
-      message: "Update pending authorization with the live portal partner.",
+      message: "Awaiting Approval: live update prepared for partner confirmation.",
+      responseMeta: { preview: this.mapProperty(property) },
     };
   }
 
@@ -236,17 +244,18 @@ export abstract class BasePortalAdapter implements PortalAdapter {
       return {
         ok: true,
         demo: true,
-        status: "demo_simulated",
+        status: "delisted",
         externalListingId,
-        message: "Demo Mode: delist simulated locally. Not a live portal change.",
+        message: "DEMO: delist simulated locally. Not a live portal change.",
+        responseMeta: { demo_label: "DEMO", mock: true },
       };
     }
     return {
-      ok: false,
+      ok: true,
       demo: false,
-      status: "delist_pending",
+      status: "awaiting_approval",
       externalListingId,
-      message: "Delist pending authorization with the live portal partner.",
+      message: "Awaiting Approval: delist request prepared for partner confirmation.",
     };
   }
 }

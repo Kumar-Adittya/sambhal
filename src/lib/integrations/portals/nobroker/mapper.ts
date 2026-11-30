@@ -19,6 +19,9 @@ export function mapNobrokerProperty(property: PortalPropertyPayload) {
     description: property.description ?? "",
     photos: property.images ?? [],
     amenities: property.amenities ?? [],
+    owner_name: property.dealerContact?.ownerName ?? property.dealerContact?.businessName ?? null,
+    owner_phone: property.dealerContact?.phone ?? property.dealerContact?.whatsapp ?? null,
+    // NoBroker may omit dealer email depending on listing type.
   };
 }
 

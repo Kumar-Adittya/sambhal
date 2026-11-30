@@ -16,6 +16,9 @@ export function mapJustdialProperty(property: PortalPropertyPayload) {
     images: property.images ?? [],
     // Justdial often uses manual / CSV workflows rather than open publish APIs.
     distribution_channel: "authorized_csv_or_manual",
+    contact_person: property.dealerContact?.ownerName ?? property.dealerContact?.businessName ?? null,
+    contact_mobile: property.dealerContact?.phone ?? property.dealerContact?.whatsapp ?? null,
+    contact_email: property.dealerContact?.email ?? null,
   };
 }
 

@@ -38,6 +38,7 @@ model Account {
   portalIntegrations  PortalIntegration[]
   portalListings      PortalListing[]
   portalSyncLogs      PortalSyncLog[]
+  portalPublishJobs   PortalPublishJob[]
   portalWebhookEvents PortalWebhookEvent[]
   portalAuditLogs     PortalAuditLog[]
 
@@ -196,11 +197,12 @@ model Listing {
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  account        Account         @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  leads          Lead[]
-  visits         Visit[]
-  qrCodes        PropertyQrCode[]
-  portalListings PortalListing[]
+  account         Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  leads           Lead[]
+  visits          Visit[]
+  qrCodes         PropertyQrCode[]
+  portalListings  PortalListing[]
+  portalPublishJobs PortalPublishJob[]
 
   @@unique([accountId, propertyCode])
   @@index([accountId, city, locality])
@@ -319,10 +321,41 @@ model PortalListing {
   portalAccount PortalAccount @relation(fields: [portalAccountId], references: [id], onDelete: Cascade)
   leads         Lead[]
   syncLogs      PortalSyncLog[]
+  publishJobs   PortalPublishJob[]
 
   @@unique([accountId, listingId, portalCode])
   @@index([accountId, portalCode])
   @@map("portal_listings")
+}
+
+model PortalPublishJob {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId       String    @map("account_id") @db.Uuid
+  listingId       String    @map("listing_id") @db.Uuid
+  portalListingId String?   @map("portal_listing_id") @db.Uuid
+  portalCode      String    @map("portal_code")
+  action          String
+  status          String    @default("queued")
+  attempts        Int       @default(0)
+  maxAttempts     Int       @default(3) @map("max_attempts")
+  demo            Boolean   @default(false)
+  requestMeta     Json      @default("{}") @map("request_meta")
+  resultMeta      Json      @default("{}") @map("result_meta")
+  lastError       String?   @map("last_error")
+  availableAt     DateTime  @default(now()) @map("available_at") @db.Timestamptz(6)
+  startedAt       DateTime? @map("started_at") @db.Timestamptz(6)
+  finishedAt      DateTime? @map("finished_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  account       Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  listing       Listing        @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  portalListing PortalListing? @relation(fields: [portalListingId], references: [id], onDelete: SetNull)
+
+  @@index([status, availableAt, createdAt], map: "portal_publish_jobs_poll_idx")
+  @@index([accountId, createdAt], map: "portal_publish_jobs_account_idx")
+  @@index([accountId, listingId, portalCode], map: "portal_publish_jobs_listing_idx")
+  @@map("portal_publish_jobs")
 }
 
 model PortalSyncLog {

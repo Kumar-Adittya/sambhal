@@ -1,4 +1,4 @@
-# Phase 2 — Multi-Portal Property Distribution
+# Phase 2 — Multi-Portal Property Distribution Engine
 
 **Status:** Complete (tested + documented)  
 **Branch:** `cursor/portal-integrations-2308`  
@@ -9,25 +9,34 @@
 | Requirement | Delivery |
 |---|---|
 | Distribution dashboard | `/portal/distribution` |
-| Select existing property | Inventory-backed select (session `account_id`) |
-| Select multiple portals | Multi-select chips with status + strategy |
-| Portal-specific preview | Preview & validate with mapped payload JSON |
-| Validate missing fields | Adapter `validateProperty` issues (error/warning) |
-| Submit publishing requests | `publish` via `/api/portal/distribution` |
-| Track publishing status | Publishing tracker + recent sync activity |
-| Update published properties | `update` action |
-| Request delisting | `delist` action |
-| Retry failed operations | `retry` only for failed/pending rows |
-| Strategies | `rest_api`, `xml_feed`, `csv_export`, `manual` |
-| Authorized export | `export` downloads mapped payload; labeled **export only — not published** |
-| No fake live publication | Demo → `demo_simulated`; live → pending; never invents `published` |
-| Tenant isolation | Listing lookups always `account_id` + `listing_id` |
+| Property selection | Inventory-backed select + search |
+| Multi-portal selection | Chips with connection status + strategy |
+| Portal-specific preview | Mapped payload JSON + validation issues |
+| Publish / update / delist / retry | Via `/api/portal/distribution` |
+| Publication history | Search, status/portal filters, pagination |
+| Background jobs | DB-backed `portal_publish_jobs` (no Redis) |
+| External listing IDs | Stored on `portal_listings` |
+| Authorized export | CSV/XML/manual payloads labeled export-only |
+| Tenant isolation | All queries scoped by session `account_id` |
+
+## Publication statuses
+
+`draft` · `validation_failed` · `queued` · `processing` · `awaiting_approval` · `published` · `rejected` · `failed` · `expired` · `delisted` · `demo_simulated`
+
+- **Published** only via `confirmPublication` after an authorized partner confirmation.
+- **DEMO** mocks end as `demo_simulated` (or `delisted` for demo delist) and never as live Published.
+
+## Portal mappers
+
+Separate mappers for 99acres, Housing.com, Magicbricks, Justdial, NoBroker map title, description, category, sale/rent, price, area, bedrooms, bathrooms, furnishing, location, amenities, images, and dealer contact where supported.
 
 ## Key files
 
 - UI: `src/app/(portal)/portal/distribution/`
 - API: `src/app/api/portal/distribution/route.ts`
-- Service: `previewDistribution`, `submitDistribution`, `buildDistributionExport`, `listPortalSyncLogs`
+- Jobs: `src/lib/integrations/portals/jobs.ts`
+- Service: `submitDistribution`, `confirmPublication`, `listPortalListings`
+- Migrations: `migrations/009_portal_distribution_jobs.sql` + Prisma twin
 - Tests: `src/lib/integrations/portals/__tests__/distribution.integration.test.ts`
 
 ## How to verify
@@ -36,18 +45,18 @@
 npm run test:portals
 npm run lint
 npm run build
-npm run dev
 ```
 
 Sign in as `meera@auraestates.in` / `demo1234` → **Distribution**.
 
 ## Acceptance gates
 
-1. Three demo dealers still work.
+1. Three demo dealers still work; inventory unchanged for non-distribution flows.
 2. NestFind cannot preview/publish an Aura Estates listing.
 3. Demo/export flows never display status as live **Published**.
+4. Failed jobs can be retried; duplicate live publish is blocked once Published.
 
 ## Out of Phase 2
 
-- Live partner API confirmation that flips status to `published`
-- Webhook lead ingest CRM expansion (later phase)
+- Live partner webhook that auto-confirms Published (later)
+- Lead ingest CRM expansion (Phase 3 — already separate; not required to re-run here)

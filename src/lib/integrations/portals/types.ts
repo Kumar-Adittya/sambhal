@@ -20,12 +20,26 @@ export type PortalConnectionStatus =
 
 export type PortalPublishStatus =
   | "draft"
-  | "publishing_pending"
+  | "validation_failed"
+  | "queued"
+  | "processing"
+  | "awaiting_approval"
   | "published"
-  | "update_pending"
-  | "delist_pending"
+  | "rejected"
   | "failed"
+  | "expired"
+  | "delisted"
+  /** Demo-only terminal status — never represents a live portal publication. */
   | "demo_simulated";
+
+export type PortalPublishJobStatus =
+  | "queued"
+  | "processing"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+export type PortalPublishJobAction = "publish" | "update" | "delist" | "retry";
 
 export type PortalStrategy = "rest_api" | "xml_feed" | "csv_export" | "manual";
 
@@ -45,6 +59,14 @@ export type PortalFieldIssue = {
   field: string;
   message: string;
   severity: "error" | "warning";
+};
+
+export type PortalDealerContact = {
+  businessName?: string | null;
+  ownerName?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  whatsapp?: string | null;
 };
 
 export type PortalPropertyPayload = {
@@ -68,6 +90,8 @@ export type PortalPropertyPayload = {
   images?: string[] | null;
   amenities?: string[] | null;
   availability: string;
+  /** Optional — not every portal supports dealer contact fields. */
+  dealerContact?: PortalDealerContact | null;
 };
 
 export type PortalLeadInput = {
@@ -157,21 +181,37 @@ export function portalDisplayStatus(status: PortalConnectionStatus, mode: Portal
   }
 }
 
-export function publishDisplayStatus(status: PortalPublishStatus): string {
+export function publishDisplayStatus(status: PortalPublishStatus | string): string {
   switch (status) {
-    case "publishing_pending":
-    case "update_pending":
-    case "delist_pending":
-      return "Publishing Pending";
+    case "draft":
+      return "Draft";
+    case "validation_failed":
+      return "Validation Failed";
+    case "queued":
+      return "Queued";
+    case "processing":
+      return "Processing";
+    case "awaiting_approval":
+      return "Awaiting Approval";
     case "published":
       return "Published";
-    case "demo_simulated":
-      return "Demo Mode";
+    case "rejected":
+      return "Rejected";
     case "failed":
       return "Failed";
-    case "draft":
-      return "Not Connected";
+    case "expired":
+      return "Expired";
+    case "delisted":
+      return "Delisted";
+    case "demo_simulated":
+      return "DEMO · Simulated";
+    // Legacy aliases from Phase 1 adapters / older rows
+    case "publishing_pending":
+    case "update_pending":
+      return "Awaiting Approval";
+    case "delist_pending":
+      return "Processing";
     default:
-      return status;
+      return String(status);
   }
 }

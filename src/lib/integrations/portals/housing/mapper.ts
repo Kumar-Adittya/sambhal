@@ -20,6 +20,9 @@ export function mapHousingProperty(property: PortalPropertyPayload) {
     photo_urls: property.images ?? [],
     amenities: property.amenities ?? [],
     status: property.availability,
+    seller_name: property.dealerContact?.businessName ?? null,
+    seller_phone: property.dealerContact?.phone ?? property.dealerContact?.whatsapp ?? null,
+    seller_email: property.dealerContact?.email ?? null,
   };
 }
 

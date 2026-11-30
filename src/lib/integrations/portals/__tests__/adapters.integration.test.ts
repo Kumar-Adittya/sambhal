@@ -112,7 +112,7 @@ describe("Phase 1 — mock adapters never fake live publication", () => {
       assert.match(result.message, /not a real portal publication/i);
     });
 
-    it(`${code}: live publish stays publishing_pending, never published`, async () => {
+    it(`${code}: live publish stays awaiting_approval, never published`, async () => {
       const adapter = getPortalAdapter(code);
       if (!adapter.capabilities.publishProperty) return;
       const result = await adapter.publishProperty(
@@ -124,8 +124,8 @@ describe("Phase 1 — mock adapters never fake live publication", () => {
         },
         sampleProperty,
       );
-      assert.equal(result.status, "publishing_pending");
-      assert.equal(result.ok, false);
+      assert.equal(result.status, "awaiting_approval");
+      assert.equal(result.ok, true);
       assert.notEqual(result.status, "published");
     });
   }

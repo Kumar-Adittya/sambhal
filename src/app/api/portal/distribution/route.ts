@@ -11,16 +11,28 @@ import {
 import { getListings } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
 
-export async function GET() {
+export async function GET(request: Request) {
   const { account } = await getDealerContext();
-  const [listings, portalListings, syncLogs] = await Promise.all([
+  const url = new URL(request.url);
+  const q = url.searchParams.get("q") || undefined;
+  const status = url.searchParams.get("status") || undefined;
+  const portal = url.searchParams.get("portal") || undefined;
+  const page = Number(url.searchParams.get("page") || 1);
+  const [listings, history, syncLogs] = await Promise.all([
     getListings(account.id),
-    listPortalListings(account.id),
+    listPortalListings(account.id, {
+      q,
+      status,
+      portalCode: portal && portal !== "all" ? (portal as never) : "all",
+      page,
+      pageSize: 20,
+    }),
     listPortalSyncLogs(account.id, 30),
   ]);
   return NextResponse.json({
     listings,
-    portal_listings: portalListings,
+    portal_listings: history.rows,
+    history,
     sync_logs: syncLogs,
   });
 }

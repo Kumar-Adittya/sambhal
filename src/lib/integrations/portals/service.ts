@@ -1,11 +1,13 @@
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import type { Listing } from "@/lib/types";
-import { credentialsHint, decryptPortalCredentials, encryptPortalCredentials } from "./crypto";
+import { credentialsHint, encryptPortalCredentials } from "./crypto";
 import { PORTAL_SEED_CATALOG } from "./catalog";
+import { enqueuePublishJob, listPublishJobs, processQueuedPublishJobs } from "./jobs";
 import { getPortalAdapter, getPortalCatalog } from "./registry";
 import type {
   PortalCode,
   PortalConnectionStatus,
+  PortalDealerContact,
   PortalMode,
   PortalPropertyPayload,
   PortalPublishStatus,
@@ -102,7 +104,10 @@ async function writeSyncLog(input: {
   );
 }
 
-export function listingToPayload(listing: Listing): PortalPropertyPayload {
+export function listingToPayload(
+  listing: Listing,
+  dealerContact?: PortalDealerContact | null,
+): PortalPropertyPayload {
   return {
     listingId: listing.id,
     propertyCode: listing.property_code,
@@ -124,6 +129,35 @@ export function listingToPayload(listing: Listing): PortalPropertyPayload {
     images: listing.images,
     amenities: listing.amenities,
     availability: listing.availability,
+    dealerContact: dealerContact ?? null,
+  };
+}
+
+export async function loadDealerContact(accountId: string): Promise<PortalDealerContact> {
+  const row = await sqlOne<{
+    business_name: string | null;
+    owner_name: string | null;
+    owner_email: string | null;
+    whatsapp_number: string | null;
+    mobile: string | null;
+    contact_phone: string | null;
+    contact_email: string | null;
+  }>(
+    `select a.owner_email,
+            p.business_name, p.owner_name, p.whatsapp_number, p.mobile,
+            m.contact_phone, m.contact_email
+     from accounts a
+     left join dealer_profiles p on p.account_id = a.id
+     left join microsite_settings m on m.account_id = a.id
+     where a.id = $1`,
+    [accountId],
+  );
+  return {
+    businessName: row?.business_name ?? null,
+    ownerName: row?.owner_name ?? null,
+    email: row?.contact_email ?? row?.owner_email ?? null,
+    phone: row?.contact_phone ?? row?.mobile ?? null,
+    whatsapp: row?.whatsapp_number ?? row?.mobile ?? null,
   };
 }
 
@@ -329,18 +363,62 @@ export async function disconnectPortal(input: {
   );
 }
 
-export async function listPortalListings(accountId: string) {
+export async function listPortalListings(
+  accountId: string,
+  opts?: {
+    q?: string;
+    portalCode?: PortalCode | "all";
+    status?: string;
+    listingId?: string;
+    page?: number;
+    pageSize?: number;
+  },
+) {
   await ensureSeeded();
-  return sql<PortalListingRow>(
+  const page = Math.max(1, opts?.page ?? 1);
+  const pageSize = Math.min(100, Math.max(1, opts?.pageSize ?? 20));
+  const offset = (page - 1) * pageSize;
+  const q = opts?.q?.trim().toLowerCase() || "";
+  const portalCode = opts?.portalCode && opts.portalCode !== "all" ? opts.portalCode : null;
+  const status = opts?.status && opts.status !== "all" ? opts.status : null;
+  const listingId = opts?.listingId || null;
+
+  const rows = await sql<PortalListingRow & { total_count: number }>(
     `select pl.id, pl.account_id, pl.listing_id, pl.portal_account_id, pl.portal_code,
             pl.external_listing_id, pl.status, pl.last_error, pl.published_at, pl.delisted_at,
-            pl.updated_at, l.title, l.property_code, l.city, l.locality
+            pl.updated_at, l.title, l.property_code, l.city, l.locality,
+            count(*) over()::int as total_count
      from portal_listings pl
      join listings l on l.id = pl.listing_id and l.account_id = pl.account_id
      where pl.account_id=$1
-     order by pl.updated_at desc`,
-    [accountId],
+       and ($2::text is null or pl.portal_code = $2)
+       and ($3::text is null or pl.status = $3)
+       and ($4::uuid is null or pl.listing_id = $4)
+       and (
+         $5 = '' or
+         lower(coalesce(l.title,'')) like '%' || $5 || '%' or
+         lower(coalesce(l.property_code,'')) like '%' || $5 || '%' or
+         lower(coalesce(l.city,'')) like '%' || $5 || '%' or
+         lower(coalesce(l.locality,'')) like '%' || $5 || '%' or
+         lower(coalesce(pl.external_listing_id,'')) like '%' || $5 || '%'
+       )
+     order by pl.updated_at desc
+     limit $6 offset $7`,
+    [accountId, portalCode, status, listingId, q, pageSize, offset],
   );
+
+  const total = rows[0]?.total_count ?? 0;
+  return {
+    rows: rows.map((row) => {
+      const { total_count: _, ...rest } = row;
+      void _;
+      return rest;
+    }),
+    page,
+    pageSize,
+    total,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+  };
 }
 
 export async function listPortalSyncLogs(accountId: string, limit = 25) {
@@ -377,7 +455,7 @@ export async function buildDistributionExport(input: {
   if (!listing) return { error: "listing_not_found" as const };
 
   await ensurePortalRowsForAccount(input.accountId);
-  const payload = listingToPayload(listing);
+  const payload = listingToPayload(listing, await loadDealerContact(input.accountId));
   const exports = [];
 
   for (const code of input.portalCodes) {
@@ -440,7 +518,7 @@ export async function previewDistribution(input: {
   if (!listing) return { error: "listing_not_found" as const };
 
   await ensurePortalRowsForAccount(input.accountId);
-  const payload = listingToPayload(listing);
+  const payload = listingToPayload(listing, await loadDealerContact(input.accountId));
   const previews = [];
 
   for (const code of input.portalCodes) {
@@ -488,7 +566,8 @@ export async function submitDistribution(input: {
   if (!listing) return { error: "listing_not_found" as const };
 
   await ensurePortalRowsForAccount(input.accountId);
-  const payload = listingToPayload(listing);
+  const dealer = await loadDealerContact(input.accountId);
+  const payload = listingToPayload(listing, dealer);
   const results = [];
 
   for (const code of input.portalCodes) {
@@ -504,125 +583,319 @@ export async function submitDistribution(input: {
       [input.accountId, input.listingId, code],
     );
 
-    const credentials = decryptPortalCredentials(
-      (
-        await sqlOne<{ credentials_encrypted: string | null }>(
-          `select credentials_encrypted from portal_accounts where id=$1`,
-          [portalAccount.id],
-        )
-      )?.credentials_encrypted,
-    );
+    // Disconnected live portals cannot publish/update/delist.
+    if (
+      portalAccount.mode === "live" &&
+      (portalAccount.connection_status === "not_connected" ||
+        portalAccount.connection_status === "awaiting_credentials")
+    ) {
+      const upserted = await upsertPortalListing({
+        accountId: input.accountId,
+        listingId: input.listingId,
+        portalAccountId: portalAccount.id,
+        portalCode: code,
+        externalListingId: existing?.external_listing_id ?? null,
+        status: "failed",
+        payload: {},
+        error: "Portal is disconnected — connect credentials before distributing.",
+        action: input.action,
+        ok: false,
+      });
+      results.push({
+        portal_code: code,
+        portal_name: adapter.name,
+        ok: false,
+        demo: false,
+        status: "failed" as PortalPublishStatus,
+        message: "Portal is disconnected — connect credentials before distributing.",
+        status_label: publishDisplayStatus("failed"),
+        portal_listing_id: upserted.id,
+      });
+      continue;
+    }
 
-    const ctx = {
-      accountId: input.accountId,
-      portalCode: code,
-      mode: portalAccount.mode,
-      credentials: credentials ?? undefined,
-      config: portalAccount.config ?? undefined,
-    };
-
-    let outcome;
     if (input.action === "retry") {
-      // Retry only failed (or pending) rows; skip portals with no prior attempt.
       if (!existing) {
-        outcome = {
+        results.push({
+          portal_code: code,
+          portal_name: adapter.name,
           ok: false,
           demo: portalAccount.mode === "demo",
           status: "failed" as PortalPublishStatus,
           message: "Nothing to retry — submit a publishing request first.",
-        };
-      } else if (existing.status !== "failed" && !existing.status.includes("pending")) {
-        outcome = {
+          status_label: publishDisplayStatus("failed"),
+          portal_listing_id: null as string | null,
+        });
+        continue;
+      }
+      const retryable = new Set([
+        "failed",
+        "validation_failed",
+        "rejected",
+        "queued",
+        "awaiting_approval",
+      ]);
+      if (!retryable.has(existing.status)) {
+        results.push({
+          portal_code: code,
+          portal_name: adapter.name,
           ok: true,
           demo: portalAccount.mode === "demo" || existing.status === "demo_simulated",
           status: existing.status,
-          externalListingId: existing.external_listing_id ?? undefined,
           message: `Skipped retry — current status is ${publishDisplayStatus(existing.status)}.`,
-        };
-      } else if (existing.external_listing_id && adapter.capabilities.updateProperty) {
-        outcome = await adapter.updateProperty(ctx, payload, existing.external_listing_id);
-      } else {
-        outcome = await adapter.publishProperty(ctx, payload);
+          status_label: publishDisplayStatus(existing.status),
+          portal_listing_id: existing.id,
+          externalListingId: existing.external_listing_id ?? undefined,
+        });
+        continue;
       }
-    } else if (input.action === "delist") {
-      if (!existing?.external_listing_id) {
-        outcome = {
+    }
+
+    // Duplicate publishing prevention: already published live for this portal.
+    if (
+      input.action === "publish" &&
+      existing?.status === "published" &&
+      existing.external_listing_id
+    ) {
+      results.push({
+        portal_code: code,
+        portal_name: adapter.name,
+        ok: true,
+        demo: false,
+        status: "published" as PortalPublishStatus,
+        message: "Already published on this portal — use Update instead of Publish.",
+        status_label: publishDisplayStatus("published"),
+        portal_listing_id: existing.id,
+        externalListingId: existing.external_listing_id,
+        duplicate: true,
+      });
+      continue;
+    }
+
+    // Validate before enqueue for publish/update/retry.
+    if (input.action === "publish" || input.action === "update" || input.action === "retry") {
+      const validation = await adapter.validateProperty(
+        {
+          accountId: input.accountId,
+          portalCode: code,
+          mode: portalAccount.mode,
+        },
+        payload,
+      );
+      if (!validation.ok) {
+        const upserted = await upsertPortalListing({
+          accountId: input.accountId,
+          listingId: input.listingId,
+          portalAccountId: portalAccount.id,
+          portalCode: code,
+          externalListingId: existing?.external_listing_id ?? null,
+          status: "validation_failed",
+          payload: { issues: validation.issues, preview: validation.preview },
+          error: "Validation Failed — fix required fields before publishing.",
+          action: input.action,
+          ok: false,
+        });
+        await writeSyncLog({
+          accountId: input.accountId,
+          portalCode: code,
+          portalListingId: upserted.id,
+          listingId: input.listingId,
+          action: input.action,
+          status: "failed",
+          requestMeta: { action: input.action },
+          responseMeta: { issues: validation.issues },
+          errorMessage: "Validation Failed",
+        });
+        results.push({
+          portal_code: code,
+          portal_name: adapter.name,
           ok: false,
           demo: portalAccount.mode === "demo",
-          status: "failed" as PortalPublishStatus,
-          message: "No published listing to delist on this portal.",
-        };
-      } else {
-        outcome = await adapter.removeProperty(ctx, existing.external_listing_id);
+          status: "validation_failed" as PortalPublishStatus,
+          message: "Validation Failed — fix required fields before publishing.",
+          status_label: publishDisplayStatus("validation_failed"),
+          portal_listing_id: upserted.id,
+        });
+        continue;
       }
-    } else if (input.action === "update" && existing?.external_listing_id) {
-      outcome = await adapter.updateProperty(ctx, payload, existing.external_listing_id);
-    } else if (input.action === "update") {
-      outcome = {
+    }
+
+    if (input.action === "delist" && !existing?.external_listing_id) {
+      results.push({
+        portal_code: code,
+        portal_name: adapter.name,
+        ok: false,
+        demo: portalAccount.mode === "demo",
+        status: "failed" as PortalPublishStatus,
+        message: "No published listing to delist on this portal.",
+        status_label: publishDisplayStatus("failed"),
+        portal_listing_id: existing?.id ?? null,
+      });
+      continue;
+    }
+
+    if (input.action === "update" && !existing?.external_listing_id) {
+      results.push({
+        portal_code: code,
+        portal_name: adapter.name,
         ok: false,
         demo: portalAccount.mode === "demo",
         status: "failed" as PortalPublishStatus,
         message: "No existing portal listing to update — publish first.",
-      };
-    } else {
-      outcome = await adapter.publishProperty(ctx, payload);
+        status_label: publishDisplayStatus("failed"),
+        portal_listing_id: existing?.id ?? null,
+      });
+      continue;
     }
 
-    const upserted = await upsertPortalListing({
+    const queued = await upsertPortalListing({
       accountId: input.accountId,
       listingId: input.listingId,
       portalAccountId: portalAccount.id,
       portalCode: code,
-      externalListingId: outcome.externalListingId ?? existing?.external_listing_id ?? null,
-      status: outcome.status,
-      payload: outcome.responseMeta ?? {},
-      error: outcome.ok ? null : outcome.message,
+      externalListingId: existing?.external_listing_id ?? null,
+      status: "queued",
+      payload: {},
+      error: null,
       action: input.action,
-      ok: outcome.ok,
+      ok: true,
     });
 
-    await writeSyncLog({
+    const jobAction =
+      input.action === "retry"
+        ? existing?.external_listing_id && adapter.capabilities.updateProperty
+          ? "update"
+          : "publish"
+        : input.action;
+
+    const enqueued = await enqueuePublishJob({
       accountId: input.accountId,
-      portalCode: code,
-      portalListingId: upserted.id,
       listingId: input.listingId,
-      action: input.action,
-      status: outcome.demo ? "demo" : outcome.ok ? (outcome.status.includes("pending") ? "pending" : "success") : "failed",
-      requestMeta: { action: input.action },
-      responseMeta: {
-        message: outcome.message,
-        status: outcome.status,
-        demo: outcome.demo,
-        display: publishDisplayStatus(outcome.status),
-      },
-      errorMessage: outcome.ok ? null : outcome.message,
+      portalListingId: queued.id,
+      portalCode: code,
+      action: jobAction,
+      demo: portalAccount.mode === "demo",
+      requestMeta: { requested_action: input.action },
     });
-
-    await sql(
-      `update portal_accounts set last_sync_at=now(), last_error=$3, updated_at=now()
-       where account_id=$1 and portal_code=$2`,
-      [input.accountId, code, outcome.ok ? null : outcome.message],
-    );
 
     results.push({
       portal_code: code,
       portal_name: adapter.name,
-      ...outcome,
-      status_label: publishDisplayStatus(outcome.status),
-      portal_listing_id: upserted.id,
+      ok: true,
+      demo: portalAccount.mode === "demo",
+      status: "queued" as PortalPublishStatus,
+      message: enqueued.duplicate
+        ? "Already queued — reusing active job."
+        : "Queued for background processing.",
+      status_label: publishDisplayStatus("queued"),
+      portal_listing_id: queued.id,
+      job_id: enqueued.jobId,
+      duplicate_job: enqueued.duplicate,
     });
   }
+
+  // Process DB-backed jobs inline (safe without Redis / external queue).
+  const processed = await processQueuedPublishJobs({
+    accountId: input.accountId,
+    limit: Math.max(10, input.portalCodes.length * 2),
+    payloadFor: async (row) => listingToPayload(row, await loadDealerContact(input.accountId)),
+  });
+
+  const byPortal = new Map(processed.map((p) => [p.portal_code, p]));
+  const merged = results.map((row) => {
+    const done = byPortal.get(row.portal_code);
+    if (!done || row.status === "validation_failed" || row.status === "failed") return row;
+    if ("duplicate" in row && row.duplicate) return row;
+    return {
+      ...row,
+      ok: done.ok,
+      demo: done.demo,
+      status: done.status,
+      message: done.message,
+      status_label: done.status_label,
+      portal_listing_id: done.portal_listing_id,
+      externalListingId: done.externalListingId,
+    };
+  });
 
   await writeAudit(
     input.accountId,
     `portal.distribution.${input.action}`,
     "listing",
     input.listingId,
-    { portals: input.portalCodes, results: results.map((r) => ({ code: r.portal_code, status: r.status })) },
+    {
+      portals: input.portalCodes,
+      results: merged.map((r) => ({ code: r.portal_code, status: r.status })),
+    },
     input.actorUserId,
   );
 
-  return { listing, results };
+  return { listing, results: merged, jobs: await listPublishJobs(input.accountId, { listingId: input.listingId, limit: 20 }) };
+}
+
+/**
+ * Authorized confirmation only — flips Awaiting Approval → Published.
+ * Never used by demo mock responses.
+ */
+export async function confirmPublication(input: {
+  accountId: string;
+  listingId: string;
+  portalCode: PortalCode;
+  externalListingId: string;
+  actorUserId?: string | null;
+}) {
+  const row = await sqlOne<PortalListingRow>(
+    `select * from portal_listings
+     where account_id=$1 and listing_id=$2 and portal_code=$3`,
+    [input.accountId, input.listingId, input.portalCode],
+  );
+  if (!row) return { error: "portal_listing_not_found" as const };
+  if (row.status === "demo_simulated") {
+    return { error: "demo_cannot_confirm_as_published" as const };
+  }
+  if (row.status !== "awaiting_approval" && row.status !== "processing") {
+    return { error: "not_awaiting_approval" as const, status: row.status };
+  }
+
+  await sql(
+    `update portal_listings set
+       status='published',
+       external_listing_id=$3,
+       last_error=null,
+       published_at=now(),
+       updated_at=now()
+     where id=$1 and account_id=$2`,
+    [row.id, input.accountId, input.externalListingId],
+  );
+
+  await writeSyncLog({
+    accountId: input.accountId,
+    portalCode: input.portalCode,
+    portalListingId: row.id,
+    listingId: input.listingId,
+    action: "confirm_publication",
+    status: "success",
+    responseMeta: {
+      external_listing_id: input.externalListingId,
+      authorized: true,
+    },
+  });
+
+  await writeAudit(
+    input.accountId,
+    "portal.distribution.confirm",
+    "portal_listing",
+    row.id,
+    { external_listing_id: input.externalListingId },
+    input.actorUserId,
+  );
+
+  return {
+    ok: true as const,
+    status: "published" as const,
+    status_label: publishDisplayStatus("published"),
+    portal_listing_id: row.id,
+  };
 }
 
 async function upsertPortalListing(input: {
@@ -649,8 +922,8 @@ async function upsertPortalListing(input: {
          status = $4,
          last_payload = $5::jsonb,
          last_error = $6,
-         published_at = case when $4 = 'published' then now() else published_at end,
-         delisted_at = case when $7 = 'delist' and $8 then now() else delisted_at end,
+         published_at = case when $4 = 'published' then coalesce(published_at, now()) else published_at end,
+         delisted_at = case when $4 = 'delisted' or ($7 = 'delist' and $8) then now() else delisted_at end,
          updated_at = now()
        where id=$1 and account_id=$2`,
       [
