@@ -85,10 +85,10 @@ export function PortalSidebar({
   });
 
   return (
-    <aside className="flex h-full w-64 flex-col bg-[var(--sidebar)] text-[var(--sidebar-ink)]">
-      <div className="border-b border-white/10 px-5 py-5">
+    <aside className="flex h-full w-64 flex-col bg-[var(--nav)] text-[var(--nav-ink)]">
+      <div className="border-b border-[var(--nav-border)] px-5 py-5">
         <p className="font-display text-xl tracking-tight">Sambhal</p>
-        <p className="mt-1 truncate text-xs text-white/60">{businessName}</p>
+        <p className="mt-1 truncate text-xs text-[var(--nav-muted)]">{businessName}</p>
       </div>
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4" aria-label="Portal">
         {items.map((item) => {
@@ -111,8 +111,8 @@ export function PortalSidebar({
               className={cn(
                 "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors",
                 active
-                  ? "bg-white/15 text-white"
-                  : "text-white/70 hover:bg-white/10 hover:text-white",
+                  ? "bg-[var(--nav-active)] font-medium text-white shadow-sm"
+                  : "text-[var(--nav-muted)] hover:bg-[var(--nav-hover)] hover:text-white",
                 navigating && "opacity-90",
               )}
             >
@@ -123,7 +123,7 @@ export function PortalSidebar({
           );
         })}
       </nav>
-      <div className="border-t border-white/10 p-4 text-xs text-white/50">
+      <div className="border-t border-[var(--nav-border)] p-4 text-xs text-[var(--nav-muted)]">
         Property dealer OS · Demo mode
       </div>
     </aside>

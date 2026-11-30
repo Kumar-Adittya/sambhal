@@ -17,6 +17,13 @@
   --bg: #eef3f0;
   --sidebar: #0b2b21;
   --sidebar-ink: #e8f2ec;
+  /* Portal left navigation (corporate blue) */
+  --nav: #0b3d91;
+  --nav-ink: #eef3fb;
+  --nav-muted: #c3d3ee;
+  --nav-hover: #164ca8;
+  --nav-active: #1f5bc4;
+  --nav-border: #24509c;
   --background: var(--bg);
   --foreground: var(--ink);
 }
