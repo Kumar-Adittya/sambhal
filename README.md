@@ -111,6 +111,7 @@ See [Database — Prisma & legacy SQL](#database--prisma--legacy-sql) and [`pris
 | Brochures | `/portal/brochures` | Shareable brochure tokens |
 | QR codes | `/portal/qr` | Kinds + poster templates, View, JPEG/PDF, scan tracking |
 | Campaigns | `/portal/campaigns` | WhatsApp / Email / SMS templates, schedule + audience (CRM or CSV import), attribution spend |
+| Ads Manager | `/portal/ads` | Coming soon — Meta/Google ads workspace placeholder |
 | Reports | `/portal/reports` | Overall KPIs + custom reports (all modules) with CSV/Excel extract |
 | Settings | `/portal/settings` | Dealer profile / account settings |
 | Super admin | `/admin` | Multi-dealer overview |
