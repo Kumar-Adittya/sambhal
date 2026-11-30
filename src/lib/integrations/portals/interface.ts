@@ -42,4 +42,5 @@ export interface PortalAdapter {
     externalListingId: string,
   ): Promise<PortalPublishResult>;
   normalizeLead(payload: Record<string, unknown>): PortalLeadInput | null;
+  mapProperty(property: PortalPropertyPayload): Record<string, unknown>;
 }

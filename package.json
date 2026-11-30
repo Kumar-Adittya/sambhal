@@ -17,7 +17,8 @@
     "prisma:seed": "prisma db seed",
     "prisma:studio": "prisma studio",
     "db:setup": "prisma migrate deploy && prisma db seed",
-    "verify:portals": "env -u DATABASE_URL tsx scripts/verify-portal-isolation.ts"
+    "verify:portals": "env -u DATABASE_URL tsx scripts/verify-portal-isolation.ts",
+    "test:portals": "env -u DATABASE_URL tsx --test src/lib/integrations/portals/__tests__/*.integration.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

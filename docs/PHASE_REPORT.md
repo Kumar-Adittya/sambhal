@@ -36,11 +36,21 @@
 
 ## Multi-portal module (additive)
 
-- `/portal/integrations` + `/portal/distribution`
-- Adapter registry for 99acres, Housing.com, Magicbricks, Justdial, NoBroker
-- Webhooks under `/api/webhooks/portals/*` with secret auth + rate limit + dedupe
-- Lead CRM source filters, external IDs, duplicate indicators, portal timeline
-- Microsite enquiry attribution via `src` / `utm_source` / `qr` (URLs unchanged)
+### Phase 1 — foundation (complete)
+
+See [`docs/PHASE1_PORTAL_INTEGRATIONS.md`](./PHASE1_PORTAL_INTEGRATIONS.md).
+
+- `/portal/integrations` dashboard for all five portals
+- Common adapter interface, registry, and mock adapters
+- Additive SQL + Prisma migrations (`portal_*` tables)
+- Integration tests: `npm run test:portals`
+- No fake live publication statuses
+
+### Later slices (present on branch; not Phase 1 exit criteria)
+
+- `/portal/distribution`
+- Webhooks under `/api/webhooks/portals/*`
+- Lead CRM source filters / microsite attribution
 
 ### Pre-merge verification gates
 
