@@ -8,6 +8,9 @@ import {
   ScoreBar,
   TemperatureBadge,
 } from "@/components/portal/lead-cells";
+import { ensurePortalDemoLeads } from "@/lib/integrations/portals/demo-leads";
+import { getPortalLeadAnalytics } from "@/lib/integrations/portals/lead-analytics";
+import { ensureAssignmentRule } from "@/lib/integrations/portals/lead-assignment";
 import { PORTAL_CODES } from "@/lib/integrations/portals/types";
 import {
   buildQuery,
@@ -44,8 +47,14 @@ export default async function LeadsPage({
   const { page, pageSize } = parsePage(sp);
   const { account } = await getDealerContext();
 
-  // One query for the whole pipeline; views, counts and filters are derived from it.
-  const all = await getLeads(account.id);
+  // After ensureSeeded (via session/queries), seed DEMO portal samples once.
+  await ensurePortalDemoLeads(account.slug);
+
+  const [all, analytics, assignmentRule] = await Promise.all([
+    getLeads(account.id),
+    getPortalLeadAnalytics(account.id),
+    ensureAssignmentRule(account.id),
+  ]);
   const filtered = all
     .filter((l) => {
       if (status !== "all" && l.status !== status) return false;
@@ -121,6 +130,96 @@ export default async function LeadsPage({
           </p>
         </div>
       </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Card className="p-4">
+          <p className="text-xs text-muted-foreground">Portal enquiries</p>
+          <p className="mt-1 text-2xl font-semibold tabular">
+            {analytics.portal_summary.total}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {analytics.portal_summary.conversion_rate}% converted ·{" "}
+            {analytics.portal_summary.duplicates} duplicates
+          </p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-xs text-muted-foreground">New vs contacted</p>
+          <p className="mt-1 text-2xl font-semibold tabular">
+            {analytics.portal_summary.new_count}
+            <span className="text-base font-normal text-muted-foreground">
+              {" "}
+              / {analytics.portal_summary.contacted}
+            </span>
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Assignment · {assignmentRule.strategy.replaceAll("_", " ")}
+          </p>
+        </Card>
+        <Card className="p-4 sm:col-span-2">
+          <p className="text-xs text-muted-foreground">Leads by portal</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {PORTAL_CODES.map((code) => {
+              const row = analytics.by_source.find((s) => s.source === code);
+              const count = row?.count ?? 0;
+              return (
+                <Link
+                  key={code}
+                  href={`/portal/leads${buildQuery(sp, { source: code, page: null })}`}
+                  className={cn(
+                    "rounded-md border border-border px-2.5 py-1 text-sm transition-colors hover:bg-accent",
+                    source === code && "border-primary bg-brand-soft",
+                  )}
+                >
+                  {sourceLabel(code)}
+                  <span className="ml-1.5 tabular text-muted-foreground">{count}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </Card>
+      </div>
+
+      {(analytics.by_agent.length > 0 || analytics.by_property.length > 0) && (
+        <div className="grid gap-3 lg:grid-cols-2">
+          <Card className="p-4">
+            <p className="text-xs font-medium text-muted-foreground">By agent</p>
+            <ul className="mt-2 space-y-1.5 text-sm">
+              {analytics.by_agent.slice(0, 5).map((a) => (
+                <li key={a.user_id || "unassigned"} className="flex justify-between gap-2">
+                  <span>{a.name || "Unassigned"}</span>
+                  <span className="tabular text-muted-foreground">
+                    {a.count} · {a.conversion_rate}%
+                  </span>
+                </li>
+              ))}
+              {analytics.by_agent.length === 0 ? (
+                <li className="text-muted-foreground">No assignments yet</li>
+              ) : null}
+            </ul>
+          </Card>
+          <Card className="p-4">
+            <p className="text-xs font-medium text-muted-foreground">By property</p>
+            <ul className="mt-2 space-y-1.5 text-sm">
+              {analytics.by_property.slice(0, 5).map((p) => (
+                <li
+                  key={p.listing_id || "none"}
+                  className="flex justify-between gap-2"
+                >
+                  <span className="truncate">
+                    {p.property_code
+                      ? `${p.property_code} · ${p.title || ""}`
+                      : "Unlinked enquiry"}
+                  </span>
+                  <span className="tabular text-muted-foreground">{p.count}</span>
+                </li>
+              ))}
+              {analytics.by_property.length === 0 ? (
+                <li className="text-muted-foreground">No portal-linked properties yet</li>
+              ) : null}
+            </ul>
+          </Card>
+        </div>
+      )}
 
       <div className="flex flex-col gap-3">
         <nav
@@ -206,6 +305,7 @@ export default async function LeadsPage({
                 <th>Requirement</th>
                 <th>Stage</th>
                 <th>Source</th>
+                <th>Agent</th>
                 <th className="!text-right">Created</th>
                 <th aria-label="Open" />
               </tr>
@@ -256,6 +356,9 @@ export default async function LeadsPage({
                     <span className={cn(PORTAL_SOURCES.has(l.source) && "font-medium text-foreground")}>
                       {sourceLabel(l.source)}
                     </span>
+                  </td>
+                  <td className="whitespace-nowrap text-muted-foreground">
+                    {l.assignee_name || "—"}
                   </td>
                   <td className="tabular whitespace-nowrap text-right text-muted-foreground">
                     {relativeTime(l.created_at)}

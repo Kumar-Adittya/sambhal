@@ -1,10 +1,29 @@
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { computeLeadScore } from "@/lib/scoring";
+import { assignLeadOwner } from "./lead-assignment";
 import { getPortalAdapter } from "./registry";
 import type { PortalCode } from "./types";
 import { isPortalCode } from "./types";
 
 export type LeadIngestChannel = "webhook" | "email" | "api";
+
+/** Common normalized lead shape (mapped to Sambhal CRM columns). */
+export type NormalizedCrmLead = {
+  account_id: string;
+  source: string;
+  external_lead_id: string;
+  customer_name: string;
+  phone: string;
+  email: string | null;
+  property_external_id: string | null;
+  message: string | null;
+  status: "new";
+  listing_id: string | null;
+  portal_listing_id: string | null;
+  preferred_location: string | null;
+  budget_max: number | null;
+  intent: string | null;
+};
 
 export type IngestPortalLeadInput = {
   portalCode: PortalCode;
@@ -13,7 +32,19 @@ export type IngestPortalLeadInput = {
   accountIdHint?: string | null;
   accountSlugHint?: string | null;
   channel?: LeadIngestChannel;
+  /** When processing an already-stored webhook event via job worker. */
+  existingEventId?: string | null;
+  skipEventInsert?: boolean;
+  demoLabel?: boolean;
 };
+
+function normalizePhone(value: string) {
+  const digits = value.replace(/\D/g, "");
+  // Indian mobiles: compare on last 10 digits when country code is present.
+  if (digits.length >= 12 && digits.startsWith("91")) return digits.slice(-10);
+  if (digits.length > 10) return digits.slice(-10);
+  return digits;
+}
 
 async function writeSyncLog(input: {
   accountId: string;
@@ -44,6 +75,19 @@ async function writeSyncLog(input: {
   );
 }
 
+async function writeAudit(
+  accountId: string,
+  action: string,
+  entityId: string | null,
+  detail: Record<string, unknown>,
+) {
+  await sql(
+    `insert into portal_audit_logs (account_id, action, entity_type, entity_id, detail)
+     values ($1,$2,'lead',$3,$4::jsonb)`,
+    [accountId, action, entityId, JSON.stringify(detail)],
+  );
+}
+
 async function resolveAccountId(input: {
   accountIdHint?: string | null;
   accountSlugHint?: string | null;
@@ -55,18 +99,57 @@ async function resolveAccountId(input: {
     return row?.id ?? null;
   }
   if (input.accountSlugHint) {
-    const row = await sqlOne<{ id: string }>(
-      `select id from accounts where slug = $1`,
-      [input.accountSlugHint.trim().toLowerCase()],
-    );
+    const row = await sqlOne<{ id: string }>(`select id from accounts where slug = $1`, [
+      input.accountSlugHint.trim().toLowerCase(),
+    ]);
     return row?.id ?? null;
   }
   return null;
 }
 
+async function queueNotifications(input: {
+  accountId: string;
+  leadId: string;
+  portalCode: string;
+  channel: string;
+  kind: "new_lead" | "assignment" | "repeat_enquiry" | "follow_up";
+  detail: string;
+}) {
+  const prefs = await sqlOne<{ email_leads: boolean; whatsapp_leads: boolean }>(
+    `select email_leads, whatsapp_leads from notification_preferences where account_id=$1`,
+    [input.accountId],
+  );
+  await sql(
+    `insert into automation_execution_logs (account_id, status, detail)
+     values ($1,'ok',$2)`,
+    [
+      input.accountId,
+      `${input.detail}` +
+        (prefs?.email_leads ? " · email notify queued" : "") +
+        (prefs?.whatsapp_leads ? " · whatsapp notify queued (if authorized)" : ""),
+    ],
+  );
+  await sql(
+    `insert into lead_activities (account_id, lead_id, activity_type, body, meta)
+     values ($1,$2,'notification',$3,$4::jsonb)`,
+    [
+      input.accountId,
+      input.leadId,
+      input.detail,
+      JSON.stringify({
+        kind: input.kind,
+        portal: input.portalCode,
+        channel: input.channel,
+        email: Boolean(prefs?.email_leads),
+        whatsapp: Boolean(prefs?.whatsapp_leads),
+      }),
+    ],
+  );
+}
+
 /**
- * Centralized portal lead ingest for webhook / authorized email / API fallbacks.
- * Never trusts client tenant IDs without verifying the account exists.
+ * Centralized portal lead ingest for webhook / email / API / poll fallbacks.
+ * Never trusts unverified account_id from payload bodies.
  */
 export async function ingestPortalLead(input: IngestPortalLeadInput) {
   await ensureSeeded();
@@ -76,9 +159,9 @@ export async function ingestPortalLead(input: IngestPortalLeadInput) {
 
   const channel: LeadIngestChannel = input.channel || "webhook";
   const adapter = getPortalAdapter(input.portalCode);
+  const demoLabel = Boolean(input.demoLabel || input.payload?._demo);
 
   if (channel === "webhook" && !adapter.capabilities.webhookLeads) {
-    // Still accept if email/api fallbacks are enabled for this portal.
     if (!adapter.capabilities.emailLeads && !adapter.capabilities.apiLeads) {
       return { ok: false as const, error: "webhook_unsupported" };
     }
@@ -89,7 +172,7 @@ export async function ingestPortalLead(input: IngestPortalLeadInput) {
     ? `${input.portalCode}:${normalized.externalLeadId}`
     : String(input.payload.event_id || input.payload.id || "").trim() || null;
 
-  if (eventId) {
+  if (eventId && !input.skipEventInsert) {
     const dup = await sqlOne<{ id: string; lead_id: string | null }>(
       `select id, lead_id from portal_webhook_events
        where portal_code=$1 and event_id=$2`,
@@ -111,19 +194,28 @@ export async function ingestPortalLead(input: IngestPortalLeadInput) {
     accountSlugHint: input.accountSlugHint,
   });
 
-  const event = await sqlOne<{ id: string }>(
-    `insert into portal_webhook_events
-      (account_id, portal_code, event_id, payload, headers_meta, processing_status)
-     values ($1,$2,$3,$4::jsonb,$5::jsonb,'received')
-     returning id`,
-    [
-      accountId,
-      input.portalCode,
-      eventId,
-      JSON.stringify({ ...input.payload, _ingest_channel: channel }),
-      JSON.stringify(input.headers ?? {}),
-    ],
-  );
+  let event: { id: string } | null = null;
+  if (input.skipEventInsert && input.existingEventId) {
+    event = { id: input.existingEventId };
+  } else {
+    event = await sqlOne<{ id: string }>(
+      `insert into portal_webhook_events
+        (account_id, portal_code, event_id, payload, headers_meta, processing_status)
+       values ($1,$2,$3,$4::jsonb,$5::jsonb,'received')
+       returning id`,
+      [
+        accountId,
+        input.portalCode,
+        eventId,
+        JSON.stringify({
+          ...input.payload,
+          _ingest_channel: channel,
+          ...(demoLabel ? { _demo: true } : {}),
+        }),
+        JSON.stringify(input.headers ?? {}),
+      ],
+    );
+  }
 
   if (!normalized) {
     await sql(
@@ -154,7 +246,6 @@ export async function ingestPortalLead(input: IngestPortalLeadInput) {
         listingId = mapped.listing_id;
       }
     } else {
-      // Unique external listing match only — refuse ambiguous cross-tenant hits.
       const matches = await sql<{
         id: string;
         account_id: string;
@@ -199,19 +290,38 @@ export async function ingestPortalLead(input: IngestPortalLeadInput) {
     }
   }
 
-  const mobile = normalized.mobile;
-  const prior = await sqlOne<{ id: string }>(
-    `select id from leads
-     where account_id=$1 and mobile=$2
-     order by created_at desc limit 1`,
-    [accountId, mobile],
-  );
+  const mobile = normalizePhone(normalized.mobile);
+  const email = normalized.email ? String(normalized.email).trim().toLowerCase() : null;
 
+  // Exact external lead id → idempotent: keep history on existing lead, do not create another.
   const existingExternal = await sqlOne<{ id: string }>(
     `select id from leads where account_id=$1 and external_lead_id=$2 and source=$3`,
     [accountId, normalized.externalLeadId, input.portalCode],
   );
   if (existingExternal) {
+    await sql(
+      `insert into lead_activities (account_id, lead_id, activity_type, body, meta)
+       values ($1,$2,'repeat_enquiry',$3,$4::jsonb)`,
+      [
+        accountId,
+        existingExternal.id,
+        `Repeat portal event for external lead ${normalized.externalLeadId} (not discarded)`,
+        JSON.stringify({
+          portal: input.portalCode,
+          channel,
+          event_id: event?.id,
+          demo: demoLabel,
+        }),
+      ],
+    );
+    await queueNotifications({
+      accountId,
+      leadId: existingExternal.id,
+      portalCode: input.portalCode,
+      channel,
+      kind: "repeat_enquiry",
+      detail: `Repeat enquiry from ${adapter.name}`,
+    });
     await sql(
       `update portal_webhook_events
        set account_id=$2, processing_status='duplicate', lead_id=$3, processed_at=now()
@@ -228,6 +338,24 @@ export async function ingestPortalLead(input: IngestPortalLeadInput) {
     };
   }
 
+  const recentPhones = await sql<{ id: string; mobile: string }>(
+    `select id, mobile from leads where account_id=$1 order by created_at desc limit 100`,
+    [accountId],
+  );
+  const priorByPhone =
+    recentPhones.find((r) => normalizePhone(r.mobile) === mobile) || null;
+  const priorByEmail =
+    email
+      ? await sqlOne<{ id: string }>(
+          `select id from leads
+           where account_id=$1 and lower(coalesce(email,''))=$2
+           order by created_at desc limit 1`,
+          [accountId, email],
+        )
+      : null;
+  const prior = priorByPhone || priorByEmail;
+  const repeatEnquiry = Boolean(prior?.id);
+
   const listing = listingId
     ? await sqlOne<{ id: string; price: number; locality: string; city: string }>(
         `select id, price, locality, city from listings where id=$1 and account_id=$2`,
@@ -243,39 +371,71 @@ export async function ingestPortalLead(input: IngestPortalLeadInput) {
       intent: normalized.intent ?? null,
     },
     listing,
-    flags: { repeatEnquiry: Boolean(prior?.id) },
+    flags: { repeatEnquiry },
   });
+
+  const assignment = await assignLeadOwner({
+    accountId,
+    preferredLocation: normalized.preferredLocation ?? listing?.locality ?? null,
+    listingId: listing?.id ?? null,
+  });
+
+  const followUpAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  const messageParts = [
+    demoLabel ? "[DEMO]" : null,
+    channel !== "webhook" ? `[${channel}]` : null,
+    normalized.message,
+  ].filter(Boolean);
+
+  const crm: NormalizedCrmLead = {
+    account_id: accountId,
+    source: input.portalCode,
+    external_lead_id: normalized.externalLeadId,
+    customer_name: normalized.name,
+    phone: mobile,
+    email,
+    property_external_id: normalized.externalListingId ?? null,
+    message: messageParts.join(" ") || null,
+    status: "new",
+    listing_id: listing?.id ?? null,
+    portal_listing_id: portalListingId,
+    preferred_location: normalized.preferredLocation ?? null,
+    budget_max: normalized.budgetMax ?? null,
+    intent:
+      normalized.intent && ["buy", "rent", "lease", "sell"].includes(normalized.intent)
+        ? normalized.intent
+        : null,
+  };
 
   const lead = await sqlOne<{ id: string }>(
     `insert into leads (
       account_id, name, mobile, whatsapp_number, email, preferred_location, budget_max,
       intent, message, listing_id, source, status, priority, score, score_label,
-      score_explanation, consent, duplicate_of, external_lead_id, portal_listing_id
-    ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'new',$12,$13,$14,$15,true,$16,$17,$18)
+      score_explanation, consent, duplicate_of, external_lead_id, portal_listing_id,
+      assigned_to_user_id, follow_up_at
+    ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'new',$12,$13,$14,$15,true,$16,$17,$18,$19,$20)
     returning id`,
     [
-      accountId,
-      normalized.name,
-      mobile,
-      mobile,
-      normalized.email ?? null,
-      normalized.preferredLocation ?? null,
-      normalized.budgetMax ?? null,
-      normalized.intent && ["buy", "rent", "lease", "sell"].includes(normalized.intent)
-        ? normalized.intent
-        : null,
-      [channel !== "webhook" ? `[${channel}]` : null, normalized.message]
-        .filter(Boolean)
-        .join(" ") || null,
-      listing?.id ?? null,
-      input.portalCode,
+      crm.account_id,
+      crm.customer_name,
+      crm.phone,
+      crm.phone,
+      crm.email,
+      crm.preferred_location,
+      crm.budget_max,
+      crm.intent,
+      crm.message,
+      crm.listing_id,
+      crm.source,
       scored.score_label === "hot" ? "high" : scored.score_label === "warm" ? "medium" : "low",
       scored.score,
       scored.score_label,
       scored.score_explanation,
       prior?.id ?? null,
-      normalized.externalLeadId,
-      portalListingId,
+      crm.external_lead_id,
+      crm.portal_listing_id,
+      assignment.userId,
+      followUpAt,
     ],
   );
 
@@ -287,19 +447,46 @@ export async function ingestPortalLead(input: IngestPortalLeadInput) {
         accountId,
         lead.id,
         `Lead captured from ${adapter.name} via ${channel}${
-          prior?.id ? " (possible duplicate enquiry)" : ""
-        }`,
+          repeatEnquiry ? " (duplicate enquiry indicator)" : ""
+        }${demoLabel ? " · DEMO" : ""}`,
         JSON.stringify({
           portal: input.portalCode,
           channel,
-          external_lead_id: normalized.externalLeadId,
+          external_lead_id: crm.external_lead_id,
+          property_external_id: crm.property_external_id,
           portal_listing_id: portalListingId,
           listing_id: listing?.id ?? null,
+          demo: demoLabel,
+          normalized: crm,
         }),
       ],
     );
 
-    // Attribution event for reports
+    if (assignment.userId) {
+      const agent = await sqlOne<{ name: string }>(
+        `select name from portal_users where id=$1 and account_id=$2`,
+        [assignment.userId, accountId],
+      );
+      await sql(
+        `insert into lead_activities (account_id, lead_id, activity_type, body, meta)
+         values ($1,$2,'assignment',$3,$4::jsonb)`,
+        [
+          accountId,
+          lead.id,
+          `Assigned to ${agent?.name || "agent"} (${assignment.strategy})`,
+          JSON.stringify(assignment),
+        ],
+      );
+      await queueNotifications({
+        accountId,
+        leadId: lead.id,
+        portalCode: input.portalCode,
+        channel,
+        kind: "assignment",
+        detail: `Agent assignment notification · ${assignment.strategy}`,
+      });
+    }
+
     await sql(
       `insert into website_events (account_id, event_type, path, listing_id, source, meta)
        values ($1,'portal_lead',$2,$3,$4,$5::jsonb)`,
@@ -308,42 +495,34 @@ export async function ingestPortalLead(input: IngestPortalLeadInput) {
         `/api/webhooks/portals/${input.portalCode}`,
         listing?.id ?? null,
         input.portalCode,
-        JSON.stringify({ lead_id: lead.id, channel }),
+        JSON.stringify({ lead_id: lead.id, channel, demo: demoLabel }),
       ],
     );
 
-    // Trigger existing automation / notification systems
-    const prefs = await sqlOne<{ email_leads: boolean; whatsapp_leads: boolean }>(
-      `select email_leads, whatsapp_leads from notification_preferences where account_id=$1`,
-      [accountId],
-    );
-    await sql(
-      `insert into automation_execution_logs (account_id, status, detail)
-       values ($1,'ok',$2)`,
-      [
-        accountId,
-        `Portal lead ingested from ${input.portalCode} via ${channel}: ${lead.id}` +
-          (prefs?.email_leads ? " · email notify queued" : "") +
-          (prefs?.whatsapp_leads ? " · whatsapp notify queued" : ""),
-      ],
-    );
+    await queueNotifications({
+      accountId,
+      leadId: lead.id,
+      portalCode: input.portalCode,
+      channel,
+      kind: repeatEnquiry ? "repeat_enquiry" : "new_lead",
+      detail: `${repeatEnquiry ? "Repeat" : "New"} portal lead from ${input.portalCode}`,
+    });
 
-    if (prefs?.email_leads || prefs?.whatsapp_leads) {
-      await sql(
-        `insert into lead_activities (account_id, lead_id, activity_type, body, meta)
-         values ($1,$2,'notification',$3,$4::jsonb)`,
-        [
-          accountId,
-          lead.id,
-          "Dealer notification queued from portal ingest",
-          JSON.stringify({
-            email: Boolean(prefs?.email_leads),
-            whatsapp: Boolean(prefs?.whatsapp_leads),
-            channel,
-          }),
-        ],
-      );
-    }
+    await queueNotifications({
+      accountId,
+      leadId: lead.id,
+      portalCode: input.portalCode,
+      channel,
+      kind: "follow_up",
+      detail: `Follow-up reminder scheduled for ${followUpAt}`,
+    });
+
+    await writeAudit(accountId, "portal.lead.ingest", lead.id, {
+      portal: input.portalCode,
+      channel,
+      demo: demoLabel,
+      assigned_to_user_id: assignment.userId,
+    });
   }
 
   await sql(
@@ -359,11 +538,14 @@ export async function ingestPortalLead(input: IngestPortalLeadInput) {
     portalListingId,
     listingId,
     action: `lead_ingest_${channel}`,
-    status: "success",
+    status: demoLabel ? "demo" : "success",
     responseMeta: {
       lead_id: lead?.id,
-      external_lead_id: normalized.externalLeadId,
+      external_lead_id: crm.external_lead_id,
       channel,
+      assigned_to_user_id: assignment.userId,
+      duplicate_of: prior?.id ?? null,
+      demo: demoLabel,
     },
   });
 
@@ -374,5 +556,7 @@ export async function ingestPortalLead(input: IngestPortalLeadInput) {
     leadId: lead?.id,
     accountId,
     channel,
+    assignedToUserId: assignment.userId,
+    demo: demoLabel,
   };
 }

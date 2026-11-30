@@ -102,8 +102,8 @@ See [Database — Prisma & legacy SQL](#database--prisma--legacy-sql) and [`pris
 | Inventory | `/portal/properties` | CRUD listings; source = manual / sheet / csv |
 | Portal Integrations | `/portal/integrations` | Phase 1 foundation: connect 99acres / Housing / Magicbricks / Justdial / NoBroker (demo or pending live). See `docs/PHASE1_PORTAL_INTEGRATIONS.md` |
 | Distribution | `/portal/distribution` | Phase 2: multi-portal preview / publish / update / delist / retry / authorized export. See `docs/PHASE2_PORTAL_DISTRIBUTION.md` |
-| Portal webhooks | `/api/webhooks/portals/[portal]` | Phase 3: lead ingest + normalization (webhook / email / API). See `docs/PHASE3_PORTAL_WEBHOOKS.md` |
-| Lead ingest fallback | `/api/portal/leads/ingest` | Authorized email/API channel when portals lack webhooks |
+| Portal lead sync | `/api/webhooks/portals/[portal]` | Phase 3: centralized CRM ingest, assignment, analytics, async jobs. See `docs/PHASE3_PORTAL_WEBHOOKS.md` |
+| Lead ingest fallback | `/api/portal/leads/ingest` | Authorized email/API/poll channel when portals lack webhooks |
 | Leads CRM | `/portal/leads` | Pipeline, scoring, portal source filters, external IDs, duplicates |
 | WhatsApp Inbox | `/portal/inbox` | Conversations + reply UI |
 | Automations | `/portal/automations` | Standard rule catalog, explained executions |

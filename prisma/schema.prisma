@@ -40,7 +40,9 @@ model Account {
   portalSyncLogs      PortalSyncLog[]
   portalPublishJobs   PortalPublishJob[]
   portalWebhookEvents PortalWebhookEvent[]
+  portalWebhookJobs   PortalWebhookJob[]
   portalAuditLogs     PortalAuditLog[]
+  leadAssignmentRule  LeadAssignmentRule?
 
   @@map("accounts")
 }
@@ -235,6 +237,7 @@ model Lead {
   consent           Boolean   @default(false)
   externalLeadId    String?   @map("external_lead_id")
   portalListingId   String?   @map("portal_listing_id") @db.Uuid
+  assignedToUserId  String?   @map("assigned_to_user_id") @db.Uuid
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -248,6 +251,7 @@ model Lead {
 
   @@index([accountId, status, scoreLabel])
   @@index([accountId, source])
+  @@index([accountId, assignedToUserId])
   @@map("leads")
 }
 
@@ -412,6 +416,45 @@ model PortalAuditLog {
 
   @@index([accountId, createdAt])
   @@map("portal_audit_logs")
+}
+
+model LeadAssignmentRule {
+  accountId     String   @id @map("account_id") @db.Uuid
+  strategy      String   @default("property_owner")
+  defaultUserId String?  @map("default_user_id") @db.Uuid
+  enabled       Boolean  @default(true)
+  config        Json     @default("{}")
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@map("lead_assignment_rules")
+}
+
+model PortalWebhookJob {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId       String?   @map("account_id") @db.Uuid
+  portalCode      String    @map("portal_code")
+  webhookEventId  String?   @map("webhook_event_id") @db.Uuid
+  channel         String    @default("webhook")
+  status          String    @default("queued")
+  attempts        Int       @default(0)
+  maxAttempts     Int       @default(3) @map("max_attempts")
+  demo            Boolean   @default(false)
+  requestMeta     Json      @default("{}") @map("request_meta")
+  resultMeta      Json      @default("{}") @map("result_meta")
+  lastError       String?   @map("last_error")
+  availableAt     DateTime  @default(now()) @map("available_at") @db.Timestamptz(6)
+  startedAt       DateTime? @map("started_at") @db.Timestamptz(6)
+  finishedAt      DateTime? @map("finished_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  account Account? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([status, availableAt, createdAt])
+  @@index([accountId, createdAt])
+  @@map("portal_webhook_jobs")
 }
 
 model Visit {

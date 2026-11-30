@@ -98,9 +98,11 @@ export interface Lead {
   duplicate_of?: string | null;
   external_lead_id?: string | null;
   portal_listing_id?: string | null;
+  assigned_to_user_id?: string | null;
   created_at: string;
   listing_title?: string | null;
   property_code?: string | null;
+  assignee_name?: string | null;
 }
 
 export interface MicrositeSettings {

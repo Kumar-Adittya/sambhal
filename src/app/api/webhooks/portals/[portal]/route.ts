@@ -1,25 +1,23 @@
 import { NextResponse } from "next/server";
-import { ingestPortalLead } from "@/lib/integrations/portals/lead-ingest";
+import { ensureSeeded, sqlOne } from "@/lib/db";
 import {
   rateLimitWebhook,
   verifyPortalWebhook,
   webhookAccountHint,
   webhookAccountSlugHint,
 } from "@/lib/integrations/portals/webhook-auth";
+import { enqueueWebhookJob, processQueuedWebhookJobs } from "@/lib/integrations/portals/webhook-jobs";
 import { isPortalCode } from "@/lib/integrations/portals/types";
+import { getPortalAdapter } from "@/lib/integrations/portals/registry";
 
 type Ctx = { params: Promise<{ portal: string }> };
 
 /**
  * Portal lead webhooks:
- * POST /api/webhooks/portals/99acres
- * POST /api/webhooks/portals/housing
- * POST /api/webhooks/portals/magicbricks
- * POST /api/webhooks/portals/justdial
- * POST /api/webhooks/portals/nobroker
+ * POST /api/webhooks/portals/{99acres,housing,magicbricks,justdial,nobroker}
  *
- * Auth: x-sambhal-portal-secret (or demo mode when secret unset)
- * Tenant: x-sambhal-account-id (UUID) and/or x-sambhal-account-slug
+ * Stores raw payload, enqueues DB-backed async processing, then drains the queue.
+ * Tenant is never taken from payload account_id — only verified headers / unique listing map.
  */
 export async function POST(request: Request, context: Ctx) {
   const { portal } = await context.params;
@@ -38,16 +36,62 @@ export async function POST(request: Request, context: Ctx) {
     );
   }
 
-  const auth = verifyPortalWebhook(request, portalCode);
+  const rawBody = await request.text();
+  const auth = verifyPortalWebhook(request, portalCode, rawBody);
   if (!auth.ok) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
   let payload: Record<string, unknown>;
   try {
-    payload = (await request.json()) as Record<string, unknown>;
+    payload = JSON.parse(rawBody) as Record<string, unknown>;
   } catch {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 });
+  }
+
+  // Never trust account_id from body.
+  if ("account_id" in payload) {
+    delete payload.account_id;
+  }
+
+  const adapter = getPortalAdapter(portalCode);
+  if (!adapter.capabilities.webhookLeads) {
+    return NextResponse.json(
+      {
+        error: "webhook_unsupported",
+        hint: "Use /api/portal/leads/ingest with channel=email|api for this portal",
+      },
+      { status: 405 },
+    );
+  }
+
+  const normalized = adapter.normalizeLead(payload);
+  if (!normalized) {
+    return NextResponse.json(
+      { error: "normalize_failed", message: "Portal-specific payload validation failed" },
+      { status: 400 },
+    );
+  }
+
+  await ensureSeeded();
+  const accountIdHint = webhookAccountHint(request);
+  const accountSlugHint = webhookAccountSlugHint(request);
+  const eventKey = `${portalCode}:${normalized.externalLeadId}`;
+
+  const existing = await sqlOne<{ id: string; lead_id: string | null; processing_status: string }>(
+    `select id, lead_id, processing_status from portal_webhook_events
+     where portal_code=$1 and event_id=$2`,
+    [portalCode, eventKey],
+  );
+  if (existing) {
+    return NextResponse.json({
+      ok: true,
+      duplicate: true,
+      event_id: existing.id,
+      lead_id: existing.lead_id,
+      processing_status: existing.processing_status,
+      demo_auth: auth.demo,
+    });
   }
 
   const headers: Record<string, string> = {};
@@ -56,34 +100,63 @@ export async function POST(request: Request, context: Ctx) {
     headers[key] = value;
   });
 
-  const result = await ingestPortalLead({
+  // Resolve slug → uuid for job metadata only (still verified).
+  let accountId = accountIdHint;
+  if (!accountId && accountSlugHint) {
+    const row = await sqlOne<{ id: string }>(`select id from accounts where slug=$1`, [
+      accountSlugHint,
+    ]);
+    accountId = row?.id ?? null;
+  }
+
+  const event = await sqlOne<{ id: string }>(
+    `insert into portal_webhook_events
+      (account_id, portal_code, event_id, payload, headers_meta, processing_status)
+     values ($1,$2,$3,$4::jsonb,$5::jsonb,'queued')
+     returning id`,
+    [
+      accountId,
+      portalCode,
+      eventKey,
+      JSON.stringify({
+        ...payload,
+        ...(accountSlugHint ? { _account_slug: accountSlugHint } : {}),
+        ...(auth.demo ? { _demo: true } : {}),
+      }),
+      JSON.stringify(headers),
+    ],
+  );
+
+  const jobId = await enqueueWebhookJob({
+    accountId,
     portalCode,
-    payload,
-    headers,
-    accountIdHint: webhookAccountHint(request),
-    accountSlugHint: webhookAccountSlugHint(request),
+    webhookEventId: event!.id,
     channel: "webhook",
+    demo: auth.demo,
+    requestMeta: { auth_method: auth.method, ip },
   });
 
-  if (!result.ok) {
-    const status =
-      result.error === "account_unresolved" || result.error === "account_ambiguous"
-        ? 422
-        : result.error === "normalize_failed"
-          ? 400
-          : result.error === "webhook_unsupported"
-            ? 405
-            : 400;
-    return NextResponse.json(result, { status });
-  }
+  // Drain DB-backed queue inline (safe without Redis / worker process).
+  const processed = await processQueuedWebhookJobs(5);
+  const mine = processed.find((p) => p.jobId === jobId);
 
   return NextResponse.json({
     ok: true,
-    duplicate: result.duplicate,
-    lead_id: result.leadId,
-    event_id: result.eventId,
-    account_id: result.accountId,
-    channel: result.channel,
+    accepted: true,
+    async: true,
+    event_id: event?.id,
+    job_id: jobId,
+    lead_id: mine && "result" in mine && mine.result && "leadId" in mine.result
+      ? mine.result.leadId
+      : null,
+    duplicate: Boolean(
+      mine && "result" in mine && mine.result && "duplicate" in mine.result && mine.result.duplicate,
+    ),
+    account_id:
+      mine && "result" in mine && mine.result && "accountId" in mine.result
+        ? mine.result.accountId
+        : accountId,
     demo_auth: auth.demo,
+    auth_method: auth.method,
   });
 }

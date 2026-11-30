@@ -1,31 +1,64 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 const hits = new Map<string, { count: number; resetAt: number }>();
 
-export function verifyPortalWebhook(request: Request, portalCode: string) {
+function safeEqual(a: string, b: string) {
+  const left = Buffer.from(a);
+  const right = Buffer.from(b);
+  if (left.length !== right.length) return false;
+  return timingSafeEqual(left, right);
+}
+
+export function verifyPortalWebhook(
+  request: Request,
+  portalCode: string,
+  rawBody?: string,
+) {
   const secret =
     process.env.PORTAL_WEBHOOK_SECRET?.trim() ||
     process.env.N8N_WEBHOOK_SECRET?.trim() ||
     "";
 
   // Demo / local: allow unsigned when no secret configured
-  if (!secret) return { ok: true as const, demo: true };
+  if (!secret) return { ok: true as const, demo: true, method: "demo" as const };
 
   const header =
     request.headers.get("x-sambhal-portal-secret") ||
     request.headers.get("x-webhook-secret") ||
     "";
-  if (header && header === secret) return { ok: true as const, demo: false };
+  if (header && safeEqual(header, secret)) {
+    return { ok: true as const, demo: false, method: "shared_secret" as const };
+  }
 
-  const signature = request.headers.get("x-sambhal-signature") || "";
-  if (signature && signature === secret) return { ok: true as const, demo: false };
+  const signature =
+    request.headers.get("x-sambhal-signature") ||
+    request.headers.get("x-hub-signature-256") ||
+    request.headers.get("x-signature") ||
+    "";
+
+  if (signature && rawBody) {
+    const digest = createHmac("sha256", secret).update(rawBody).digest("hex");
+    const candidates = [
+      digest,
+      `sha256=${digest}`,
+      createHash("sha256").update(`${secret}.${rawBody}`).digest("hex"),
+    ];
+    if (candidates.some((c) => safeEqual(signature.trim(), c))) {
+      return { ok: true as const, demo: false, method: "hmac" as const, portalCode };
+    }
+  }
+
+  // Backward-compatible: treat plain signature header equal to secret
+  if (signature && safeEqual(signature, secret)) {
+    return { ok: true as const, demo: false, method: "shared_secret" as const };
+  }
 
   return { ok: false as const, demo: false, portalCode };
 }
 
 /** Shared secret auth for authorized email/API lead fallbacks. */
-export function verifyPortalIngestSecret(request: Request) {
-  return verifyPortalWebhook(request, "ingest");
+export function verifyPortalIngestSecret(request: Request, rawBody?: string) {
+  return verifyPortalWebhook(request, "ingest", rawBody);
 }
 
 export function rateLimitWebhook(key: string, limit = 60, windowMs = 60_000) {

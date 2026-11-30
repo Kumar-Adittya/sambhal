@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getLead, getLeadActivities } from "@/lib/queries";
+import { getAccountAgents, getLead, getLeadActivities } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
 import { formatDateTime, formatInr, whatsappLink } from "@/lib/utils";
 import { LeadActions } from "./lead-actions";
@@ -16,7 +16,10 @@ export default async function LeadDetailPage({
   const { account } = await getDealerContext();
   const lead = await getLead(account.id, id);
   if (!lead) notFound();
-  const activities = await getLeadActivities(account.id, id);
+  const [activities, agents] = await Promise.all([
+    getLeadActivities(account.id, id),
+    getAccountAgents(account.id),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -77,9 +80,32 @@ export default async function LeadDetailPage({
               </p>
             </div>
             <div>
+              <p className="text-muted-foreground">Assigned agent</p>
+              <p className="font-medium">{lead.assignee_name || "Unassigned"}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">Follow-up</p>
+              <p className="font-medium">
+                {lead.follow_up_at ? formatDateTime(lead.follow_up_at) : "—"}
+              </p>
+            </div>
+            <div>
               <p className="text-muted-foreground">Created</p>
               <p className="font-medium">{formatDateTime(lead.created_at)}</p>
             </div>
+            {lead.duplicate_of ? (
+              <div>
+                <p className="text-muted-foreground">Duplicate of</p>
+                <p className="font-medium">
+                  <Link
+                    href={`/portal/leads/${lead.duplicate_of}`}
+                    className="text-primary underline"
+                  >
+                    Prior enquiry
+                  </Link>
+                </p>
+              </div>
+            ) : null}
             <div className="md:col-span-2">
               <p className="text-muted-foreground">Message</p>
               <p className="font-medium">{lead.message || "—"}</p>
@@ -106,7 +132,13 @@ export default async function LeadDetailPage({
             <CardTitle>Update</CardTitle>
           </CardHeader>
           <CardContent>
-            <LeadActions id={lead.id} status={lead.status} />
+            <LeadActions
+              id={lead.id}
+              status={lead.status}
+              assignedToUserId={lead.assigned_to_user_id}
+              followUpAt={lead.follow_up_at}
+              agents={agents}
+            />
           </CardContent>
         </Card>
       </div>

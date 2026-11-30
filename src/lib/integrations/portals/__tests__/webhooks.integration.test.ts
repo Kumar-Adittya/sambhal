@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { before, describe, it } from "node:test";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
+import { ensurePortalDemoLeads } from "../demo-leads";
+import { getPortalLeadAnalytics } from "../lead-analytics";
+import { updateAssignmentRule } from "../lead-assignment";
 import { ingestPortalLead } from "../lead-ingest";
 import { submitDistribution } from "../service";
+import { enqueueWebhookJob, processQueuedWebhookJobs } from "../webhook-jobs";
 import {
   rateLimitWebhook,
   verifyPortalWebhook,
@@ -46,6 +51,22 @@ describe("Phase 3 — webhook auth helpers", () => {
     const auth = verifyPortalWebhook(req, "housing");
     assert.equal(auth.ok, true);
     assert.equal(auth.demo, false);
+    delete process.env.PORTAL_WEBHOOK_SECRET;
+  });
+
+  it("accepts HMAC sha256 signature when supported", () => {
+    const secret = "hmac-secret-phase3";
+    process.env.PORTAL_WEBHOOK_SECRET = secret;
+    const body = JSON.stringify({ enquiryId: "sig-1", name: "Sig", mobile: "9000000001" });
+    const digest = createHmac("sha256", secret).update(body).digest("hex");
+    const req = new Request("http://localhost/api/webhooks/portals/99acres", {
+      method: "POST",
+      headers: { "x-sambhal-signature": `sha256=${digest}` },
+      body,
+    });
+    const auth = verifyPortalWebhook(req, "99acres", body);
+    assert.equal(auth.ok, true);
+    assert.equal(auth.method, "hmac");
     delete process.env.PORTAL_WEBHOOK_SECRET;
   });
 
@@ -357,5 +378,186 @@ describe("Phase 3 — lead ingest CRM + tenancy", () => {
     );
     assert.ok(log);
     assert.match(log.action, /^lead_ingest_/);
+  });
+
+  it("assigns lead to property owner and records activity", async () => {
+    await updateAssignmentRule({
+      accountId: auraId,
+      strategy: "property_owner",
+    });
+    const result = await ingestPortalLead({
+      portalCode: "housing",
+      accountIdHint: auraId,
+      channel: "webhook",
+      payload: {
+        lead_id: `HSG-ASSIGN-${Date.now()}`,
+        lead_name: "Assigned Buyer",
+        phone_number: "9777888999",
+        locality: "Worli",
+      },
+    });
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.ok(result.assignedToUserId);
+
+    const lead = await sqlOne<{ assigned_to_user_id: string | null }>(
+      `select assigned_to_user_id from leads where id=$1`,
+      [result.leadId],
+    );
+    assert.equal(lead?.assigned_to_user_id, result.assignedToUserId);
+
+    const activity = await sqlOne<{ id: string }>(
+      `select id from lead_activities
+       where account_id=$1 and lead_id=$2 and activity_type='assignment'`,
+      [auraId, result.leadId],
+    );
+    assert.ok(activity);
+  });
+
+  it("keeps phone-duplicate as new enquiry with indicator (not discarded)", async () => {
+    const phone = "9888777666";
+    const first = await ingestPortalLead({
+      portalCode: "magicbricks",
+      accountIdHint: auraId,
+      payload: {
+        mbLeadId: `MB-PHONE-A-${Date.now()}`,
+        userName: "Dup Phone One",
+        userMobile: phone,
+      },
+    });
+    assert.equal(first.ok, true);
+    const second = await ingestPortalLead({
+      portalCode: "nobroker",
+      accountIdHint: auraId,
+      channel: "api",
+      payload: {
+        nbLeadId: `NB-PHONE-B-${Date.now()}`,
+        customerName: "Dup Phone Two",
+        customerPhone: `+91${phone}`,
+        message: "Same buyer new portal",
+      },
+    });
+    assert.equal(second.ok, true);
+    if (!second.ok || !first.ok) return;
+    assert.equal(second.duplicate, false);
+    assert.notEqual(second.leadId, first.leadId);
+
+    const lead = await sqlOne<{ duplicate_of: string | null }>(
+      `select duplicate_of from leads where id=$1`,
+      [second.leadId],
+    );
+    assert.equal(lead?.duplicate_of, first.leadId);
+  });
+
+  it("ignores account_id planted in payload body", async () => {
+    const result = await ingestPortalLead({
+      portalCode: "99acres",
+      accountIdHint: auraId,
+      payload: {
+        account_id: nestId,
+        enquiryId: `99A-TRUST-${Date.now()}`,
+        name: "Trust Check",
+        mobile: "9000111222",
+      },
+    });
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.equal(result.accountId, auraId);
+  });
+
+  it("labels DEMO sample enquiries", async () => {
+    const result = await ingestPortalLead({
+      portalCode: "99acres",
+      accountIdHint: auraId,
+      demoLabel: true,
+      payload: {
+        enquiryId: `99A-DEMO-${Date.now()}`,
+        name: "Demo Buyer",
+        mobile: "9000222333",
+        message: "Sample enquiry",
+        _demo: true,
+      },
+    });
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    const lead = await sqlOne<{ message: string | null }>(
+      `select message from leads where id=$1`,
+      [result.leadId],
+    );
+    assert.match(String(lead?.message || ""), /\[DEMO\]/);
+  });
+
+  it("seeds realistic DEMO enquiries for all five portals", async () => {
+    const seeded = await ensurePortalDemoLeads("aura-estates");
+    assert.ok(seeded.seeded >= 0);
+    const rows = await sql<{ source: string }>(
+      `select distinct source from leads
+       where account_id=$1 and message like '%[DEMO]%'
+         and source = any($2::text[])`,
+      [auraId, [...PORTAL_CODES]],
+    );
+    assert.equal(rows.length, 5);
+  });
+
+  it("computes portal lead analytics", async () => {
+    const analytics = await getPortalLeadAnalytics(auraId);
+    assert.ok(analytics.portal_summary.total >= 5);
+    assert.ok(Array.isArray(analytics.by_source));
+    assert.ok(Array.isArray(analytics.by_agent));
+    assert.ok(Array.isArray(analytics.by_property));
+  });
+
+  it("queues webhook job and retries failed processing", async () => {
+    const event = await sqlOne<{ id: string }>(
+      `insert into portal_webhook_events
+        (account_id, portal_code, event_id, payload, headers_meta, processing_status)
+       values ($1,'housing',$2,$3::jsonb,'{}'::jsonb,'queued')
+       returning id`,
+      [
+        null,
+        `housing:RETRY-${Date.now()}`,
+        JSON.stringify({
+          lead_id: `HSG-RETRY-${Date.now()}`,
+          lead_name: "Retry Lead",
+          phone_number: "9000333444",
+        }),
+      ],
+    );
+    assert.ok(event);
+
+    const jobId = await enqueueWebhookJob({
+      accountId: null,
+      portalCode: "housing",
+      webhookEventId: event.id,
+      channel: "webhook",
+    });
+
+    const first = await processQueuedWebhookJobs(10);
+    const mine = first.find((r) => r.jobId === jobId);
+    assert.ok(mine);
+    assert.equal(mine?.ok, false);
+
+    const job = await sqlOne<{ status: string; attempts: number }>(
+      `select status, attempts from portal_webhook_jobs where id=$1`,
+      [jobId],
+    );
+    assert.ok(job);
+    assert.ok(job.attempts >= 1);
+    assert.ok(job.status === "queued" || job.status === "failed");
+
+    // Fix tenant and force immediate retry.
+    await sql(
+      `update portal_webhook_events set account_id=$2, processing_status='queued' where id=$1`,
+      [event.id, auraId],
+    );
+    await sql(
+      `update portal_webhook_jobs
+       set status='queued', account_id=$2, available_at=now(), updated_at=now()
+       where id=$1`,
+      [jobId, auraId],
+    );
+    const second = await processQueuedWebhookJobs(10);
+    const recovered = second.find((r) => r.jobId === jobId);
+    assert.ok(recovered?.ok);
   });
 });

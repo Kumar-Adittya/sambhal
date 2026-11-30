@@ -79,27 +79,35 @@ export async function getListing(accountId: string, id: string) {
 
 export async function getLeads(
   accountId: string,
-  opts?: { status?: string; score?: string; q?: string },
+  opts?: { status?: string; score?: string; q?: string; source?: string },
 ) {
   await ensureSeeded();
   const params: unknown[] = [accountId];
-  let where = "account_id = $1";
+  let where = "l.account_id = $1";
   if (opts?.status) {
     params.push(opts.status);
-    where += ` and status = $${params.length}`;
+    where += ` and l.status = $${params.length}`;
   }
   if (opts?.score) {
     params.push(opts.score);
-    where += ` and score_label = $${params.length}`;
+    where += ` and l.score_label = $${params.length}`;
+  }
+  if (opts?.source) {
+    params.push(opts.source);
+    where += ` and l.source = $${params.length}`;
   }
   if (opts?.q) {
     params.push(`%${opts.q}%`);
-    where += ` and (name ilike $${params.length} or mobile ilike $${params.length})`;
+    where += ` and (l.name ilike $${params.length} or l.mobile ilike $${params.length} or coalesce(l.external_lead_id,'') ilike $${params.length})`;
   }
   return sql<Lead>(
-    `select * from leads where ${where} order by
-      case score_label when 'hot' then 0 when 'warm' then 1 else 2 end,
-      created_at desc`,
+    `select l.*, u.name as assignee_name
+     from leads l
+     left join portal_users u on u.id = l.assigned_to_user_id
+     where ${where}
+     order by
+      case l.score_label when 'hot' then 0 when 'warm' then 1 else 2 end,
+      l.created_at desc`,
     params,
   );
 }
@@ -107,11 +115,22 @@ export async function getLeads(
 export async function getLead(accountId: string, id: string) {
   await ensureSeeded();
   return sqlOne<Lead>(
-    `select l.*, li.title as listing_title, li.property_code
+    `select l.*, li.title as listing_title, li.property_code, u.name as assignee_name
      from leads l
      left join listings li on li.id = l.listing_id and li.account_id = l.account_id
+     left join portal_users u on u.id = l.assigned_to_user_id
      where l.account_id=$1 and l.id=$2`,
     [accountId, id],
+  );
+}
+
+export async function getAccountAgents(accountId: string) {
+  await ensureSeeded();
+  return sql<{ id: string; name: string; email: string }>(
+    `select id, name, email from portal_users
+     where account_id=$1 and active=true
+     order by created_at asc`,
+    [accountId],
   );
 }
 

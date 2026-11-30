@@ -57,24 +57,27 @@ See [`docs/PHASE2_PORTAL_DISTRIBUTION.md`](./PHASE2_PORTAL_DISTRIBUTION.md).
 - Portal mappers include dealer contact where supported
 - Integration tests: multi-portal, validation, disconnected, retry, duplicate publish, tenant isolation
 
-### Phase 3 — webhooks + lead normalization (complete)
+### Phase 3 — centralized lead synchronization (complete)
 
 See [`docs/PHASE3_PORTAL_WEBHOOKS.md`](./PHASE3_PORTAL_WEBHOOKS.md).
 
-- `POST /api/webhooks/portals/[portal]` with secret/demo auth + rate limit
-- Central `lead-ingest` with UUID/slug/unique-listing account resolution
-- Email/API fallback: `POST /api/portal/leads/ingest`
-- CRM wiring: leads, activities, website_events, notification prefs, sync logs
-- Dedup via webhook event id + external_lead_id; Aura≠NestFind isolation tests
+- Webhooks for five portals with secret/HMAC/demo auth, raw payload store, async `portal_webhook_jobs`
+- Central `lead-ingest` normalization → CRM; never trusts payload `account_id`
+- Email/API/poll fallbacks; Justdial email channel when webhook unsupported
+- Duplicate policy: idempotent external ids; phone/email repeats keep history + indicator
+- Assignment rules (round robin / manual / location / property-owner)
+- CRM: portal source filter, external id, linked property, assignee, timeline, follow-ups, analytics
+- Notifications for new / assignment / repeat / follow-up; DEMO samples for all portals
+- Migration `010_portal_lead_sync.sql`
 
 ### Later slices (not Phase 3 exit criteria)
 
-- Live partner signature schemes beyond shared secret
 - Phase 4 reporting / attribution dashboards expansion
+- Live partner-specific signature schemes beyond shared secret / HMAC
 
 ### Pre-merge verification gates
 
 1. All three demo dealers continue working.
 2. Aura Estates property never appears in NestFind inventory or portal integrations.
 3. Existing `/site/[slug]` microsites, QR links, and enquiry forms continue working.
-4. Portal leads resolve only to a verified tenant; duplicates do not create extra CRM rows.
+4. Portal leads resolve only to a verified tenant; duplicates keep enquiry history without cross-tenant merge.
