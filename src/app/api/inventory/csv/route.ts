@@ -59,8 +59,8 @@ export async function POST(request: Request) {
   await ensureSeeded();
   const { account, user } = await getDealerContext();
   const gate = await requireFeature(account.id, "csv_import");
-  // Demo Growth accounts: allow CSV even if plan flag missing until plan seed updated
-  if (!gate.allowed && !account.is_demo) {
+  // Phase 9: enforce entitlements for all tenants including demo (overrides + suspension).
+  if (!gate.allowed) {
     return NextResponse.json(gate, { status: 402 });
   }
 

@@ -67,7 +67,8 @@ export async function PATCH(request: Request) {
   }
 
   const gate = await requireFeature(account.id, "whatsapp_bot");
-  if (!gate.allowed && !account.is_demo) {
+  // Phase 9: enforce entitlements for all tenants including demo (overrides + suspension).
+  if (!gate.allowed) {
     return NextResponse.json(gate, { status: 402 });
   }
 

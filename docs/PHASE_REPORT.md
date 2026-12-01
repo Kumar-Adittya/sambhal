@@ -152,15 +152,16 @@ See:
 - OpenAI replies require a configured `OPENAI_API_KEY` (heuristic fallback otherwise)
 - Custom domain DNS/TLS for microsites not automated/production-complete
 
-### Phase 9 — Manual subscriptions & tenant entitlements (complete)
+### Phase 9 — Manual subscriptions & tenant entitlements (addition complete; platform readiness open)
 
 See:
 
 - [`PHASE9_REPORT.md`](./PHASE9_REPORT.md)
+- [`PHASE9_PRODUCTION_READINESS.md`](./PHASE9_PRODUCTION_READINESS.md)
 - [`SUBSCRIPTION_MANAGEMENT.md`](./SUBSCRIPTION_MANAGEMENT.md)
 - [`TENANT_FEATURE_ENTITLEMENTS.md`](./TENANT_FEATURE_ENTITLEMENTS.md)
 
-**Deliverables**
+**Deliverables (subscription addition)**
 
 - Dealer subscription requests (pending → under_review → approved/rejected/cancelled) without auto-activating features
 - Super Admin request queue, manual payment verification, approve/reject with start/expiry
@@ -168,8 +169,19 @@ See:
 - Central service: `canUseFeature`, `getFeatureLimit`, `checkFeatureLimit`, `getTenantEntitlements`
 - Lifecycle: pending_approval, active, expiring_soon, expired, suspended, cancelled — data preserved
 - Audit: `subscription_audit_logs` + expanded `feature_access_history`
-- Migration: `migrations/015_phase9_manual_subscriptions.sql`
-- Tests: `npm run test:phase9`
+- Migration: `migrations/015_phase9_manual_subscriptions.sql` (applied via `npm run migrate` on Postgres)
+- Tests: `npm run test:phase9`; HTTP verify `scripts/verify-phase9-api.ts`
+
+**Still open (platform production-readiness)**
+
+- Full auth/tenant isolation security audit beyond smoke tests
+- Global API rate limiting
+- Automated DB backup/restore drills
+- Unified background-job recovery SLOs
+- Production monitoring/logging
+- Performance/load testing
+- DPDP operational playbooks
+- Hosted deployment certification
 
 ### Later slices (not Phase 8 exit criteria)
 

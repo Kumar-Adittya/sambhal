@@ -30,7 +30,8 @@ export async function POST(request: Request) {
   await ensureSeeded();
   const { account } = await getDealerContext();
   const gate = await requireFeature(account.id, "ad_manager");
-  if (!gate.allowed && !account.is_demo) {
+  // Phase 9: enforce entitlements for all tenants including demo (overrides + suspension).
+  if (!gate.allowed) {
     return NextResponse.json(gate, { status: 402 });
   }
 
