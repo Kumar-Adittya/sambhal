@@ -36,6 +36,54 @@ export async function sqlOne<T = Record<string, unknown>>(
   return rows[0] ?? null;
 }
 
+type TxSql = {
+  sql: typeof sql;
+  sqlOne: typeof sqlOne;
+};
+
+/**
+ * Run work in a single DB transaction (Postgres pool client or PGlite BEGIN/COMMIT).
+ * Nested calls do not create savepoints — keep usage flat.
+ */
+export async function withTransaction<T>(fn: (tx: TxSql) => Promise<T>): Promise<T> {
+  if (databaseUrl !== "") {
+    pool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
+    const client = await pool.connect();
+    const txSql = async <R = Record<string, unknown>>(
+      text: string,
+      params: unknown[] = [],
+    ): Promise<R[]> => (await client.query(text, params)).rows as R[];
+    const txSqlOne = async <R = Record<string, unknown>>(
+      text: string,
+      params: unknown[] = [],
+    ): Promise<R | null> => {
+      const rows = await txSql<R>(text, params);
+      return rows[0] ?? null;
+    };
+    try {
+      await client.query("BEGIN");
+      const result = await fn({ sql: txSql as typeof sql, sqlOne: txSqlOne as typeof sqlOne });
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  await sql("BEGIN");
+  try {
+    const result = await fn({ sql, sqlOne });
+    await sql("COMMIT");
+    return result;
+  } catch (error) {
+    await sql("ROLLBACK").catch(() => undefined);
+    throw error;
+  }
+}
+
 async function startLocal(): Promise<PGlite> {
   const db = new PGlite();
   const migrationsDir = path.join(process.cwd(), "migrations");

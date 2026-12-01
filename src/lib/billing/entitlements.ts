@@ -1,11 +1,12 @@
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
+import type { PlanFeatureMap } from "@/lib/billing/plans";
 import {
-  DEFAULT_PLAN_FEATURES,
-  ensureSubscriptionPlans,
-  getPlanByCode,
-  getPlanFeatures,
-  type PlanFeatureMap,
-} from "@/lib/billing/plans";
+  canUseFeature,
+  checkFeatureLimit,
+  getFeatureLimit,
+  getTenantEntitlements,
+  resolvePlanSnapshot,
+} from "@/lib/billing/tenant-entitlements";
 
 export type EntitlementCheck =
   | { allowed: true; features: PlanFeatureMap; planCode: string; usage?: Record<string, number> }
@@ -20,70 +21,21 @@ export type EntitlementCheck =
       features: PlanFeatureMap;
     };
 
-async function resolvePlanForAccount(accountId: string) {
-  await ensureSubscriptionPlans();
-  const account = await sqlOne<{
-    id: string;
-    is_demo: boolean;
-    subscription_plan: string | null;
-    subscription_status: string | null;
-    status: string;
-  }>(
-    `select id, is_demo, subscription_plan, subscription_status, status from accounts where id=$1`,
-    [accountId],
-  );
-
-  const sub = await sqlOne<{
-    id: string;
-    plan_id: string;
-    status: string;
-    current_period_end: string | null;
-  }>(
-    `select id, plan_id, status, current_period_end from subscriptions
-     where account_id=$1
-       and status in ('trialing','active','past_due','paused')
-     order by created_at desc limit 1`,
-    [accountId],
-  );
-
-  if (sub) {
-    const plan = await sqlOne<{ code: string }>(
-      `select code from subscription_plans where id=$1`,
-      [sub.plan_id],
-    );
-    const features = await getPlanFeatures(sub.plan_id);
-    return {
-      planCode: plan?.code || "starter",
-      planId: sub.plan_id,
-      subscriptionId: sub.id,
-      status: sub.status,
-      features,
-      account,
-    };
-  }
-
-  // Demo dealers keep Growth entitlements so existing features remain usable
-  const code = account?.is_demo
-    ? "growth"
-    : (account?.subscription_plan || "starter").toLowerCase();
-  const plan = await getPlanByCode(code);
-  const features = plan
-    ? await getPlanFeatures(plan.id)
-    : { ...DEFAULT_PLAN_FEATURES.starter };
+export async function getAccountEntitlements(accountId: string) {
+  await ensureSeeded();
+  const snap = await resolvePlanSnapshot(accountId);
   return {
-    planCode: plan?.code || "starter",
-    planId: plan?.id || null,
-    subscriptionId: null,
-    status: account?.subscription_status || account?.status || "onboarding",
-    features,
-    account,
+    planCode: snap.planCode,
+    planId: snap.planId,
+    subscriptionId: snap.subscriptionId,
+    status: snap.status,
+    features: snap.features,
+    account: snap.account,
+    currentPeriodEnd: snap.currentPeriodEnd,
   };
 }
 
-export async function getAccountEntitlements(accountId: string) {
-  await ensureSeeded();
-  return resolvePlanForAccount(accountId);
-}
+export { getTenantEntitlements, canUseFeature, getFeatureLimit, checkFeatureLimit };
 
 export async function getUsageSnapshot(accountId: string) {
   await ensureSeeded();
@@ -139,59 +91,53 @@ export async function incrementUsage(
   );
 }
 
-/** Server-side entitlement gate. Never rely on UI alone. */
+/** Server-side entitlement gate using plan + tenant overrides. */
 export async function requireFeature(
   accountId: string,
-  feature: keyof PlanFeatureMap,
+  feature: keyof PlanFeatureMap | string,
 ): Promise<EntitlementCheck> {
-  const ent = await getAccountEntitlements(accountId);
-  const features = ent.features;
-  const value = features[feature];
-
-  if (typeof value === "boolean") {
-    if (!value) {
-      return {
-        allowed: false,
-        reason: `${feature} is not included in your ${ent.planCode} plan`,
-        upgrade_required: true,
-        feature,
-        planCode: ent.planCode,
-        features,
-      };
-    }
-    return { allowed: true, features, planCode: ent.planCode };
-  }
-
-  return { allowed: true, features, planCode: ent.planCode };
-}
-
-export async function requireWithinLimit(
-  accountId: string,
-  limitKey: keyof PlanFeatureMap,
-  used: number,
-): Promise<EntitlementCheck> {
-  const ent = await getAccountEntitlements(accountId);
-  const limit = Number(ent.features[limitKey]);
-  if (!Number.isFinite(limit)) {
-    return { allowed: true, features: ent.features, planCode: ent.planCode };
-  }
-  // Downgrade-safe: existing data is never deleted; only block new creates when over limit
-  if (used >= limit) {
+  const tenant = await getTenantEntitlements(accountId);
+  const gate = await canUseFeature(accountId, String(feature));
+  if (!gate.allowed) {
     return {
       allowed: false,
-      reason: `Limit reached for ${String(limitKey)} (${used}/${limit}). Upgrade to add more.`,
+      reason: gate.reason,
       upgrade_required: true,
-      feature: String(limitKey),
-      limit,
-      used,
-      planCode: ent.planCode,
-      features: ent.features,
+      feature: String(feature),
+      planCode: gate.planCode,
+      features: tenant.planFeatures,
     };
   }
   return {
     allowed: true,
-    features: ent.features,
-    planCode: ent.planCode,
+    features: tenant.planFeatures,
+    planCode: gate.planCode,
+  };
+}
+
+export async function requireWithinLimit(
+  accountId: string,
+  limitKey: keyof PlanFeatureMap | string,
+  used: number,
+): Promise<EntitlementCheck> {
+  const tenant = await getTenantEntitlements(accountId);
+  const gate = await checkFeatureLimit(accountId, String(limitKey), used);
+  if (!gate.allowed) {
+    return {
+      allowed: false,
+      reason: gate.reason,
+      upgrade_required: true,
+      feature: String(limitKey),
+      limit: gate.limit,
+      used: gate.used,
+      planCode: gate.planCode,
+      features: tenant.planFeatures,
+    };
+  }
+  return {
+    allowed: true,
+    features: tenant.planFeatures,
+    planCode: gate.planCode,
     usage: { [String(limitKey)]: used },
   };
 }

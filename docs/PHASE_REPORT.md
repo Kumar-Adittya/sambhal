@@ -152,6 +152,25 @@ See:
 - OpenAI replies require a configured `OPENAI_API_KEY` (heuristic fallback otherwise)
 - Custom domain DNS/TLS for microsites not automated/production-complete
 
+### Phase 9 — Manual subscriptions & tenant entitlements (complete)
+
+See:
+
+- [`PHASE9_REPORT.md`](./PHASE9_REPORT.md)
+- [`SUBSCRIPTION_MANAGEMENT.md`](./SUBSCRIPTION_MANAGEMENT.md)
+- [`TENANT_FEATURE_ENTITLEMENTS.md`](./TENANT_FEATURE_ENTITLEMENTS.md)
+
+**Deliverables**
+
+- Dealer subscription requests (pending → under_review → approved/rejected/cancelled) without auto-activating features
+- Super Admin request queue, manual payment verification, approve/reject with start/expiry
+- Tenant feature overrides: inherit / enable / disable / numeric limits / temporary `expires_at`
+- Central service: `canUseFeature`, `getFeatureLimit`, `checkFeatureLimit`, `getTenantEntitlements`
+- Lifecycle: pending_approval, active, expiring_soon, expired, suspended, cancelled — data preserved
+- Audit: `subscription_audit_logs` + expanded `feature_access_history`
+- Migration: `migrations/015_phase9_manual_subscriptions.sql`
+- Tests: `npm run test:phase9`
+
 ### Later slices (not Phase 8 exit criteria)
 
 - Live partner API adapters after official docs + credentials + authorized testing

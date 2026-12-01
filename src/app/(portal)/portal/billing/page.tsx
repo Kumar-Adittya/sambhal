@@ -7,14 +7,17 @@ import {
   getAccountEntitlements,
   getUsageSnapshot,
 } from "@/lib/billing/entitlements";
+import { getTenantEntitlements } from "@/lib/billing/tenant-entitlements";
+import { listDealerSubscriptionRequests } from "@/lib/billing/subscription-requests";
 import {
   getActiveSubscription,
   listInvoices,
   listPayments,
 } from "@/lib/billing/subscriptions";
-import { listPublicPlans } from "@/lib/billing/plans";
+import { listPublicPlans, getPlanFeatures } from "@/lib/billing/plans";
 import { formatDateTime } from "@/lib/utils";
 import { BillingActions } from "./billing-actions";
+import { SubscriptionRequestForm } from "./subscription-request-form";
 
 function UsageBar({ label, used, max }: { label: string; used: number; max: number }) {
   const pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
@@ -39,26 +42,57 @@ function UsageBar({ label, used, max }: { label: string; used: number; max: numb
 export default async function PortalBillingPage() {
   await ensureSeeded();
   const { account } = await getDealerContext();
-  const [subscription, payments, invoices, entitlements, usage, plans] =
+  const [subscription, payments, invoices, entitlements, tenant, usage, plans, requests] =
     await Promise.all([
       getActiveSubscription(account.id),
       listPayments(account.id, 30),
       listInvoices(account.id, 30),
       getAccountEntitlements(account.id),
+      getTenantEntitlements(account.id),
       getUsageSnapshot(account.id),
       listPublicPlans(),
+      listDealerSubscriptionRequests(account.id),
     ]);
 
-  const f = entitlements.features;
+  const f = tenant.features;
+  const plansDetailed = await Promise.all(
+    plans.map(async (p) => ({ ...p, features: await getPlanFeatures(p.id) })),
+  );
 
   return (
     <div className="space-y-6 animate-rise">
       <div>
         <h1 className="font-display text-3xl">Billing</h1>
-        <p className="text-[var(--muted-foreground)]">
-          Plan, usage, invoices, and Razorpay-backed subscription controls.
+          <p className="text-[var(--muted-foreground)]">
+          Plan comparison, manual subscription requests, usage, and invoices. Requests never
+          auto-activate features.
         </p>
       </div>
+
+      <Card>
+        <CardHeader className="flex-row items-center justify-between">
+          <CardTitle>Subscription status</CardTitle>
+          <Badge
+            tone={
+              tenant.lifecycle === "active" || tenant.lifecycle === "trialing"
+                ? "success"
+                : tenant.lifecycle === "expiring_soon"
+                  ? "warning"
+                  : "danger"
+            }
+          >
+            {tenant.lifecycle}
+          </Badge>
+        </CardHeader>
+        <CardContent className="text-sm text-muted-foreground">
+          Effective plan <span className="font-medium text-foreground">{tenant.planCode}</span>
+          {tenant.currentPeriodEnd
+            ? ` · expires ${formatDateTime(tenant.currentPeriodEnd)}`
+            : ""}
+          . Expired/suspended accounts keep existing data; gated creates stay blocked until
+          reactivation.
+        </CardContent>
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -107,17 +141,21 @@ export default async function PortalBillingPage() {
             <CardTitle>Usage</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <UsageBar label="Properties" used={usage.properties} max={f.max_listings} />
-            <UsageBar label="Agents" used={usage.agents} max={f.max_agents} />
+            <UsageBar
+              label="Properties"
+              used={usage.properties}
+              max={Number(f.max_listings || 0)}
+            />
+            <UsageBar label="Agents" used={usage.agents} max={Number(f.max_agents || 0)} />
             <UsageBar
               label="WhatsApp messages"
               used={usage.whatsapp_messages}
-              max={f.max_messages_per_month}
+              max={Number(f.max_messages_per_month || 0)}
             />
             <UsageBar
               label="Campaigns (month)"
               used={usage.campaigns}
-              max={f.max_campaigns_per_month}
+              max={Number(f.max_campaigns_per_month || 0)}
             />
             <UsageBar
               label="Portal integrations"
@@ -127,6 +165,77 @@ export default async function PortalBillingPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Compare plans</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-border text-muted-foreground">
+                  <th className="py-2 pr-3 font-medium">Plan</th>
+                  <th className="py-2 pr-3 font-medium">Price</th>
+                  <th className="py-2 pr-3 font-medium">Listings</th>
+                  <th className="py-2 pr-3 font-medium">Agents</th>
+                  <th className="py-2 pr-3 font-medium">WhatsApp</th>
+                  <th className="py-2 pr-3 font-medium">CSV</th>
+                  <th className="py-2 font-medium">Multi-brand</th>
+                </tr>
+              </thead>
+              <tbody>
+                {plansDetailed.map((p) => (
+                  <tr key={p.id} className="border-b border-border/70">
+                    <td className="py-2 pr-3 font-medium">
+                      {p.name}
+                      {p.code === tenant.planCode ? " · current" : ""}
+                    </td>
+                    <td className="py-2 pr-3">
+                      {p.is_custom
+                        ? "Custom"
+                        : `₹${Number(p.price_inr_monthly).toLocaleString("en-IN")}/mo`}
+                    </td>
+                    <td className="py-2 pr-3">{p.features.max_listings}</td>
+                    <td className="py-2 pr-3">{p.features.max_agents}</td>
+                    <td className="py-2 pr-3">{p.features.whatsapp_inbox ? "Yes" : "—"}</td>
+                    <td className="py-2 pr-3">{p.features.csv_import ? "Yes" : "—"}</td>
+                    <td className="py-2">{p.features.multi_brand ? p.features.max_brands : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Manual subscription request</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <SubscriptionRequestForm
+            currentPlan={tenant.planCode}
+            plans={plans.map((p) => ({
+              code: p.code,
+              name: p.name,
+              price_inr_monthly: Number(p.price_inr_monthly),
+              price_inr_yearly: Number(p.price_inr_yearly),
+              is_custom: p.is_custom,
+              description: p.description,
+            }))}
+            requests={requests.map((r) => ({
+              id: String(r.id),
+              requested_plan_code: String(r.requested_plan_code),
+              request_type: String(r.request_type),
+              status: String(r.status),
+              payment_reference: r.payment_reference ? String(r.payment_reference) : null,
+              created_at: String(r.created_at),
+              admin_remarks: r.admin_remarks ? String(r.admin_remarks) : null,
+            }))}
+          />
+        </CardContent>
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

@@ -50,11 +50,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, project }, { status: 201 });
   }
 
-  const gate = await requireFeature(account.id, "multi_brand");
-  // Allow first/default brand even without multi_brand; block additional brands
   const existing = await listBrands(account.id);
-  if (existing.length >= 1 && !gate.allowed) {
-    return NextResponse.json(gate, { status: 402 });
+  // First/default brand always allowed; additional brands need multi_brand + max_brands
+  if (existing.length >= 1) {
+    const gate = await requireFeature(account.id, "multi_brand");
+    if (!gate.allowed) return NextResponse.json(gate, { status: 402 });
+    const { checkFeatureLimit } = await import("@/lib/billing/tenant-entitlements");
+    const limitGate = await checkFeatureLimit(account.id, "max_brands", existing.length);
+    if (!limitGate.allowed) return NextResponse.json(limitGate, { status: 402 });
   }
 
   if (!body.name) {

@@ -1,8 +1,10 @@
 # Plan entitlements
 
+Phase 9 extends plan entitlements with **per-tenant overrides**. See `TENANT_FEATURE_ENTITLEMENTS.md` and `SUBSCRIPTION_MANAGEMENT.md`.
+
 ## Service
 
-`src/lib/billing/entitlements.ts` is the server-side gate.
+`src/lib/billing/tenant-entitlements.ts` is the authoritative server-side gate (wrapped by `entitlements.ts` / `feature-governance.ts`).
 
 Examples:
 

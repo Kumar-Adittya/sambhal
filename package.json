@@ -22,7 +22,8 @@
     "test:whatsapp": "env -u DATABASE_URL tsx --test src/lib/whatsapp/__tests__/*.integration.test.ts",
     "test:billing": "env -u DATABASE_URL tsx --test src/lib/billing/__tests__/*.integration.test.ts",
     "test:phase8": "env -u DATABASE_URL tsx --test src/lib/__tests__/phase8.integration.test.ts",
-    "test:journeys": "env -u DATABASE_URL tsx --test src/lib/__tests__/journeys.integration.test.ts"
+    "test:journeys": "env -u DATABASE_URL tsx --test src/lib/__tests__/journeys.integration.test.ts",
+    "test:phase9": "env -u DATABASE_URL tsx --test src/lib/billing/__tests__/phase9.integration.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

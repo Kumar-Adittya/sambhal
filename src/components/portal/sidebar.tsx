@@ -104,6 +104,18 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
         icon: CreditCard,
         roles: ["super_admin"],
       },
+      {
+        href: "/admin/subscriptions",
+        label: "Sub requests",
+        icon: CreditCard,
+        roles: ["super_admin"],
+      },
+      {
+        href: "/admin/entitlements",
+        label: "Entitlements",
+        icon: Shield,
+        roles: ["super_admin"],
+      },
     ],
   },
 ];

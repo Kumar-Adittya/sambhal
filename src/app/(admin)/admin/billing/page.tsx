@@ -29,9 +29,17 @@ export default async function AdminBillingPage() {
             Plans, subscribers, MRR/ARR, coupons, and manual adjustments.
           </p>
         </div>
-        <Link href="/admin" className="text-sm text-[var(--primary)] underline">
-          ← Accounts
-        </Link>
+        <div className="flex flex-wrap gap-3 text-sm">
+          <Link href="/admin/subscriptions" className="text-[var(--primary)] underline">
+            Subscription requests
+          </Link>
+          <Link href="/admin/entitlements" className="text-[var(--primary)] underline">
+            Entitlements
+          </Link>
+          <Link href="/admin" className="text-[var(--primary)] underline">
+            ← Accounts
+          </Link>
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
