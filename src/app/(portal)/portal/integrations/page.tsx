@@ -4,10 +4,18 @@ import { listPortalCapabilityMatrices } from "@/lib/integrations/portals/capabil
 import { validatePortalEnvironment } from "@/lib/integrations/portals/env-validation";
 import { listPortalIntegrations } from "@/lib/integrations/portals/service";
 import { getDealerContext } from "@/lib/session";
+import { canUseFeature } from "@/lib/billing/tenant-entitlements";
+import { FeatureLocked } from "@/components/portal/feature-locked";
 import { IntegrationsClient } from "./integrations-client";
 
 export default async function PortalIntegrationsPage() {
   const { account } = await getDealerContext();
+  const gate = await canUseFeature(account.id, "portal_integrations");
+  if (!gate.allowed) {
+    return (
+      <FeatureLocked featureLabel="Portal integrations" featureKey="portal_integrations" />
+    );
+  }
   const portals = await listPortalIntegrations(account.id);
   const matrices = listPortalCapabilityMatrices();
   const env = validatePortalEnvironment();

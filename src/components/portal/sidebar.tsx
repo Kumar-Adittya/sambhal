@@ -41,6 +41,8 @@ type NavItem = {
   label: string;
   icon: typeof LayoutDashboard;
   roles?: PortalRole[];
+  /** Subscription entitlement key — hide setup/nav when plan does not include it. */
+  feature?: string;
 };
 
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
@@ -48,8 +50,18 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "Overview",
     items: [
       { href: "/portal", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/portal/inbox", label: "WhatsApp inbox", icon: MessageSquare },
-      { href: "/portal/whatsapp", label: "WhatsApp setup", icon: Smartphone },
+      {
+        href: "/portal/inbox",
+        label: "WhatsApp inbox",
+        icon: MessageSquare,
+        feature: "whatsapp_inbox",
+      },
+      {
+        href: "/portal/whatsapp",
+        label: "WhatsApp setup",
+        icon: Smartphone,
+        feature: "whatsapp_inbox",
+      },
       { href: "/portal/leads", label: "Leads", icon: Users },
       { href: "/portal/follow-ups", label: "Smart follow-ups", icon: ListChecks },
       { href: "/portal/visits", label: "Site visits", icon: Calendar },
@@ -60,14 +72,25 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "Inventory",
     items: [
       { href: "/portal/properties", label: "Properties", icon: Building2 },
-      { href: "/portal/brands", label: "Brands & projects", icon: Layers },
-      { href: "/portal/integrations", label: "Integrations", icon: Plug },
+      { href: "/portal/brands", label: "Brands & projects", icon: Layers, feature: "multi_brand" },
+      {
+        href: "/portal/integrations",
+        label: "Integrations",
+        icon: Plug,
+        feature: "portal_integrations",
+      },
       {
         href: "/portal/integrations/onboarding",
         label: "Portal onboarding",
         icon: ClipboardList,
+        feature: "portal_integrations",
       },
-      { href: "/portal/distribution", label: "Distribution", icon: Share2 },
+      {
+        href: "/portal/distribution",
+        label: "Distribution",
+        icon: Share2,
+        feature: "portal_integrations",
+      },
       { href: "/portal/quotations", label: "Quotations", icon: FileText },
       { href: "/portal/compare", label: "Comparisons", icon: GitCompare },
       { href: "/portal/brochures", label: "Brochures", icon: BookOpen },
@@ -77,18 +100,33 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "Growth",
     items: [
       { href: "/portal/microsite", label: "Microsite", icon: Globe },
-      { href: "/portal/campaigns", label: "Campaigns", icon: Megaphone },
-      { href: "/portal/ads", label: "Ads manager", icon: Target },
+      {
+        href: "/portal/campaigns",
+        label: "Campaigns",
+        icon: Megaphone,
+        feature: "whatsapp_campaigns",
+      },
+      { href: "/portal/ads", label: "Ads manager", icon: Target, feature: "ad_manager" },
       { href: "/portal/qr", label: "QR codes", icon: QrCode },
-      { href: "/portal/automations", label: "Automations", icon: Bot },
+      { href: "/portal/automations", label: "Automations", icon: Bot, feature: "automations" },
     ],
   },
   {
     label: "Insights",
     items: [
       { href: "/portal/reports", label: "Reports", icon: BarChart3 },
-      { href: "/portal/portal-analytics", label: "Portal analytics", icon: LineChart },
-      { href: "/portal/sync-monitor", label: "Sync monitor", icon: Activity },
+      {
+        href: "/portal/portal-analytics",
+        label: "Portal analytics",
+        icon: LineChart,
+        feature: "portal_integrations",
+      },
+      {
+        href: "/portal/sync-monitor",
+        label: "Sync monitor",
+        icon: Activity,
+        feature: "portal_integrations",
+      },
     ],
   },
   {
@@ -139,9 +177,12 @@ function isActivePath(pathname: string, href: string) {
 export function PortalSidebar({
   businessName,
   role,
+  features,
 }: {
   businessName: string;
   role?: PortalRole;
+  /** Effective boolean entitlements (plan ⊕ overrides). */
+  features?: Record<string, boolean | number>;
 }) {
   const pathname = usePathname();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
@@ -150,7 +191,18 @@ export function PortalSidebar({
     setPendingHref(null);
   }, [pathname]);
 
-  const visible = (item: NavItem) => !item.roles || (role ? item.roles.includes(role) : false);
+  const featureOn = (key?: string) => {
+    if (!key) return true;
+    if (!features) return true; // fail-open only if matrix not loaded
+    const v = features[key];
+    return typeof v === "number" ? v > 0 : Boolean(v);
+  };
+
+  const visible = (item: NavItem) => {
+    if (item.roles && !(role && item.roles.includes(role))) return false;
+    if (!featureOn(item.feature)) return false;
+    return true;
+  };
   const initial = businessName.trim().charAt(0).toUpperCase() || "S";
 
   return (

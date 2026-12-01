@@ -1,6 +1,8 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { getDealerContext } from "@/lib/session";
+import { canUseFeature } from "@/lib/billing/tenant-entitlements";
+import { FeatureLocked } from "@/components/portal/feature-locked";
 import { getWaCredentialPublicStatus } from "@/lib/whatsapp/cloud-api";
 import { getWhatsAppAnalytics } from "@/lib/whatsapp/analytics";
 import { WhatsAppOnboardingForm } from "./wa-onboarding-form";
@@ -8,6 +10,10 @@ import Link from "next/link";
 
 export default async function WhatsAppSetupPage() {
   const { account } = await getDealerContext();
+  const gate = await canUseFeature(account.id, "whatsapp_inbox");
+  if (!gate.allowed) {
+    return <FeatureLocked featureLabel="WhatsApp setup" featureKey="whatsapp_inbox" />;
+  }
   const [status, analytics] = await Promise.all([
     getWaCredentialPublicStatus(account.id),
     getWhatsAppAnalytics(account.id),

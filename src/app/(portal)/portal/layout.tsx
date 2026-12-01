@@ -7,6 +7,7 @@ import { LogoutButton } from "@/components/portal/logout-button";
 import { NavProgress } from "@/components/portal/nav-progress";
 import { ThemeToggle } from "@/components/portal/theme-toggle";
 import { getDealerContext } from "@/lib/session";
+import { getTenantEntitlements } from "@/lib/billing/tenant-entitlements";
 import PortalLoading from "./loading";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,11 @@ export const dynamic = "force-dynamic";
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const { account, profile, user } = await getDealerContext();
   const canSwitch = user.role === "super_admin";
+  const entitlements = await getTenantEntitlements(account.id);
+  const featureFlags: Record<string, boolean | number> = {};
+  for (const [k, v] of Object.entries(entitlements.features || {})) {
+    featureFlags[k] = v as boolean | number;
+  }
 
   return (
     <div className="portal-shell flex min-h-screen">
@@ -24,6 +30,7 @@ export default async function PortalLayout({ children }: { children: React.React
         <PortalSidebar
           businessName={profile?.business_name || account.slug}
           role={user.role}
+          features={featureFlags}
         />
       </div>
       <div className="flex min-w-0 flex-1 flex-col">

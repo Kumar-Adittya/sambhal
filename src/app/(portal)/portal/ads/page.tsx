@@ -14,12 +14,18 @@ import { listCampaignsDetailed } from "@/lib/ads/campaigns";
 import { PROPERTY_CAMPAIGN_TEMPLATES } from "@/lib/ads/templates";
 import { evaluateInstagramAdvertisingEligibility } from "@/lib/ads/instagram";
 import { getDealerContext } from "@/lib/session";
+import { canUseFeature } from "@/lib/billing/tenant-entitlements";
+import { FeatureLocked } from "@/components/portal/feature-locked";
 import { Target } from "lucide-react";
 import { AdsConnectForm } from "./ads-connect-form";
 import { AdsCampaignPanel } from "./ads-campaign-panel";
 
 export default async function AdsManagerPage() {
   const { account } = await getDealerContext();
+  const gate = await canUseFeature(account.id, "ad_manager");
+  if (!gate.allowed) {
+    return <FeatureLocked featureLabel="Ads manager" featureKey="ad_manager" />;
+  }
   const [campaigns, snapshot, detailedCampaigns, instagram] = await Promise.all([
     listMetaCampaigns(account.id),
     getMetaIntegrationSnapshot(account.id),

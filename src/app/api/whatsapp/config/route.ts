@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded } from "@/lib/db";
 import { getApiDealerContext } from "@/lib/session";
+import { requireFeature } from "@/lib/billing/feature-governance";
 import {
   getWaCredentialPublicStatus,
   saveWaCloudConfig,
@@ -13,6 +14,8 @@ export async function GET() {
   const _apiCtx = await getApiDealerContext();
   if (!_apiCtx.ok) return _apiCtx.response;
   const { account } = _apiCtx;
+  const gate = await requireFeature(account.id, "whatsapp_inbox");
+  if (!gate.allowed) return NextResponse.json(gate, { status: 402 });
   const status = await getWaCredentialPublicStatus(account.id);
   return NextResponse.json({ whatsapp: status });
 }
@@ -22,6 +25,8 @@ export async function POST(request: Request) {
   const _apiCtx = await getApiDealerContext();
   if (!_apiCtx.ok) return _apiCtx.response;
   const { account } = _apiCtx;
+  const gate = await requireFeature(account.id, "whatsapp_inbox");
+  if (!gate.allowed) return NextResponse.json(gate, { status: 402 });
   const body = (await request.json()) as Record<string, unknown>;
 
   if (body.action === "test") {
