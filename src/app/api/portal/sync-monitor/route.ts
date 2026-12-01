@@ -5,10 +5,12 @@ import {
   retryFailedPublishJob,
   retryFailedWebhookJob,
 } from "@/lib/integrations/portals/sync-monitor";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 
 export async function GET(request: Request) {
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const url = new URL(request.url);
   const kind = url.searchParams.get("kind");
   const jobId = url.searchParams.get("job_id");
@@ -21,7 +23,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
   const action = String(body.action || "");
   const kind = String(body.kind || "");

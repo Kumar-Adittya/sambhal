@@ -6,7 +6,7 @@ import {
   verifyPortalIngestSecret,
 } from "@/lib/integrations/portals/webhook-auth";
 import { isPortalCode } from "@/lib/integrations/portals/types";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 
 /**
  * Authorized email/API lead ingestion fallbacks when portals lack webhooks.
@@ -52,16 +52,17 @@ export async function POST(request: Request) {
   let accountSlugHint: string | null = null;
   let authMode: "session" | "secret" | "demo" = "demo";
 
-  try {
-    const { account } = await getDealerContext();
-    accountIdHint = account.id;
+  const sessionCtx = await getApiDealerContext();
+  if (sessionCtx.ok) {
+    accountIdHint = sessionCtx.account.id;
     authMode = "session";
-  } catch {
+  } else {
     const auth = verifyPortalIngestSecret(request);
     if (!auth.ok) {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
     authMode = auth.demo ? "demo" : "secret";
+    // Secret path: resolve tenant via slug header/body — never trust alone without secret.
     accountIdHint =
       typeof body.account_id === "string" && /^[0-9a-f-]{36}$/i.test(body.account_id)
         ? body.account_id

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 import {
   createBrand,
   createProject,
@@ -14,7 +14,9 @@ import { requireFeature } from "@/lib/billing/feature-governance";
 
 export async function GET(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const url = new URL(request.url);
   const brandId = url.searchParams.get("brand_id");
   const [brands, projects] = await Promise.all([
@@ -26,7 +28,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
   const kind = String(body.kind || "brand");
 
@@ -83,7 +87,9 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
   const kind = String(body.kind || "brand");
 

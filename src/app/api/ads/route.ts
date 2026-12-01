@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 import { requireFeature } from "@/lib/billing/feature-governance";
 import {
   createMetaCampaign,
@@ -14,7 +14,9 @@ import {
 
 export async function GET() {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const [connection, campaigns] = await Promise.all([
     getMetaConnection(account.id),
     listMetaCampaigns(account.id),
@@ -28,7 +30,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const gate = await requireFeature(account.id, "ad_manager");
   // Phase 9: enforce entitlements for all tenants including demo (overrides + suspension).
   if (!gate.allowed) {

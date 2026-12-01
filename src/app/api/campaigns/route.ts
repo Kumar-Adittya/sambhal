@@ -7,21 +7,25 @@ import {
   validateCampaignCreate,
 } from "@/lib/campaigns";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 import { getCampaigns } from "@/lib/queries";
 import { slugify } from "@/lib/utils";
 import { processWhatsAppCampaignQueue } from "@/lib/whatsapp/campaign-send";
 
 export async function GET() {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const campaigns = await getCampaigns(account.id);
   return NextResponse.json({ campaigns });
 }
 
 export async function POST(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
 
   const kind = String(body.kind || "attribution");
@@ -289,7 +293,9 @@ async function createMessageCampaign(
 
 export async function PATCH(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
   if (!body.id) return NextResponse.json({ error: "id required" }, { status: 400 });
 
@@ -340,7 +346,9 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as { id?: string };
   if (!body.id) return NextResponse.json({ error: "id required" }, { status: 400 });
   await sql(`delete from marketing_campaigns where account_id=$1 and id=$2`, [

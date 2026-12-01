@@ -33,6 +33,7 @@ async function req(
 ) {
   const headers = new Headers(init.headers || {});
   if (init.jar?.size) headers.set("cookie", cookieHeader(init.jar));
+  if (!headers.has("origin")) headers.set("origin", BASE);
   if (init.body && !headers.has("content-type")) {
     headers.set("content-type", "application/json");
   }
@@ -103,32 +104,15 @@ async function main() {
     fail("dealer logins", e);
   }
 
-  // 3. Unauthenticated dealer APIs
+  // 3. Unauthenticated dealer APIs → JSON 401 (Phase 9C)
   try {
     const leads = await req("/api/leads");
-    assert(
-      leads.res.status === 307 ||
-        leads.res.status === 302 ||
-        leads.res.status === 401 ||
-        leads.res.status === 403,
-      `expected unauth deny, got ${leads.res.status}`,
-    );
+    assert(leads.res.status === 401, `expected 401, got ${leads.res.status}`);
+    assert((leads.json as { error?: string }).error === "unauthorized", "leads body");
     const csv = await req("/api/inventory/csv", { method: "POST", body: "{}" });
-    assert(
-      csv.res.status === 307 ||
-        csv.res.status === 302 ||
-        csv.res.status === 401 ||
-        csv.res.status === 403,
-      `csv unauth ${csv.res.status}`,
-    );
+    assert(csv.res.status === 401, `csv unauth ${csv.res.status}`);
     const admin = await req("/api/admin/features");
-    assert(
-      admin.res.status === 307 ||
-        admin.res.status === 302 ||
-        admin.res.status === 401 ||
-        admin.res.status === 403,
-      `admin unauth ${admin.res.status}`,
-    );
+    assert(admin.res.status === 401, `admin unauth ${admin.res.status}`);
     pass("unauthenticated protected routes denied");
   } catch (e) {
     fail("unauthenticated protected routes denied", e);
@@ -182,9 +166,7 @@ async function main() {
     try {
       const adminAsDealer = await req("/api/admin/features", { jar: auraJar });
       assert(
-        adminAsDealer.res.status === 403 ||
-          adminAsDealer.res.status === 307 ||
-          adminAsDealer.res.status === 302,
+        adminAsDealer.res.status === 403,
         `dealer must not access admin, got ${adminAsDealer.res.status}`,
       );
       pass("dealer blocked from super-admin APIs");

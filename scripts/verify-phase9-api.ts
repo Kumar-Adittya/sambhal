@@ -35,15 +35,19 @@ async function api(
   jar: CookieJar,
   path: string,
   init: RequestInit = {},
+// Verification harness uses loose JSON shapes from many endpoints.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): Promise<{ status: number; json: any; headers: Headers }> {
   const headers = new Headers(init.headers || {});
   if (jar.size) headers.set("cookie", cookieHeader(jar));
+  if (!headers.has("origin")) headers.set("origin", BASE);
   if (init.body && !headers.has("content-type")) {
     headers.set("content-type", "application/json");
   }
   const res = await fetch(`${BASE}${path}`, { ...init, headers });
   parseSetCookie(res.headers, jar);
   const text = await res.text();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let json: any = null;
   try {
     json = text ? JSON.parse(text) : null;
@@ -62,11 +66,6 @@ async function login(email: string, password: string) {
   assert.equal(res.status, 200, `login failed for ${email}: ${JSON.stringify(res.json)}`);
   assert.ok(jar.has("sambhal_session"), "session cookie missing");
   return jar;
-}
-
-function fail(msg: string): never {
-  console.error("FAIL:", msg);
-  process.exit(1);
 }
 
 async function main() {
@@ -128,7 +127,9 @@ async function main() {
 
   const auraList = await api(aura, "/api/billing/requests");
   const nestList = await api(nest, "/api/billing/requests");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const auraIds = (auraList.json.requests || []).map((r: any) => r.id);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const nestIds = (nestList.json.requests || []).map((r: any) => r.id);
   assert.ok(auraIds.includes(auraRequestId));
   assert.ok(!auraIds.includes(nestRequestId), "Aura must not see Nest request");
@@ -159,6 +160,7 @@ async function main() {
   const adminQueue = await api(admin, "/api/admin/subscription-requests?q=nestfind");
   assert.equal(adminQueue.status, 200);
   const nestStillOpen = (adminQueue.json.requests || []).some(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (r: any) => r.id === nestRequestId && ["pending", "under_review"].includes(r.status),
   );
   assert.ok(nestStillOpen, "Nest request must remain open after Aura approval");
@@ -168,7 +170,9 @@ async function main() {
   // -------------------------------------------------------------------------
   const tenants = await api(admin, "/api/admin/features");
   assert.equal(tenants.status, 200);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const auraAccount = (tenants.json.tenants || []).find((t: any) => t.slug === "aura-estates");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const nestAccount = (tenants.json.tenants || []).find((t: any) => t.slug === "nestfind");
   assert.ok(auraAccount && nestAccount);
 
@@ -246,6 +250,7 @@ async function main() {
   });
   assert.equal(temp.status, 200);
   const auraFeat = await api(admin, `/api/admin/features?account_id=${auraAccount.id}`);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const adRow = (auraFeat.json.features.rows || []).find((r: any) => r.feature_key === "ad_manager");
   assert.ok(adRow);
   assert.equal(adRow.override_mode, "inherit", "expired override must fall back to plan");

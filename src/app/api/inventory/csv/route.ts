@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 import { requireFeature } from "@/lib/billing/feature-governance";
 import {
   INVENTORY_CSV_TEMPLATE,
@@ -15,7 +15,9 @@ import {
 
 export async function GET(request: Request) {
   await ensureSeeded();
-  const { account, user } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account, user } = _apiCtx;
   const { enforceRateLimit } = await import("@/lib/security/enforce-rate-limit");
   const limited = enforceRateLimit(request, "csv_import", account.id);
   if (limited) return limited;
@@ -60,7 +62,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   await ensureSeeded();
-  const { account, user } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account, user } = _apiCtx;
   const { enforceRateLimit } = await import("@/lib/security/enforce-rate-limit");
   const limited = enforceRateLimit(request, "csv_import", account.id);
   if (limited) return limited;

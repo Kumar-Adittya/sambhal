@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiSuperAdminContext } from "@/lib/session";
 import {
   GOVERNED_FEATURES,
   getEffectiveFeatures,
@@ -11,20 +11,13 @@ import { TENANT_FEATURE_KEYS } from "@/lib/billing/tenant-entitlements";
 import { listSubscriptionAudit } from "@/lib/billing/audit";
 
 async function requireSuperAdmin() {
-  const ctx = await getDealerContext();
-  if (ctx.user.role !== "super_admin" && ctx.account.slug !== "sambhal-admin") {
-    throw new Error("forbidden");
-  }
-  return ctx;
+  return getApiSuperAdminContext();
 }
 
 export async function GET(request: Request) {
   await ensureSeeded();
-  try {
-    await requireSuperAdmin();
-  } catch {
-    return NextResponse.json({ error: "forbidden" }, { status: 403 });
-  }
+  const gate = await requireSuperAdmin();
+  if (!gate.ok) return gate.response;
   const { enforceRateLimit } = await import("@/lib/security/enforce-rate-limit");
   const limited = enforceRateLimit(request, "admin_api", "features");
   if (limited) return limited;
@@ -88,12 +81,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   await ensureSeeded();
-  let actor;
-  try {
-    actor = await requireSuperAdmin();
-  } catch {
-    return NextResponse.json({ error: "forbidden" }, { status: 403 });
-  }
+  const actor = await requireSuperAdmin();
+  if (!actor.ok) return actor.response;
   const { enforceRateLimit } = await import("@/lib/security/enforce-rate-limit");
   const limited = enforceRateLimit(request, "admin_api", "features-write");
   if (limited) return limited;

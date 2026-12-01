@@ -571,8 +571,12 @@ See `docs/ARCHITECTURE.md` §8 for the fuller assessment.
 | [`docs/SAAS_SUBSCRIPTIONS.md`](docs/SAAS_SUBSCRIPTIONS.md) | SaaS plans, registration, onboarding |
 | [`docs/BILLING_INTEGRATION.md`](docs/BILLING_INTEGRATION.md) | Razorpay checkout & webhooks |
 | [`docs/PLAN_ENTITLEMENTS.md`](docs/PLAN_ENTITLEMENTS.md) | Feature limits & upgrade gates |
-| [`docs/PHASE9_PRODUCTION_READINESS.md`](docs/PHASE9_PRODUCTION_READINESS.md) | Phase 9 / 9B production readiness checklist |
+| [`docs/PHASE9_PRODUCTION_READINESS.md`](docs/PHASE9_PRODUCTION_READINESS.md) | Phase 9 / 9B / 9C readiness checklist |
+| [`docs/PHASE9_FINAL_READINESS_REPORT.md`](docs/PHASE9_FINAL_READINESS_REPORT.md) | Phase 9C certification classifications & evidence |
 | [`docs/PHASE9B_SECURITY_AUDIT.md`](docs/PHASE9B_SECURITY_AUDIT.md) | Authz audit matrix & residual risks |
+| [`docs/CSRF_PROTECTION.md`](docs/CSRF_PROTECTION.md) | CSRF Origin/Referer approach |
+| [`docs/POSTGRES_RLS_ASSESSMENT.md`](docs/POSTGRES_RLS_ASSESSMENT.md) | RLS deferred — plan & risks |
+| [`docs/DISTRIBUTED_RATE_LIMITING.md`](docs/DISTRIBUTED_RATE_LIMITING.md) | Multi-instance rate-limit readiness |
 | [`docs/DATABASE_BACKUP_AND_RESTORE.md`](docs/DATABASE_BACKUP_AND_RESTORE.md) | Postgres backup / restore / PITR |
 | [`docs/PRODUCTION_MONITORING.md`](docs/PRODUCTION_MONITORING.md) | Logging, health, rate-limit limits |
 | [`docs/PERFORMANCE_BASELINE.md`](docs/PERFORMANCE_BASELINE.md) | Local perf harness |

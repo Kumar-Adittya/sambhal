@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 
 export async function PATCH(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
 
   if (body.profile && typeof body.profile === "object") {
@@ -109,7 +111,9 @@ export async function PATCH(request: Request) {
 
 export async function GET() {
   await ensureSeeded();
-  const { account, profile } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account, profile } = _apiCtx;
   const [wa, creds, notifications] = await Promise.all([
     sqlOne(
       `select connection_status, display_number, welcome_message, auto_replies,

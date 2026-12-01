@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ensureSeeded } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 import { requireFeature } from "@/lib/billing/feature-governance";
 import { generateBotReply, getBotConfig, updateBotConfig } from "@/lib/whatsapp/bot";
 import {
@@ -14,7 +14,9 @@ import {
 
 export async function GET() {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const [config, routing, agents] = await Promise.all([
     getBotConfig(account.id),
     ensureRoutingConfig(account.id),
@@ -34,7 +36,9 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   await ensureSeeded();
-  const { account, user } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account, user } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
   const section = String(body.section || "bot");
 
@@ -144,7 +148,9 @@ export async function PATCH(request: Request) {
 
 export async function POST(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
 
   if (!body.conversation_id || !body.message) {

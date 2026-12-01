@@ -1,14 +1,16 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 import { sendWhatsAppText } from "@/lib/whatsapp/cloud-api";
 import { releaseToBot, takeOverConversation } from "@/lib/whatsapp/handover";
 import { assignConversation } from "@/lib/whatsapp/agent-routing";
 
 export async function GET(request: Request) {
   await ensureSeeded();
-  const { account, user } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account, user } = _apiCtx;
   const url = new URL(request.url);
   const since = url.searchParams.get("since");
   const filter = url.searchParams.get("filter") || "all";
@@ -76,7 +78,9 @@ export async function GET(request: Request) {
 
 export async function PATCH(request: Request) {
   await ensureSeeded();
-  const { account, user } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account, user } = _apiCtx;
   const body = (await request.json()) as {
     conversation_id?: string;
     action?:

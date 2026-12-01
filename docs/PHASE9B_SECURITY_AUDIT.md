@@ -41,7 +41,7 @@ Total API route modules reviewed: **54** under `src/app/api/**/route.ts`.
 | `/api/cta`, public enquiry | Public | Slug/path | — | public_microsite | |
 | `/api/health` | Public | — | — | — | No secrets |
 
-Unauthenticated calls to dealer APIs typically **redirect** via `requireUser` (307/302) rather than JSON 401. Prefer migrating APIs to JSON 401 over time; regression tests accept redirect or 401/403.
+Phase **9C**: Unauthenticated protected APIs return **401 JSON** (middleware + `getApiDealerContext`). Browser `/portal` and `/admin` still redirect to `/login`.
 
 ## Cross-tenant tests
 
@@ -58,16 +58,16 @@ Covered:
 
 ## Remaining gaps (do not claim closed)
 
-- No Postgres RLS policies — tenancy is application-enforced  
-- CSRF: cookie + sameSite=lax; no synchronizer token on mutating APIs  
-- Not every route returns consistent JSON 401  
+- No Postgres RLS policies — tenancy is application-enforced (see [`POSTGRES_RLS_ASSESSMENT.md`](./POSTGRES_RLS_ASSESSMENT.md))  
+- CSRF Origin checks shipped; synchronizer tokens still optional for multi-origin SPAs ([`CSRF_PROTECTION.md`](./CSRF_PROTECTION.md))  
 - Team-member fine-grained RBAC beyond dealer_admin / super_admin is limited  
-- Distributed rate limits need edge/WAF or shared store  
+- Distributed rate limits need edge/WAF or shared store ([`DISTRIBUTED_RATE_LIMITING.md`](./DISTRIBUTED_RATE_LIMITING.md))  
 - Full password-reset email flow not implemented (endpoint rate-limited stub only)
 
 ## Regression commands
 
 ```bash
-env -u DATABASE_URL npx tsx --test src/lib/security/__tests__/rate-limit.test.ts
-BASE_URL=http://127.0.0.1:3851 npx tsx scripts/verify-phase9b-security.ts
+npm run test:phase9c
+BASE_URL=http://127.0.0.1:3851 npm run verify:phase9b-security
+BASE_URL=http://127.0.0.1:3851 npm run verify:phase9c-auth
 ```

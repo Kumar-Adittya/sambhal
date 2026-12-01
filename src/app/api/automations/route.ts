@@ -6,12 +6,14 @@ import {
 } from "@/lib/automation-templates";
 import { ensureStandardAutomationRules } from "@/lib/automation-install";
 import { ensureSeeded, sqlOne } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 import { getAutomationLogs, getAutomationRules } from "@/lib/queries";
 
 export async function GET() {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   await ensureStandardAutomationRules(account.id);
   const [rules, logs] = await Promise.all([
     getAutomationRules(account.id),
@@ -26,7 +28,9 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as {
     id?: string;
     enabled?: boolean;
@@ -60,7 +64,9 @@ export async function PATCH(request: Request) {
 
 export async function POST(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
 
   if (body.action === "install_standards") {

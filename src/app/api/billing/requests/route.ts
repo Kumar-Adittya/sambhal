@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ensureSeeded } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 import {
   cancelSubscriptionRequest,
   createSubscriptionRequest,
@@ -11,7 +11,9 @@ import { listPublicPlans, getPlanFeatures } from "@/lib/billing/plans";
 
 export async function GET() {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const [requests, entitlements, plans] = await Promise.all([
     listDealerSubscriptionRequests(account.id),
     getTenantEntitlements(account.id),
@@ -42,7 +44,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   await ensureSeeded();
-  const { account, user } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account, user } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
   const action = String(body.action || "create");
 

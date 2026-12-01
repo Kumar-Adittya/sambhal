@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded } from "@/lib/db";
-import { requireSuperAdmin } from "@/lib/auth";
+import { getApiSuperAdminContext } from "@/lib/session";
 import {
   getBillingAdminOverview,
   listAllPlansAdmin,
@@ -16,7 +16,8 @@ import { renewDueSubscriptions } from "@/lib/billing/subscriptions";
 
 export async function GET() {
   await ensureSeeded();
-  await requireSuperAdmin();
+  const gate = await getApiSuperAdminContext();
+  if (!gate.ok) return gate.response;
   const [overview, plans, subscribers] = await Promise.all([
     getBillingAdminOverview(),
     listAllPlansAdmin(),
@@ -27,7 +28,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   await ensureSeeded();
-  const user = await requireSuperAdmin();
+  const gate = await getApiSuperAdminContext();
+  if (!gate.ok) return gate.response;
+  const user = gate.user;
   const body = (await request.json()) as Record<string, unknown>;
   const action = String(body.action || "");
 

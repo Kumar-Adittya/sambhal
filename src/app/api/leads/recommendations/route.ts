@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ensureSeeded, sqlOne } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 import {
   propertyShareMessage,
   recommendPropertiesForLead,
@@ -10,7 +10,9 @@ import { leadHasWhatsAppConsent } from "@/lib/automations/welcome";
 
 export async function GET(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const url = new URL(request.url);
   const leadId = url.searchParams.get("lead_id");
   if (!leadId) return NextResponse.json({ error: "lead_id required" }, { status: 400 });
@@ -25,7 +27,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   await ensureSeeded();
-  const { account, profile } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account, profile } = _apiCtx;
   const body = (await request.json()) as {
     lead_id?: string;
     listing_id?: string;

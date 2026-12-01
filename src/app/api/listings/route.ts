@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 import { getListings } from "@/lib/queries";
 
 export async function GET(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const { enforceRateLimit } = await import("@/lib/security/enforce-rate-limit");
   const limited = enforceRateLimit(request, "dealer_api", account.id);
   if (limited) return limited;
@@ -24,7 +26,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const { enforceRateLimit } = await import("@/lib/security/enforce-rate-limit");
   const limited = enforceRateLimit(request, "dealer_api", account.id);
   if (limited) return limited;
@@ -110,7 +114,9 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   // Bulk publish helpers via query: ?id=&active=
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as { id?: string; active?: boolean; availability?: string };
   if (!body.id) return NextResponse.json({ error: "id required" }, { status: 400 });
 

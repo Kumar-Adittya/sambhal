@@ -7,11 +7,13 @@ import {
   runCustomReport,
   type ReportType,
 } from "@/lib/reports";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 
 export async function GET(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const url = new URL(request.url);
   const typeParam = url.searchParams.get("type") || "overall";
   const format = (url.searchParams.get("format") || "csv").toLowerCase();

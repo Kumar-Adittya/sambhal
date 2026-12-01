@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ensureSeeded } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 import { getInvoiceForAccount } from "@/lib/billing/subscriptions";
 
 export async function GET(
@@ -8,7 +8,9 @@ export async function GET(
   ctx: { params: Promise<{ id: string }> },
 ) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const { id } = await ctx.params;
   const invoice = await getInvoiceForAccount(account.id, id);
   if (!invoice) return NextResponse.json({ error: "not_found" }, { status: 404 });

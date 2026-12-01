@@ -6,16 +6,20 @@ import {
   listPortalIntegrations,
 } from "@/lib/integrations/portals/service";
 import { isPortalCode } from "@/lib/integrations/portals/types";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 
 export async function GET() {
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const portals = await listPortalIntegrations(account.id);
   return NextResponse.json({ portals });
 }
 
 export async function POST(request: Request) {
-  const { account, user } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account, user } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
   const action = String(body.action || "connect");
   const portalCode = String(body.portal_code || "");

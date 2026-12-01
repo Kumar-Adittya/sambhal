@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 import { getCampaignMessageTemplates } from "@/lib/queries";
 import type { CampaignChannel } from "@/lib/campaigns";
 
@@ -9,7 +9,9 @@ const CHANNELS = new Set(["whatsapp", "email", "sms"]);
 
 export async function GET(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const channel = new URL(request.url).searchParams.get("channel") || undefined;
   const templates = await getCampaignMessageTemplates(account.id, channel || undefined);
   return NextResponse.json({ templates });
@@ -17,7 +19,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
 
   const channel = String(body.channel || "") as CampaignChannel;
@@ -55,7 +59,9 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
   if (!body.id) return NextResponse.json({ error: "id required" }, { status: 400 });
 
@@ -103,7 +109,9 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as { id?: string };
   if (!body.id) return NextResponse.json({ error: "id required" }, { status: 400 });
 

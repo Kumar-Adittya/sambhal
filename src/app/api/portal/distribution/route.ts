@@ -9,10 +9,12 @@ import {
   submitDistribution,
 } from "@/lib/integrations/portals/service";
 import { getListings } from "@/lib/queries";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 
 export async function GET(request: Request) {
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const url = new URL(request.url);
   const q = url.searchParams.get("q") || undefined;
   const status = url.searchParams.get("status") || undefined;
@@ -38,7 +40,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const { account, user } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account, user } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
   const action = String(body.action || "preview");
   const listingId = String(body.listing_id || "");

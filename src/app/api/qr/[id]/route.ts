@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ensureSeeded } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 import { getQrPosterPayload, requestOrigin } from "@/lib/qr-server";
 
 export async function GET(
@@ -8,7 +8,9 @@ export async function GET(
   context: { params: Promise<{ id: string }> },
 ) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const { id } = await context.params;
   const payload = await getQrPosterPayload(account.id, id, requestOrigin(request));
   if (!payload) {

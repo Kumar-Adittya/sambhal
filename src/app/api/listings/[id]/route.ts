@@ -1,14 +1,16 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const { id } = await params;
   const listing = await sqlOne(`select * from listings where account_id=$1 and id=$2`, [
     account.id,
@@ -23,7 +25,9 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const { id } = await params;
   const body = (await request.json()) as Record<string, unknown>;
 
@@ -112,7 +116,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const { id } = await params;
   await sql(`delete from listings where account_id=$1 and id=$2`, [account.id, id]);
   revalidatePath("/portal/properties");

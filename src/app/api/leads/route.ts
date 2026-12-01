@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
-import { getAccountBySlug, getDealerContext } from "@/lib/session";
+import { getAccountBySlug, getApiDealerContext } from "@/lib/session";
 import { getLeads } from "@/lib/queries";
 import { getDefaultBrand } from "@/lib/brands";
 import { normalizeLeadSource, normalizeLeadStatus } from "@/lib/crm/lead-statuses";
@@ -12,7 +12,9 @@ import { logInfo } from "@/lib/observability/logger";
 
 export async function GET(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const limited = enforceRateLimit(request, "dealer_api", account.id);
   if (limited) return limited;
   const url = new URL(request.url);
@@ -44,7 +46,8 @@ export async function POST(request: Request) {
   if (session) {
     // Authenticated: only trust session tenant (or super_admin explicit slug).
     try {
-      const ctx = await getDealerContext();
+      const ctx = await getApiDealerContext();
+      if (!ctx.ok) return ctx.response;
       accountId = ctx.account.id;
       authMode = "session";
     } catch {

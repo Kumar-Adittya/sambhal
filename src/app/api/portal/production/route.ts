@@ -20,11 +20,13 @@ import {
 import { validatePortalEnvironment } from "@/lib/integrations/portals/env-validation";
 import { ingestPortalLead } from "@/lib/integrations/portals/lead-ingest";
 import { isPortalCode } from "@/lib/integrations/portals/types";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 import { disconnectPortal } from "@/lib/integrations/portals/service";
 
 export async function GET(request: Request) {
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const url = new URL(request.url);
   const view = url.searchParams.get("view") || "health";
   const portal = url.searchParams.get("portal");
@@ -66,7 +68,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const { account, user } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account, user } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
   const action = String(body.action || "");
   const portalRaw = String(body.portal_code || "");
