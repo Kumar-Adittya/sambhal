@@ -656,12 +656,12 @@ function main() {
   const biz = buildBusiness();
   const go = buildGoLive();
 
-  savePdf(app.pdf, "01-sambhal-application-feature-guide.pdf");
+  // Visual screenshot guide (01) is produced by generate-visual-feature-guide.ts — do not overwrite it.
+  void app;
   savePdf(arch.pdf, "02-sambhal-technical-architecture.pdf");
   savePdf(biz.pdf, "03-sambhal-business-features-for-dealers.pdf");
   savePdf(go.pdf, "04-sambhal-implementation-and-golive.pdf");
 
-  writeFileSync(join(OUT_MD, "01-application-feature-guide.md"), app.md);
   writeFileSync(join(OUT_MD, "02-technical-architecture.md"), arch.md);
   writeFileSync(join(OUT_MD, "03-business-features-for-dealers.md"), biz.md);
   writeFileSync(join(OUT_MD, "04-implementation-and-golive.md"), go.md);
