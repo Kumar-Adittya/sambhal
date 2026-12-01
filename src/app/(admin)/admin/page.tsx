@@ -66,9 +66,14 @@ export default async function AdminPage({
 
   return (
     <div className="space-y-6 animate-rise">
-      <div>
-        <h1 className="font-display text-3xl text-[var(--foreground)]">Super admin</h1>
-        <p className="text-[var(--muted-foreground)]">All dealer accounts on this Sambhal instance.</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-3xl text-[var(--foreground)]">Super admin</h1>
+          <p className="text-[var(--muted-foreground)]">All dealer accounts on this Sambhal instance.</p>
+        </div>
+        <Link href="/admin/billing" className="text-sm text-[var(--primary)] underline">
+          Billing console →
+        </Link>
       </div>
 
       <div className="kpi-grid">

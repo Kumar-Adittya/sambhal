@@ -21,7 +21,8 @@ export const getCurrentAccount = cache(async () => {
   // Dealer admins are locked to their tenant (architecture: account_id isolation)
   if (user?.role === "dealer_admin" && user.account_id) {
     return sqlOne<Account>(
-      `select id, slug, product_name, status, owner_email, is_demo from accounts where id = $1`,
+      `select id, slug, product_name, status, owner_email, is_demo, subscription_plan, subscription_status
+       from accounts where id = $1`,
       [user.account_id],
     );
   }
@@ -29,12 +30,14 @@ export const getCurrentAccount = cache(async () => {
   // Super admin (or legacy) may use demo account switcher cookie
   const slug = jar.get(DEMO_ACCOUNT_COOKIE)?.value || "aura-estates";
   const account = await sqlOne<Account>(
-    `select id, slug, product_name, status, owner_email, is_demo from accounts where slug = $1`,
+    `select id, slug, product_name, status, owner_email, is_demo, subscription_plan, subscription_status
+     from accounts where slug = $1`,
     [slug],
   );
   if (!account) {
     return sqlOne<Account>(
-      `select id, slug, product_name, status, owner_email, is_demo from accounts where slug = 'aura-estates'`,
+      `select id, slug, product_name, status, owner_email, is_demo, subscription_plan, subscription_status
+       from accounts where slug = 'aura-estates'`,
     );
   }
   return account;

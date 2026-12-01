@@ -29,6 +29,7 @@ import {
   LineChart,
   ListChecks,
   Smartphone,
+  CreditCard,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PortalRole } from "@/lib/auth";
@@ -91,9 +92,16 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "Workspace",
     items: [
+      { href: "/portal/billing", label: "Billing", icon: CreditCard },
       { href: "/portal/onboarding", label: "Onboarding", icon: ClipboardList },
       { href: "/portal/settings", label: "Settings", icon: Settings },
       { href: "/admin", label: "Super admin", icon: Shield, roles: ["super_admin"] },
+      {
+        href: "/admin/billing",
+        label: "Billing console",
+        icon: CreditCard,
+        roles: ["super_admin"],
+      },
     ],
   },
 ];

@@ -21,16 +21,22 @@ export default async function HomePage() {
           <div className="text-xl font-semibold tracking-tight text-foreground">Sambhal</div>
           <div className="flex gap-2">
             <Link
+              href="/pricing"
+              className="rounded-md border border-[var(--border)] bg-white px-4 py-2 text-sm font-medium"
+            >
+              Pricing
+            </Link>
+            <Link
               href="/login"
               className="rounded-md border border-[var(--border)] bg-white px-4 py-2 text-sm font-medium"
             >
               Sign in
             </Link>
             <Link
-              href="/login?next=/admin"
+              href="/register"
               className="rounded-md bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white"
             >
-              Super admin
+              Start free
             </Link>
           </div>
         </header>
@@ -49,10 +55,16 @@ export default async function HomePage() {
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Link
-                href="/login?next=/portal/onboarding"
+                href="/register"
                 className="rounded-md bg-[var(--primary)] px-5 py-3 text-sm font-semibold text-white"
               >
-                Start dealer onboarding
+                Register your agency
+              </Link>
+              <Link
+                href="/pricing"
+                className="rounded-md border border-[var(--border)] bg-white px-5 py-3 text-sm font-semibold"
+              >
+                View plans
               </Link>
               <Link
                 href="/login?next=/portal"

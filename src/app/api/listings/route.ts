@@ -24,6 +24,22 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "property_code and title required" }, { status: 400 });
   }
 
+  const { assertCanCreateListing } = await import("@/lib/billing/entitlements");
+  const gate = await assertCanCreateListing(account.id);
+  if (!gate.allowed) {
+    return NextResponse.json(
+      {
+        error: gate.reason,
+        upgrade_required: true,
+        plan: gate.planCode,
+        feature: gate.feature,
+        limit: gate.limit,
+        used: gate.used,
+      },
+      { status: 402 },
+    );
+  }
+
   const row = await sqlOne(
     `insert into listings (
       account_id, property_code, title, property_type, listing_type, category,

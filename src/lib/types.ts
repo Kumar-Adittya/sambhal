@@ -22,6 +22,8 @@ export interface Account {
   status: AccountStatus;
   owner_email: string | null;
   is_demo: boolean;
+  subscription_plan?: string | null;
+  subscription_status?: string | null;
 }
 
 export interface DealerProfile {

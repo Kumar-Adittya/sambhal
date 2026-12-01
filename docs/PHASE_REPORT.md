@@ -107,11 +107,23 @@ See [`docs/WHATSAPP_INTEGRATION.md`](./WHATSAPP_INTEGRATION.md), [`docs/AUTOMATI
 - Migration `012_whatsapp_crm_automation.sql`
 - Tests: `npm run test:whatsapp`
 
-### Later slices (not Phase 6 exit criteria)
+### Phase 7 — SaaS subscription, billing & dealer onboarding (complete)
+
+See [`docs/SAAS_SUBSCRIPTIONS.md`](./SAAS_SUBSCRIPTIONS.md), [`docs/BILLING_INTEGRATION.md`](./BILLING_INTEGRATION.md), [`docs/PLAN_ENTITLEMENTS.md`](./PLAN_ENTITLEMENTS.md).
+
+- Public `/pricing`, `/register`, `/onboarding`, `/billing/*`, `/terms`, `/privacy`
+- Configurable plans (Starter / Growth / Business / Enterprise) via admin
+- Razorpay checkout + signed verify + webhook idempotency (demo mode without keys)
+- Entitlements with server-side limits; downgrade-safe (no silent data deletion)
+- `/portal/billing` usage + invoices; `/admin/billing` MRR/ARR, plans, subscribers
+- Migration `013_saas_subscriptions_billing.sql`
+- Tests: `npm run test:billing`
+
+### Later slices (not Phase 7 exit criteria)
 
 - Live partner API adapters after official docs + credentials + authorized testing
 - Partner-specific signature schemes beyond shared secret / HMAC
-- Phase 7+ growth modules (not started)
+- Phase 8+ modules (not started)
 
 ### Pre-merge verification gates
 

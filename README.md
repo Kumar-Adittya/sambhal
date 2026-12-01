@@ -326,6 +326,9 @@ Never paste secret values into chat, commits, or client bundles. Copy `.env.exam
 | `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | Optional | Webhook verify fallback |
 | `WHATSAPP_GRAPH_VERSION` | Optional | Graph API version (default `v21.0`) |
 | `PORTAL_CREDENTIALS_KEY` | Optional | Encrypts portal + WhatsApp credentials |
+| `RAZORPAY_KEY_ID` | Optional | Razorpay key (test/live); omit for demo billing |
+| `RAZORPAY_KEY_SECRET` | Optional | Razorpay secret for orders/signatures |
+| `RAZORPAY_WEBHOOK_SECRET` | Optional | Razorpay webhook HMAC |
 | `N8N_WEBHOOK_SECRET` | Optional | Verify n8n webhooks |
 | `NEXT_PUBLIC_SUPABASE_URL` | Optional | Supabase client |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Optional | Public Supabase key |
@@ -565,5 +568,8 @@ See `docs/ARCHITECTURE.md` §8 for the fuller assessment.
 | [`docs/WHATSAPP_INTEGRATION.md`](docs/WHATSAPP_INTEGRATION.md) | Meta Cloud API, webhooks, inbox |
 | [`docs/AUTOMATION_ENGINE.md`](docs/AUTOMATION_ENGINE.md) | DB-backed automation jobs |
 | [`docs/LEAD_FOLLOWUP_WORKFLOW.md`](docs/LEAD_FOLLOWUP_WORKFLOW.md) | Welcome, follow-ups, recommendations |
+| [`docs/SAAS_SUBSCRIPTIONS.md`](docs/SAAS_SUBSCRIPTIONS.md) | SaaS plans, registration, onboarding |
+| [`docs/BILLING_INTEGRATION.md`](docs/BILLING_INTEGRATION.md) | Razorpay checkout & webhooks |
+| [`docs/PLAN_ENTITLEMENTS.md`](docs/PLAN_ENTITLEMENTS.md) | Feature limits & upgrade gates |
 | [`AGENTS.md`](AGENTS.md) | Agent / Git push policy |
 | [`.env.example`](.env.example) | Env template for Postgres / Prisma |

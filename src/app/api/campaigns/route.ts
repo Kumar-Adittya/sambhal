@@ -26,6 +26,21 @@ export async function POST(request: Request) {
 
   const kind = String(body.kind || "attribution");
   if (kind === "message" || ["whatsapp", "email", "sms"].includes(String(body.channel || ""))) {
+    if (String(body.channel || "") === "whatsapp") {
+      const { assertCanCreateCampaign } = await import("@/lib/billing/entitlements");
+      const gate = await assertCanCreateCampaign(account.id);
+      if (!gate.allowed) {
+        return NextResponse.json(
+          {
+            error: gate.reason,
+            upgrade_required: true,
+            plan: gate.planCode,
+            feature: gate.feature,
+          },
+          { status: 402 },
+        );
+      }
+    }
     return createMessageCampaign(account, body);
   }
 

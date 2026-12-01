@@ -61,6 +61,15 @@ export async function ensureSeeded() {
         await ensurePortalUsers();
         await ensurePortalIntegrations();
       }
+      const { ensureSubscriptionPlans } = await import("@/lib/billing/plans");
+      await ensureSubscriptionPlans();
+      const { ensureDemoSubscription } = await import("@/lib/billing/subscriptions");
+      const demos = await sql<{ id: string }>(
+        `select id from accounts where is_demo=true and slug <> 'sambhal-admin'`,
+      );
+      for (const d of demos) {
+        await ensureDemoSubscription(d.id, "growth");
+      }
     })().catch((error: unknown) => {
       g.__sambhalSeed = undefined;
       throw error;
