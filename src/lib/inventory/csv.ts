@@ -149,12 +149,13 @@ export async function createImportJob(input: {
   await ensureSeeded();
   const parsed = parseInventoryCsv(input.text);
   const mapping = autoMapColumns(parsed.fields);
-  const preview = validateMappedRows(parsed.rows.slice(0, 50), mapping);
+  // Persist ALL rows so confirm can import 100+ listings (UI preview still capped).
+  const allRows = validateMappedRows(parsed.rows, mapping);
 
   return sqlOne<{ id: string }>(
     `insert into inventory_import_jobs (
-      account_id, brand_id, project_id, filename, status, column_mapping, raw_preview, created_by
-    ) values ($1,$2,$3,$4,'mapped',$5::jsonb,$6::jsonb,$7)
+      account_id, brand_id, project_id, filename, status, column_mapping, raw_preview, stats, created_by
+    ) values ($1,$2,$3,$4,'mapped',$5::jsonb,$6::jsonb,$7::jsonb,$8)
     returning id`,
     [
       input.accountId,
@@ -162,7 +163,8 @@ export async function createImportJob(input: {
       input.projectId ?? null,
       input.filename || "inventory.csv",
       JSON.stringify(mapping),
-      JSON.stringify(preview),
+      JSON.stringify(allRows),
+      JSON.stringify({ total_rows: allRows.length, preview_rows: Math.min(50, allRows.length) }),
       input.userId ?? null,
     ],
   );
@@ -175,7 +177,8 @@ export async function previewImportJob(accountId: string, jobId: string) {
     column_mapping: Record<string, InventoryCsvColumn | "">;
     raw_preview: MappedRow[];
     status: string;
-  }>(`select id, column_mapping, raw_preview, status from inventory_import_jobs where account_id=$1 and id=$2`, [
+    stats: { total_rows?: number } | null;
+  }>(`select id, column_mapping, raw_preview, status, stats from inventory_import_jobs where account_id=$1 and id=$2`, [
     accountId,
     jobId,
   ]);
@@ -201,18 +204,33 @@ export async function previewImportJob(accountId: string, jobId: string) {
        status='previewed',
        raw_preview=$3::jsonb,
        duplicate_report=$4::jsonb,
-       validation_errors=$5::jsonb
+       validation_errors=$5::jsonb,
+       stats=coalesce(stats,'{}'::jsonb) || $6::jsonb
      where account_id=$1 and id=$2`,
     [
       accountId,
       jobId,
       JSON.stringify(withDupes),
-      JSON.stringify(withDupes.filter((r) => r.duplicate_of)),
-      JSON.stringify(withDupes.flatMap((r) => r.errors.map((e) => ({ row: r.row_index, error: e })))),
+      JSON.stringify(withDupes.filter((r) => r.duplicate_of).slice(0, 100)),
+      JSON.stringify(
+        withDupes
+          .flatMap((r) => r.errors.map((e) => ({ row: r.row_index, error: e })))
+          .slice(0, 200),
+      ),
+      JSON.stringify({
+        total_rows: withDupes.length,
+        error_rows: withDupes.filter((r) => r.errors.length).length,
+        duplicate_rows: withDupes.filter((r) => r.duplicate_of).length,
+      }),
     ],
   );
 
-  return { job_id: jobId, rows: withDupes, mapping: job.column_mapping };
+  return {
+    job_id: jobId,
+    rows: withDupes.slice(0, 50),
+    total_rows: withDupes.length,
+    mapping: job.column_mapping,
+  };
 }
 
 export async function confirmImportJob(
@@ -241,6 +259,17 @@ export async function confirmImportJob(
   const brand = job.brand_id
     ? { id: job.brand_id }
     : await getDefaultBrand(accountId);
+
+  const projects = await sql<{ id: string; name: string; slug: string }>(
+    `select id, name, slug from projects where account_id=$1`,
+    [accountId],
+  );
+  const projectByName = new Map(
+    projects.flatMap((p) => [
+      [p.name.toLowerCase(), p.id] as const,
+      [p.slug.toLowerCase(), p.id] as const,
+    ]),
+  );
 
   let created = 0;
   let updated = 0;
@@ -271,6 +300,10 @@ export async function confirmImportJob(
     const code =
       v.property_code ||
       `CSV-${Date.now().toString(36)}-${row.row_index}`.toUpperCase();
+    const projectId =
+      job.project_id ||
+      (v.project ? projectByName.get(v.project.toLowerCase()) : undefined) ||
+      null;
 
     const existing = await sqlOne<{ id: string; source: string }>(
       `select id, source from listings where account_id=$1 and property_code=$2`,
@@ -323,7 +356,7 @@ export async function confirmImportJob(
             amenities,
             v.availability_status || "available",
             brand?.id ?? null,
-            job.project_id,
+            projectId,
           ],
         );
         updated += 1;
@@ -368,7 +401,7 @@ export async function confirmImportJob(
         amenities,
         v.availability_status || "available",
         brand?.id ?? null,
-        job.project_id,
+        projectId,
       ],
     );
     created += 1;

@@ -113,7 +113,8 @@ export async function POST(request: Request) {
       mode: (body.mode as "create" | "update" | "upsert") || "upsert",
       overwrite: Boolean(body.overwrite),
     });
-    revalidatePath("/portal/listings");
+    revalidatePath("/portal/properties");
+    revalidatePath("/portal");
     return NextResponse.json({ ok: true, stats });
   }
 

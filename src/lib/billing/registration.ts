@@ -112,6 +112,10 @@ export async function registerDealer(input: {
     [account.id, JSON.stringify({ email, slug: account.slug })],
   );
 
+  // Journey 1+5: every new dealer gets a default brand immediately
+  const { ensureDefaultBrand } = await import("@/lib/brands");
+  await ensureDefaultBrand(account.id);
+
   const session = await createSession(user.id);
   return {
     ok: true as const,
@@ -193,6 +197,18 @@ export async function updatePublicOnboarding(
        where account_id=$1`,
       [accountId, Math.max(step, 11)],
     );
+    // Journey 1: completing public onboarding publishes the microsite draft
+    await sql(
+      `update microsite_settings set published=true, updated_at=now() where account_id=$1`,
+      [accountId],
+    );
+    await sql(
+      `update accounts set status='active', updated_at=now()
+       where id=$1 and status in ('onboarding','pending','trialing')`,
+      [accountId],
+    );
+    const { ensureDefaultBrand } = await import("@/lib/brands");
+    await ensureDefaultBrand(accountId);
   } else {
     await sql(
       `update dealer_profiles set onboarding_step=greatest(onboarding_step,$2), updated_at=now()

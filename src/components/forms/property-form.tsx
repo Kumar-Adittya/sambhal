@@ -1,11 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Listing } from "@/lib/types";
+
+type BrandOption = { id: string; name: string; is_default: boolean };
+type ProjectOption = { id: string; name: string; brand_id: string };
 
 export function PropertyForm({
   initial,
@@ -17,6 +20,36 @@ export function PropertyForm({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [brands, setBrands] = useState<BrandOption[]>([]);
+  const [projects, setProjects] = useState<ProjectOption[]>([]);
+  const [brandId, setBrandId] = useState(initial?.brand_id || "");
+  const [projectId, setProjectId] = useState(initial?.project_id || "");
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const res = await fetch("/api/brands");
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        brands?: BrandOption[];
+        projects?: ProjectOption[];
+      };
+      if (cancelled) return;
+      const nextBrands = data.brands || [];
+      setBrands(nextBrands);
+      setProjects(data.projects || []);
+      setBrandId((current) => {
+        if (current) return current;
+        const def = nextBrands.find((b) => b.is_default) || nextBrands[0];
+        return def?.id || "";
+      });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const filteredProjects = projects.filter((p) => !brandId || p.brand_id === brandId);
 
   return (
     <form
@@ -44,6 +77,10 @@ export function PropertyForm({
           featured: fd.get("featured") === "on",
           active: fd.get("active") !== "off",
           negotiable: fd.get("negotiable") === "on",
+          brand_id: brandId || null,
+          project_id: projectId || null,
+          state: String(fd.get("state") || "") || null,
+          pincode: String(fd.get("pincode") || "") || null,
         };
         start(async () => {
           const res = await fetch(
@@ -79,8 +116,48 @@ export function PropertyForm({
         <Input id="title" name="title" required defaultValue={initial?.title} />
       </div>
       <div>
+        <Label htmlFor="brand_id">Brand</Label>
+        <select
+          id="brand_id"
+          value={brandId}
+          onChange={(e) => {
+            setBrandId(e.target.value);
+            setProjectId("");
+          }}
+          className="flex h-10 w-full rounded-md border border-[var(--border)] bg-card px-3 text-sm"
+        >
+          <option value="">Default brand</option>
+          {brands.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+              {b.is_default ? " (default)" : ""}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <Label htmlFor="project_id">Project</Label>
+        <select
+          id="project_id"
+          value={projectId}
+          onChange={(e) => setProjectId(e.target.value)}
+          className="flex h-10 w-full rounded-md border border-[var(--border)] bg-card px-3 text-sm"
+        >
+          <option value="">No project</option>
+          {filteredProjects.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div>
         <Label htmlFor="property_type">Type</Label>
-        <Input id="property_type" name="property_type" defaultValue={initial?.property_type || "Apartment"} />
+        <Input
+          id="property_type"
+          name="property_type"
+          defaultValue={initial?.property_type || "Apartment"}
+        />
       </div>
       <div>
         <Label htmlFor="listing_type">Intent</Label>
@@ -121,6 +198,14 @@ export function PropertyForm({
         <Label htmlFor="locality">Locality</Label>
         <Input id="locality" name="locality" required defaultValue={initial?.locality} />
       </div>
+      <div>
+        <Label htmlFor="state">State</Label>
+        <Input id="state" name="state" defaultValue={initial?.state ?? ""} />
+      </div>
+      <div>
+        <Label htmlFor="pincode">Pincode</Label>
+        <Input id="pincode" name="pincode" defaultValue={initial?.pincode ?? ""} />
+      </div>
       <div className="md:col-span-2">
         <Label htmlFor="address">Address</Label>
         <Input id="address" name="address" defaultValue={initial?.address ?? ""} />
@@ -131,7 +216,13 @@ export function PropertyForm({
       </div>
       <div>
         <Label htmlFor="bathrooms">Bathrooms</Label>
-        <Input id="bathrooms" name="bathrooms" type="number" step="0.5" defaultValue={initial?.bathrooms ?? ""} />
+        <Input
+          id="bathrooms"
+          name="bathrooms"
+          type="number"
+          step="0.5"
+          defaultValue={initial?.bathrooms ?? ""}
+        />
       </div>
       <div>
         <Label htmlFor="area">Area</Label>
@@ -167,7 +258,12 @@ export function PropertyForm({
           Featured
         </label>
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="active" defaultChecked={initial?.active !== false} value="on" />
+          <input
+            type="checkbox"
+            name="active"
+            defaultChecked={initial?.active !== false}
+            value="on"
+          />
           Active / published
         </label>
       </div>

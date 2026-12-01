@@ -6,26 +6,17 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { getMetaConnection, listMetaCampaigns } from "@/lib/ads/meta";
 import { getDealerContext } from "@/lib/session";
 import { Target } from "lucide-react";
-
-const ROADMAP = [
-  {
-    title: "Connect ad accounts",
-    body: "Link Meta Business and Google Ads under your dealer tenancy.",
-  },
-  {
-    title: "Target inventory",
-    body: "Promote listings from Inventory with budget and locality controls.",
-  },
-  {
-    title: "Attribute leads",
-    body: "Send ad enquiries into Leads CRM with campaign source tags.",
-  },
-] as const;
+import { AdsConnectForm } from "./ads-connect-form";
 
 export default async function AdsManagerPage() {
-  await getDealerContext();
+  const { account } = await getDealerContext();
+  const [connection, campaigns] = await Promise.all([
+    getMetaConnection(account.id),
+    listMetaCampaigns(account.id),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -33,11 +24,13 @@ export default async function AdsManagerPage() {
         <div>
           <h1 className="text-2xl font-semibold leading-8 tracking-tight">Ads manager</h1>
           <p className="mt-1 max-w-2xl text-muted-foreground">
-            Run Meta and Google property ads from Sambhal, with spend, lead attribution, and
-            inventory targeting tied to your dealer account.
+            Connect Meta Lead Ads so enquiries land in CRM with campaign attribution. Spend figures
+            only appear after an authorized sync — never invented.
           </p>
         </div>
-        <Badge tone="warning">Coming soon</Badge>
+        <Badge tone={connection ? "success" : "warning"}>
+          {connection ? `${connection.mode} connected` : "Not connected"}
+        </Badge>
       </div>
 
       <Card>
@@ -46,27 +39,58 @@ export default async function AdsManagerPage() {
             <Target className="h-5 w-5" aria-hidden />
           </div>
           <div className="min-w-0 space-y-1">
-            <CardTitle>Ads workspace is on the roadmap</CardTitle>
+            <CardTitle>Meta Lead Ads</CardTitle>
             <CardDescription>
-              This page is reserved so dealers can find Ads manager in the sidebar today. Live
-              campaign creation and Meta Ads API wiring are intentionally not enabled yet.
+              Link your Facebook Page so webhook leads resolve to this dealer account. Demo mode
+              accepts test payloads without a live token.
             </CardDescription>
           </div>
         </CardHeader>
-        <CardContent>
-          <ul className="grid gap-3 sm:grid-cols-3">
-            {ROADMAP.map((item) => (
-              <li
-                key={item.title}
-                className="rounded-lg border border-border bg-muted/40 px-4 py-3"
-              >
-                <p className="text-sm font-medium text-card-foreground">{item.title}</p>
-                <p className="mt-1 text-[13px] leading-[18px] text-muted-foreground">
-                  {item.body}
-                </p>
-              </li>
-            ))}
-          </ul>
+        <CardContent className="space-y-4">
+          {connection ? (
+            <dl className="grid gap-2 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-muted-foreground">Page</dt>
+                <dd className="font-medium">
+                  {connection.facebook_page_name || connection.facebook_page_id || "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Ad account</dt>
+                <dd className="font-medium">{connection.meta_ad_account_id || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Status</dt>
+                <dd className="font-medium capitalize">
+                  {connection.connection_status || connection.mode}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Campaigns</dt>
+                <dd className="font-medium">{campaigns.length}</dd>
+              </div>
+            </dl>
+          ) : null}
+          <AdsConnectForm
+            initial={{
+              mode: connection?.mode || "demo",
+              facebook_page_id: connection?.facebook_page_id || "",
+              facebook_page_name: connection?.facebook_page_name || "",
+              meta_ad_account_id: connection?.meta_ad_account_id || "",
+            }}
+          />
+          {campaigns.length > 0 ? (
+            <ul className="divide-y divide-border rounded-lg border border-border">
+              {campaigns.slice(0, 8).map((c) => (
+                <li key={c.id} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
+                  <span>{c.name}</span>
+                  <span className="text-muted-foreground">
+                    {c.leads_count ?? 0} leads · {c.status}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </CardContent>
       </Card>
     </div>

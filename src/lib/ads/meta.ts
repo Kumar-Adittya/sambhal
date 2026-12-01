@@ -191,7 +191,25 @@ export async function testMetaConnection(accountId: string) {
 
 export async function listMetaCampaigns(accountId: string) {
   await ensureSeeded();
-  return sql(
+  return sql<{
+    id: string;
+    name: string;
+    status: string;
+    objective: string | null;
+    daily_budget: number | null;
+    lifetime_budget: number | null;
+    currency: string | null;
+    spend_to_date: number | null;
+    leads_count: number | null;
+    performance: Record<string, unknown> | null;
+    demo: boolean;
+    external_campaign_id: string | null;
+    listing_id: string | null;
+    project_id: string | null;
+    brand_id: string | null;
+    last_synced_at: string | null;
+    created_at: string;
+  }>(
     `select id, name, status, objective, daily_budget, lifetime_budget, currency,
             spend_to_date, leads_count, performance, demo, external_campaign_id,
             listing_id, project_id, brand_id, last_synced_at, created_at

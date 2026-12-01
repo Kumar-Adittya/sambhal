@@ -211,9 +211,18 @@ export async function POST(request: Request) {
 
   if (complete) {
     await sql(`update accounts set status='active', updated_at=now() where id=$1`, [account.id]);
+    // Journey 1: finishing onboarding publishes the microsite and seeds a default brand
+    await sql(
+      `update microsite_settings set published=true, updated_at=now() where account_id=$1`,
+      [account.id],
+    );
+    const { ensureDefaultBrand } = await import("@/lib/brands");
+    await ensureDefaultBrand(account.id);
+    revalidatePath(`/site/${account.slug}`);
   }
 
   revalidatePath("/portal/onboarding");
+  revalidatePath("/portal/microsite");
   revalidatePath("/portal");
   return NextResponse.json({ ok: true, step, complete });
 }

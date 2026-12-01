@@ -60,6 +60,10 @@ export async function PATCH(
       availability = coalesce($25, availability),
       featured = coalesce($26, featured),
       active = coalesce($27, active),
+      brand_id = coalesce($28::uuid, brand_id),
+      project_id = coalesce($29::uuid, project_id),
+      state = coalesce($30, state),
+      pincode = coalesce($31, pincode),
       updated_at = now()
      where account_id=$1 and id=$2
      returning *`,
@@ -91,6 +95,10 @@ export async function PATCH(
       body.availability ?? null,
       typeof body.featured === "boolean" ? body.featured : null,
       typeof body.active === "boolean" ? body.active : null,
+      body.brand_id ? String(body.brand_id) : null,
+      body.project_id ? String(body.project_id) : null,
+      body.state ? String(body.state) : null,
+      body.pincode ? String(body.pincode) : null,
     ],
   );
 

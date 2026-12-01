@@ -30,6 +30,7 @@ import {
   ListChecks,
   Smartphone,
   CreditCard,
+  Layers,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PortalRole } from "@/lib/auth";
@@ -59,6 +60,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "Inventory",
     items: [
       { href: "/portal/properties", label: "Properties", icon: Building2 },
+      { href: "/portal/brands", label: "Brands & projects", icon: Layers },
       { href: "/portal/integrations", label: "Integrations", icon: Plug },
       {
         href: "/portal/integrations/onboarding",

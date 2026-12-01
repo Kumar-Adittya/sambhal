@@ -40,14 +40,20 @@ export async function POST(request: Request) {
     );
   }
 
+  const { getDefaultBrand } = await import("@/lib/brands");
+  const defaultBrand = await getDefaultBrand(account.id);
+  const brandId = body.brand_id ? String(body.brand_id) : defaultBrand?.id || null;
+  const projectId = body.project_id ? String(body.project_id) : null;
+
   const row = await sqlOne(
     `insert into listings (
       account_id, property_code, title, property_type, listing_type, category,
       city, locality, address, price, negotiable, bhk, bathrooms, area, area_unit,
       carpet_area, builtup_area, furnishing, floor_no, total_floors, amenities,
-      description, images, video_url, availability, featured, source, active
+      description, images, video_url, availability, featured, source, active,
+      brand_id, project_id, state, pincode
     ) values (
-      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,'manual',$27
+      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,'manual',$27,$28,$29,$30,$31
     ) returning *`,
     [
       account.id,
@@ -77,6 +83,10 @@ export async function POST(request: Request) {
       String(body.availability || "available"),
       Boolean(body.featured),
       body.active !== false,
+      brandId,
+      projectId,
+      body.state ? String(body.state) : null,
+      body.pincode ? String(body.pincode) : null,
     ],
   );
 

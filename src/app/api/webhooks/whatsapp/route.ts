@@ -5,6 +5,7 @@ import {
   normalizeWaId,
   verifyMetaWebhookChallenge,
 } from "@/lib/whatsapp/cloud-api";
+import { maybeAutoBotReply, upsertLeadFromWhatsApp } from "@/lib/whatsapp/inbound";
 
 export const runtime = "nodejs";
 
@@ -164,21 +165,22 @@ export async function POST(request: Request) {
           await sql(
             `insert into wa_opt_outs (account_id, wa_id, reason)
              values ($1,$2,'keyword')
-             on conflict do nothing`,
+             on conflict (account_id, wa_id) do nothing`,
             [accountId, waKey],
           );
         }
 
-        let conv = await sqlOne<{ id: string }>(
-          `select id from conversations where account_id=$1 and wa_id=$2`,
+        let conv = await sqlOne<{ id: string; lead_id: string | null }>(
+          `select id, lead_id from conversations where account_id=$1 and wa_id=$2`,
           [accountId, waKey],
         );
         if (!conv) {
-          conv = await sqlOne<{ id: string }>(
+          conv = await sqlOne<{ id: string; lead_id: string | null }>(
             `insert into conversations
-              (account_id, wa_id, customer_name, status, inbox_status, unread_count, last_message_at)
-             values ($1,$2,$3,'open','open',1,now())
-             returning id`,
+              (account_id, wa_id, customer_name, status, control_mode, inbox_status,
+               unread_count, last_message_at)
+             values ($1,$2,$3,'bot','BOT_ACTIVE','open',1,now())
+             returning id, lead_id`,
             [accountId, waKey, contactName],
           );
         } else {
@@ -187,7 +189,12 @@ export async function POST(request: Request) {
                unread_count = unread_count + 1,
                last_message_at = now(),
                customer_name = coalesce($3, customer_name),
-               status = case when status in ('resolved','closed') then 'open' else status end,
+               status = case
+                 when control_mode='HUMAN_TAKEOVER' then 'human'
+                 when status in ('resolved','closed') then 'bot'
+                 else status
+               end,
+               control_mode = coalesce(control_mode, 'BOT_ACTIVE'),
                inbox_status = case when inbox_status in ('resolved') then 'open' else coalesce(inbox_status,'open') end
              where account_id=$1 and id=$2`,
             [accountId, conv.id, contactName],
@@ -232,6 +239,33 @@ export async function POST(request: Request) {
               attachmentType,
             ],
           );
+
+          // Journey 3+4: inbound WhatsApp → CRM lead + bot auto-reply when allowed
+          const lead = await upsertLeadFromWhatsApp({
+            accountId,
+            waId: waKey,
+            customerName: contactName,
+            message: bodyText || null,
+            conversationId: conv.id,
+          });
+
+          if (textBody && !/^(stop|unsubscribe|opt[-\s]?out)$/i.test(textBody)) {
+            const account = await sqlOne<{ slug: string; is_demo: boolean }>(
+              `select slug, is_demo from accounts where id=$1`,
+              [accountId],
+            );
+            if (account) {
+              await maybeAutoBotReply({
+                accountId,
+                accountSlug: account.slug,
+                conversationId: conv.id,
+                leadId: lead?.id || conv.lead_id,
+                customerText: textBody,
+                toWaId: waKey,
+                forceDemo: account.is_demo,
+              });
+            }
+          }
         }
       }
     }

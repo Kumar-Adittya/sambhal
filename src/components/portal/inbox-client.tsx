@@ -62,6 +62,17 @@ export function InboxClient({
     });
   }
 
+  async function release() {
+    start(async () => {
+      await fetch("/api/inbox", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ conversation_id: selected, action: "release" }),
+      });
+      router.refresh();
+    });
+  }
+
   async function sendQuick(body: string) {
     start(async () => {
       await fetch("/api/inbox", {
@@ -117,9 +128,14 @@ export function InboxClient({
                     : ""}
                 </p>
               </div>
-              <Button disabled={pending} onClick={takeover}>
-                Human takeover
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={pending} onClick={takeover}>
+                  Human takeover
+                </Button>
+                <Button disabled={pending} variant="secondary" onClick={release}>
+                  Release to bot
+                </Button>
+              </div>
             </div>
             <div className="flex-1 space-y-3 overflow-y-auto p-4">
               {thread.map((m) => (

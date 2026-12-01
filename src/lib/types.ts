@@ -77,6 +77,10 @@ export interface Listing {
   featured: boolean;
   source: string;
   active: boolean;
+  brand_id?: string | null;
+  project_id?: string | null;
+  state?: string | null;
+  pincode?: string | null;
 }
 
 export interface Lead {
