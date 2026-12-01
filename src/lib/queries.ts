@@ -65,7 +65,10 @@ export async function getDashboardKpis(accountId: string): Promise<DashboardKpis
   };
 }
 
-export async function getListings(accountId: string, opts?: { q?: string; activeOnly?: boolean }) {
+export async function getListings(
+  accountId: string,
+  opts?: { q?: string; activeOnly?: boolean; limit?: number; offset?: number },
+) {
   await ensureSeeded();
   const params: unknown[] = [accountId];
   let where = "account_id = $1";
@@ -74,8 +77,13 @@ export async function getListings(accountId: string, opts?: { q?: string; active
     params.push(`%${opts.q}%`);
     where += ` and (title ilike $${params.length} or locality ilike $${params.length} or property_code ilike $${params.length})`;
   }
+  const limit = Math.min(500, Math.max(1, opts?.limit ?? 200));
+  const offset = Math.max(0, opts?.offset ?? 0);
+  params.push(limit, offset);
   return sql<Listing>(
-    `select * from listings where ${where} order by featured desc, updated_at desc`,
+    `select * from listings where ${where}
+     order by featured desc, updated_at desc
+     limit $${params.length - 1} offset $${params.length}`,
     params,
   );
 }
@@ -87,7 +95,15 @@ export async function getListing(accountId: string, id: string) {
 
 export async function getLeads(
   accountId: string,
-  opts?: { status?: string; score?: string; q?: string; source?: string; brandId?: string },
+  opts?: {
+    status?: string;
+    score?: string;
+    q?: string;
+    source?: string;
+    brandId?: string;
+    limit?: number;
+    offset?: number;
+  },
 ) {
   await ensureSeeded();
   const params: unknown[] = [accountId];
@@ -109,12 +125,16 @@ export async function getLeads(
     params.push(`%${opts.q}%`);
     where += ` and (l.name ilike $${params.length} or l.mobile ilike $${params.length} or coalesce(l.external_lead_id,'') ilike $${params.length})`;
   }
+  const limit = Math.min(500, Math.max(1, opts?.limit ?? 200));
+  const offset = Math.max(0, opts?.offset ?? 0);
+  params.push(limit, offset);
   return sql<Lead>(
     `select l.*, u.name as assignee_name
      from leads l
      left join portal_users u on u.id = l.assigned_to_user_id
      where ${where}
-     order by l.created_at desc`,
+     order by l.created_at desc
+     limit $${params.length - 1} offset $${params.length}`,
     params,
   );
 }

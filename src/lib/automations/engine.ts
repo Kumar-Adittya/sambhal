@@ -415,8 +415,19 @@ async function executeJob(job: {
 /**
  * Process queued automation jobs (DB-backed worker; no Redis/BullMQ required).
  */
-export async function processAutomationJobs(opts?: { limit?: number; accountId?: string }) {
+export async function processAutomationJobs(opts?: {
+  limit?: number;
+  accountId?: string;
+  skipReclaim?: boolean;
+}) {
   await ensureSeeded();
+  if (!opts?.skipReclaim) {
+    const { reclaimStaleJobs } = await import("@/lib/jobs/recovery");
+    await reclaimStaleJobs({
+      queues: ["automation_jobs"],
+      accountId: opts?.accountId,
+    });
+  }
   const limit = Math.min(50, Math.max(1, opts?.limit ?? 10));
   const jobs = opts?.accountId
     ? await sql<{
@@ -438,6 +449,7 @@ export async function processAutomationJobs(opts?: { limit?: number; accountId?:
            where account_id=$1 and status='queued' and available_at <= now()
            order by available_at, created_at
            limit $2
+           for update skip locked
          )
          returning *`,
         [opts.accountId, limit],
@@ -461,6 +473,7 @@ export async function processAutomationJobs(opts?: { limit?: number; accountId?:
            where status='queued' and available_at <= now()
            order by available_at, created_at
            limit $1
+           for update skip locked
          )
          returning *`,
         [limit],
@@ -476,12 +489,13 @@ export async function processAutomationJobs(opts?: { limit?: number; accountId?:
     } catch (e) {
       const err = e instanceof Error ? e.message : "job_error";
       if (job.attempts + 1 < job.max_attempts) {
+        const backoffMinutes = Math.min(60, 2 ** Math.max(0, job.attempts));
         await sql(
           `update automation_jobs set
              status='queued', attempts=attempts+1, last_error=$3,
-             available_at=now() + '10 minutes'::interval, updated_at=now()
+             available_at=now() + make_interval(mins => $4::int), updated_at=now()
            where id=$1 and account_id=$2`,
-          [job.id, job.account_id, err],
+          [job.id, job.account_id, err, backoffMinutes],
         );
       } else {
         await markJob(job.id, job.account_id, "failed", { last_error: err });

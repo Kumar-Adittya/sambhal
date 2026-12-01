@@ -6,16 +6,29 @@ import { getLeads } from "@/lib/queries";
 import { getDefaultBrand } from "@/lib/brands";
 import { normalizeLeadSource, normalizeLeadStatus } from "@/lib/crm/lead-statuses";
 import { recordConsent } from "@/lib/privacy/consent";
+import { enforceRateLimit } from "@/lib/security/enforce-rate-limit";
+import { getSessionUser } from "@/lib/auth";
+import { logInfo } from "@/lib/observability/logger";
 
 export async function GET(request: Request) {
   await ensureSeeded();
   const { account } = await getDealerContext();
+  const limited = enforceRateLimit(request, "dealer_api", account.id);
+  if (limited) return limited;
   const url = new URL(request.url);
+  const limit = url.searchParams.get("limit")
+    ? Number(url.searchParams.get("limit"))
+    : undefined;
+  const offset = url.searchParams.get("offset")
+    ? Number(url.searchParams.get("offset"))
+    : undefined;
   const leads = await getLeads(account.id, {
     status: url.searchParams.get("status") || undefined,
     q: url.searchParams.get("q") || undefined,
     source: url.searchParams.get("source") || undefined,
     brandId: url.searchParams.get("brand_id") || undefined,
+    limit,
+    offset,
   });
   return NextResponse.json({ leads });
 }
@@ -23,26 +36,37 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   await ensureSeeded();
   const body = (await request.json()) as Record<string, unknown>;
+  const session = await getSessionUser();
 
   let accountId: string | undefined;
-  if (body.slug) {
-    const acct = await getAccountBySlug(String(body.slug));
-    accountId = acct?.id;
-  }
-  if (!accountId && (body.account_id || body.accountId)) {
-    accountId = String(body.account_id || body.accountId);
-  }
-  if (!accountId) {
+  let authMode: "session" | "public_slug" = "public_slug";
+
+  if (session) {
+    // Authenticated: only trust session tenant (or super_admin explicit slug).
     try {
       const ctx = await getDealerContext();
       accountId = ctx.account.id;
+      authMode = "session";
     } catch {
       accountId = undefined;
     }
+  } else if (body.slug) {
+    const acct = await getAccountBySlug(String(body.slug));
+    accountId = acct?.id;
   }
+  // Unauthenticated clients must not supply raw account_id (cross-tenant write risk).
+
   if (!accountId) {
     return NextResponse.json({ error: "account not found" }, { status: 404 });
   }
+
+  const limited = enforceRateLimit(
+    request,
+    authMode === "session" ? "dealer_api" : "public_enquiry",
+    accountId,
+  );
+  if (limited) return limited;
+  logInfo("leads.create", { account_id: accountId, auth_mode: authMode });
 
   const name = String(body.name || "").trim();
   const mobile = String(body.mobile || "").replace(/\D/g, "");

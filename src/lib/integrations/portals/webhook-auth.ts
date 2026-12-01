@@ -1,6 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-
-const hits = new Map<string, { count: number; resetAt: number }>();
+import { rateLimitWebhookCompat } from "@/lib/security/rate-limit";
 
 function safeEqual(a: string, b: string) {
   const left = Buffer.from(a);
@@ -61,18 +60,9 @@ export function verifyPortalIngestSecret(request: Request, rawBody?: string) {
   return verifyPortalWebhook(request, "ingest", rawBody);
 }
 
+/** Preserved portal webhook / ingest rate-limit API (in-memory, shared helper). */
 export function rateLimitWebhook(key: string, limit = 60, windowMs = 60_000) {
-  const now = Date.now();
-  const row = hits.get(key);
-  if (!row || row.resetAt < now) {
-    hits.set(key, { count: 1, resetAt: now + windowMs });
-    return { ok: true as const, remaining: limit - 1 };
-  }
-  if (row.count >= limit) {
-    return { ok: false as const, remaining: 0, retryAfterMs: row.resetAt - now };
-  }
-  row.count += 1;
-  return { ok: true as const, remaining: limit - row.count };
+  return rateLimitWebhookCompat(key, limit, windowMs);
 }
 
 export function webhookAccountHint(request: Request): string | null {

@@ -167,22 +167,43 @@ export async function processQueuedPublishJobs(input?: {
   accountId?: string;
   limit?: number;
   payloadFor?: (listing: Listing) => PortalPropertyPayload | Promise<PortalPropertyPayload>;
+  skipReclaim?: boolean;
 }) {
   await ensureSeeded();
+  if (!input?.skipReclaim) {
+    const { reclaimStaleJobs } = await import("@/lib/jobs/recovery");
+    await reclaimStaleJobs({
+      queues: ["portal_publish_jobs"],
+      accountId: input?.accountId,
+    });
+  }
   const limit = input?.limit ?? 20;
+  // Atomic claim with SKIP LOCKED — concurrent workers cannot process the same row.
   const jobs = input?.accountId
     ? await sql<PortalPublishJobRow>(
-        `select * from portal_publish_jobs
-         where status='queued' and available_at <= now() and account_id=$1
-         order by created_at asc
-         limit $2`,
+        `update portal_publish_jobs
+         set status='processing', attempts=attempts+1, started_at=now(), updated_at=now()
+         where id in (
+           select id from portal_publish_jobs
+           where status='queued' and available_at <= now() and account_id=$1
+           order by created_at asc
+           limit $2
+           for update skip locked
+         )
+         returning *`,
         [input.accountId, limit],
       )
     : await sql<PortalPublishJobRow>(
-        `select * from portal_publish_jobs
-         where status='queued' and available_at <= now()
-         order by created_at asc
-         limit $1`,
+        `update portal_publish_jobs
+         set status='processing', attempts=attempts+1, started_at=now(), updated_at=now()
+         where id in (
+           select id from portal_publish_jobs
+           where status='queued' and available_at <= now()
+           order by created_at asc
+           limit $1
+           for update skip locked
+         )
+         returning *`,
         [limit],
       );
 
@@ -190,13 +211,6 @@ export async function processQueuedPublishJobs(input?: {
 
   for (const job of jobs) {
     if (!isPortalCode(job.portal_code)) continue;
-
-    await sql(
-      `update portal_publish_jobs
-       set status='processing', attempts=attempts+1, started_at=now(), updated_at=now()
-       where id=$1 and status='queued'`,
-      [job.id],
-    );
 
     const portalAccount = await sqlOne<{
       id: string;

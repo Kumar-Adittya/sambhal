@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { AUTH_COOKIE, DEMO_ACCOUNT_COOKIE, sessionCookieOptions } from "@/lib/auth";
 import { isSlugAvailable, registerDealer } from "@/lib/billing/registration";
+import { enforceRateLimit } from "@/lib/security/enforce-rate-limit";
 
 export async function GET(request: Request) {
+  const limited = enforceRateLimit(request, "register", "slug-check");
+  if (limited) return limited;
   const url = new URL(request.url);
   const slug = url.searchParams.get("slug");
   if (!slug) return NextResponse.json({ error: "slug required" }, { status: 400 });
@@ -11,6 +14,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const limited = enforceRateLimit(request, "register");
+  if (limited) return limited;
   const body = (await request.json()) as {
     email?: string;
     password?: string;

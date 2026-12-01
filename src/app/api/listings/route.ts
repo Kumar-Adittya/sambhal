@@ -7,15 +7,27 @@ import { getListings } from "@/lib/queries";
 export async function GET(request: Request) {
   await ensureSeeded();
   const { account } = await getDealerContext();
+  const { enforceRateLimit } = await import("@/lib/security/enforce-rate-limit");
+  const limited = enforceRateLimit(request, "dealer_api", account.id);
+  if (limited) return limited;
   const url = new URL(request.url);
   const q = url.searchParams.get("q") || undefined;
-  const listings = await getListings(account.id, { q });
+  const limit = url.searchParams.get("limit")
+    ? Number(url.searchParams.get("limit"))
+    : undefined;
+  const offset = url.searchParams.get("offset")
+    ? Number(url.searchParams.get("offset"))
+    : undefined;
+  const listings = await getListings(account.id, { q, limit, offset });
   return NextResponse.json({ listings });
 }
 
 export async function POST(request: Request) {
   await ensureSeeded();
   const { account } = await getDealerContext();
+  const { enforceRateLimit } = await import("@/lib/security/enforce-rate-limit");
+  const limited = enforceRateLimit(request, "dealer_api", account.id);
+  if (limited) return limited;
   const body = (await request.json()) as Record<string, unknown>;
 
   const property_code = String(body.property_code || "").trim();

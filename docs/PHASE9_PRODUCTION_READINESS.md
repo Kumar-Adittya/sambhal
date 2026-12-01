@@ -1,54 +1,57 @@
 # Phase 9 — Production readiness (platform) status
 
 The **subscription-management addition** (manual requests, payments, tenant entitlements) is implemented and verified.  
-The **original Phase 9 production-readiness scope** below is **not complete**. This document is the living checklist.
+**Phase 9B** closes the platform hardening gaps below with code, tests, and runbooks. Items still marked Partial retain explicit residual risk.
 
 | # | Area | Status | Evidence / notes |
 |---|---|---|---|
-| 1 | Authentication & tenant-isolation security audit | **Partial** | Cookie sessions (`sambhal_session`), dealers locked to `account_id`, Super Admin gates on admin APIs. Cross-tenant cancel/list isolation verified via HTTP API (`scripts/verify-phase9-api.ts`). Remaining: systematic audit of every mutating route, CSRF review, session fixation/hardening checklist, RLS at DB layer (not present). |
-| 2 | API security & rate limiting | **Partial** | Portal webhooks / lead ingest have rate limits. WhatsApp bot has per-minute limits. **No** global API rate limit / WAF rules for portal/billing/admin APIs yet. Entitlement gates return 402 (hardened so demo no longer bypasses CSV/Ads/Bot). |
-| 3 | Database backup & restoration | **Not done** | No automated backup job, restore drill, or documented RPO/RTO for production Postgres. Checklist only (see below). |
-| 4 | Background-job recovery | **Partial** | Portal distribution dead-letter / retry exists (Phase 5). WhatsApp campaign queue processes with failure paths. No unified job runner health dashboard or crash-recovery SLOs for all queues. |
-| 5 | Production monitoring & logging | **Not done** | No centralized APM/error tracking (Sentry/OTEL) wired for this app. Structured request logging / metrics dashboards not production-complete. |
-| 6 | Performance & load testing | **Not done** | No load-test suite or published baseline (p95 latency, concurrent dealers). |
-| 7 | DPDP operational readiness | **Partial** | Consent ledger, opt-outs, retention tables (Phase 8). Missing: operational playbooks for DSARs, deletion workflows end-to-end, retention job scheduling in production. |
-| 8 | Production environment & deployment checklist | **Partial** | See checklist below. Migrate path verified on local Postgres. Hosted deploy / secrets / health probes not fully certified in this environment. |
+| 1 | Authentication & tenant-isolation security audit | **Partial → improved** | Route matrix + fixes in [`PHASE9B_SECURITY_AUDIT.md`](./PHASE9B_SECURITY_AUDIT.md). Public lead/CTA no longer trust raw `account_id`. HTTP regression: `scripts/verify-phase9b-security.ts`. Remaining: CSRF tokens, DB RLS, consistent JSON 401, full password-reset delivery. |
+| 2 | API security & rate limiting | **Partial → improved** | Named in-memory policies (`src/lib/security/rate-limit.ts`) on login/register/reset, enquiry, microsite CTA, CSV, dealer/admin APIs; portal webhook limits preserved. 429 + `Retry-After`. Multi-instance limits documented in [`PRODUCTION_MONITORING.md`](./PRODUCTION_MONITORING.md). |
+| 3 | Database backup & restoration | **Documented** | [`DATABASE_BACKUP_AND_RESTORE.md`](./DATABASE_BACKUP_AND_RESTORE.md). Local dump/restore drill when Postgres available. Hosted automated backups **not** claimed. |
+| 4 | Background-job recovery | **Partial → improved** | `FOR UPDATE SKIP LOCKED` claim; `reclaimStaleJobs`; exponential automation backoff; tests in `src/lib/jobs/__tests__/recovery.integration.test.ts`. |
+| 5 | Production monitoring & logging | **Partial → improved** | Structured logger, `x-request-id`, `/api/health`, auth/rate-limit/job logs. External APM/uptime still manual — [`PRODUCTION_MONITORING.md`](./PRODUCTION_MONITORING.md). |
+| 6 | Performance & load testing | **Baseline established** | `scripts/perf-baseline.ts` + [`PERFORMANCE_BASELINE.md`](./PERFORMANCE_BASELINE.md). Lead/listing queries paginated. No production capacity claim. |
+| 7 | DPDP operational readiness | **Partial → improved** | Consent/opt-out existing; DSAR export/erasure helpers + [`DPDP_OPERATIONAL_PLAYBOOK.md`](./DPDP_OPERATIONAL_PLAYBOOK.md). Legal/org steps remain manual; no V2. |
+| 8 | Production environment & deployment checklist | **Partial** | See checklist. Migrate path verified on local Postgres. Hosted deploy not certified here. |
 
-## Verified in this pass (subscription addition + security smoke)
+## Verified in Phase 9 (subscription) + 9B hardening
 
-1. `npm run migrate` applied `015_phase9_manual_subscriptions.sql` on PostgreSQL; row present in `schema_migrations`.
-2. Two dealers (`aura-estates`, `nestfind`): request isolation, cross-tenant cancel blocked, approve one leaves the other pending; feature override on Aura does not affect Nest; HTTP CSV/Ads enforcement.
-3. Temporary override expiry and subscription suspension enforced on **live API requests** (`/api/admin/features`, `/api/inventory/csv`, `/api/ads`, `/api/admin/subscription-requests`).
-
-Command:
+1. `npm run migrate` through `015_phase9_manual_subscriptions.sql` on PostgreSQL.  
+2. Two-dealer isolation + entitlement/suspension HTTP checks (`scripts/verify-phase9-api.ts`).  
+3. Phase 9B security HTTP checks (`scripts/verify-phase9b-security.ts`).  
+4. Rate-limit unit tests; job recovery integration tests.  
+5. Local backup/restore drill procedure (see backup doc).
 
 ```bash
 DATABASE_URL=postgresql://… npm run migrate
-DATABASE_URL=postgresql://… npx tsx scripts/seed-pg.ts   # if empty DB
+DATABASE_URL=postgresql://… npx tsx scripts/seed-pg.ts
 DATABASE_URL=postgresql://… npx next dev -p 3851 -H 127.0.0.1
 BASE_URL=http://127.0.0.1:3851 npx tsx scripts/verify-phase9-api.ts
+BASE_URL=http://127.0.0.1:3851 npx tsx scripts/verify-phase9b-security.ts
+env -u DATABASE_URL npm run test:phase9b
+BASE_URL=http://127.0.0.1:3851 npx tsx scripts/perf-baseline.ts
 ```
 
-## Backup & restore checklist (not automated yet)
+## Backup & restore checklist
 
-- [ ] Nightly logical backup (`pg_dump`) or managed provider PITR enabled
-- [ ] Backup encryption + offsite retention ≥ 7 days
-- [ ] Quarterly restore drill into a disposable database
-- [ ] Documented rollback: migrate forward-only; restore + re-migrate if needed
-- [ ] Verify `schema_migrations` after restore
+- [x] Documented `pg_dump` / restore / PITR / encryption / retention  
+- [ ] Hosted automated backups enabled (provider console — manual)  
+- [ ] Quarterly restore drill recorded for production project  
+- [x] Local restore drill procedure defined (and run when local Postgres present)
 
 ## Deployment checklist (minimum)
 
-- [ ] `DATABASE_URL` / `DATABASE_URL_UNPOOLED` on Postgres (not PGlite)
-- [ ] `npm run migrate` in release pipeline before traffic
-- [ ] Secrets: `PORTAL_CREDENTIALS_KEY`, `PORTAL_WEBHOOK_SECRET`, WhatsApp/Meta tokens as needed
-- [ ] Super Admin accounts reviewed; demo passwords rotated out of production
-- [ ] HTTPS + secure cookies (`NODE_ENV=production`)
-- [ ] Health endpoint / uptime check
-- [ ] Error tracking + log drain
+- [ ] `DATABASE_URL` on Postgres (not PGlite)  
+- [ ] `npm run migrate` in release pipeline  
+- [ ] Secrets: `PORTAL_CREDENTIALS_KEY`, `PORTAL_WEBHOOK_SECRET`, WhatsApp/Meta as needed  
+- [ ] `TRUST_PROXY=true` behind reverse proxies  
+- [ ] Super Admin reviewed; demo passwords rotated  
+- [ ] HTTPS + secure cookies  
+- [ ] Uptime on `/api/health`  
+- [ ] Error tracking + log drain  
 
 ## Explicit non-claims
 
-- Do **not** mark Phase 9 production-readiness complete until rows 1–8 above are Done with evidence.
-- Do **not** treat PGlite local demo as production certification.
-- Do **not** invent payment verification or monitoring green status.
+- Do **not** mark production-readiness “complete” while rows above remain Partial or hosted backups/monitoring are unconfigured.  
+- Do **not** treat PGlite as production certification.  
+- Do **not** invent payment verification, APM green status, or load-test capacity.

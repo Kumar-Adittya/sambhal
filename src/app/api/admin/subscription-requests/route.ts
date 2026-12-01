@@ -28,6 +28,9 @@ export async function GET(request: Request) {
   } catch {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
+  const { enforceRateLimit } = await import("@/lib/security/enforce-rate-limit");
+  const limited = enforceRateLimit(request, "admin_api", "subscription-requests");
+  if (limited) return limited;
 
   const url = new URL(request.url);
   const accountId = url.searchParams.get("account_id");
@@ -63,6 +66,9 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
+  const { enforceRateLimit } = await import("@/lib/security/enforce-rate-limit");
+  const limited = enforceRateLimit(request, "admin_api", "subscription-requests-write");
+  if (limited) return limited;
 
   const body = (await request.json()) as Record<string, unknown>;
   const action = String(body.action || "");

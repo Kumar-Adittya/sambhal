@@ -18,12 +18,14 @@ import { getDealerContext } from "@/lib/session";
  * Body: { portal_code, channel: 'email'|'api', payload: {...} }
  */
 export async function POST(request: Request) {
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const { clientIp } = await import("@/lib/security/rate-limit");
+  const ip = clientIp(request);
   const limited = rateLimitWebhook(`portal-lead-ingest:${ip}`, 60, 60_000);
   if (!limited.ok) {
+    const retryAfterSec = Math.max(1, Math.ceil((limited.retryAfterMs || 1000) / 1000));
     return NextResponse.json(
-      { error: "rate_limited", retry_after_ms: limited.retryAfterMs },
-      { status: 429 },
+      { error: "rate_limited", retry_after_sec: retryAfterSec },
+      { status: 429, headers: { "Retry-After": String(retryAfterSec) } },
     );
   }
 

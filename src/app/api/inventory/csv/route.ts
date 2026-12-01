@@ -16,6 +16,9 @@ import {
 export async function GET(request: Request) {
   await ensureSeeded();
   const { account, user } = await getDealerContext();
+  const { enforceRateLimit } = await import("@/lib/security/enforce-rate-limit");
+  const limited = enforceRateLimit(request, "csv_import", account.id);
+  if (limited) return limited;
   const url = new URL(request.url);
   const action = url.searchParams.get("action") || "history";
 
@@ -58,6 +61,9 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   await ensureSeeded();
   const { account, user } = await getDealerContext();
+  const { enforceRateLimit } = await import("@/lib/security/enforce-rate-limit");
+  const limited = enforceRateLimit(request, "csv_import", account.id);
+  if (limited) return limited;
   const gate = await requireFeature(account.id, "csv_import");
   // Phase 9: enforce entitlements for all tenants including demo (overrides + suspension).
   if (!gate.allowed) {

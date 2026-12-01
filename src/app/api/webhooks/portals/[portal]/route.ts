@@ -27,12 +27,17 @@ export async function POST(request: Request, context: Ctx) {
     return NextResponse.json({ error: "unknown portal" }, { status: 404 });
   }
 
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const { clientIp } = await import("@/lib/security/rate-limit");
+  const ip = clientIp(request);
   const limited = rateLimitWebhook(`portal-webhook:${portalCode}:${ip}`, 120, 60_000);
   if (!limited.ok) {
+    const retryAfterSec = Math.max(1, Math.ceil((limited.retryAfterMs || 1000) / 1000));
     return NextResponse.json(
-      { error: "rate_limited", retry_after_ms: limited.retryAfterMs },
-      { status: 429 },
+      { error: "rate_limited", retry_after_sec: retryAfterSec },
+      {
+        status: 429,
+        headers: { "Retry-After": String(retryAfterSec) },
+      },
     );
   }
 

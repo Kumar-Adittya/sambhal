@@ -40,8 +40,12 @@ export async function enqueueWebhookJob(input: {
  * Process queued webhook jobs. Safe DB-backed worker (no Redis).
  * Used after ingest enqueue and for retry sweeps.
  */
-export async function processQueuedWebhookJobs(limit = 20) {
+export async function processQueuedWebhookJobs(limit = 20, opts?: { skipReclaim?: boolean }) {
   await ensureSeeded();
+  if (!opts?.skipReclaim) {
+    const { reclaimStaleJobs } = await import("@/lib/jobs/recovery");
+    await reclaimStaleJobs({ queues: ["portal_webhook_jobs"] });
+  }
   const jobs = await sql<{
     id: string;
     account_id: string | null;
@@ -52,24 +56,22 @@ export async function processQueuedWebhookJobs(limit = 20) {
     max_attempts: number;
     demo: boolean;
   }>(
-    `select id, account_id, portal_code, webhook_event_id, channel, attempts, max_attempts, demo
-     from portal_webhook_jobs
-     where status='queued' and available_at <= now()
-     order by created_at asc
-     limit $1`,
+    `update portal_webhook_jobs
+     set status='processing', attempts=attempts+1, started_at=now(), updated_at=now()
+     where id in (
+       select id from portal_webhook_jobs
+       where status='queued' and available_at <= now()
+       order by created_at asc
+       limit $1
+       for update skip locked
+     )
+     returning id, account_id, portal_code, webhook_event_id, channel, attempts, max_attempts, demo`,
     [limit],
   );
 
   const results = [];
   for (const job of jobs) {
     if (!isPortalCode(job.portal_code)) continue;
-
-    await sql(
-      `update portal_webhook_jobs
-       set status='processing', attempts=attempts+1, started_at=now(), updated_at=now()
-       where id=$1 and status='queued'`,
-      [job.id],
-    );
 
     const event = await sqlOne<{
       id: string;

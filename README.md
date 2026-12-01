@@ -571,5 +571,11 @@ See `docs/ARCHITECTURE.md` §8 for the fuller assessment.
 | [`docs/SAAS_SUBSCRIPTIONS.md`](docs/SAAS_SUBSCRIPTIONS.md) | SaaS plans, registration, onboarding |
 | [`docs/BILLING_INTEGRATION.md`](docs/BILLING_INTEGRATION.md) | Razorpay checkout & webhooks |
 | [`docs/PLAN_ENTITLEMENTS.md`](docs/PLAN_ENTITLEMENTS.md) | Feature limits & upgrade gates |
+| [`docs/PHASE9_PRODUCTION_READINESS.md`](docs/PHASE9_PRODUCTION_READINESS.md) | Phase 9 / 9B production readiness checklist |
+| [`docs/PHASE9B_SECURITY_AUDIT.md`](docs/PHASE9B_SECURITY_AUDIT.md) | Authz audit matrix & residual risks |
+| [`docs/DATABASE_BACKUP_AND_RESTORE.md`](docs/DATABASE_BACKUP_AND_RESTORE.md) | Postgres backup / restore / PITR |
+| [`docs/PRODUCTION_MONITORING.md`](docs/PRODUCTION_MONITORING.md) | Logging, health, rate-limit limits |
+| [`docs/PERFORMANCE_BASELINE.md`](docs/PERFORMANCE_BASELINE.md) | Local perf harness |
+| [`docs/DPDP_OPERATIONAL_PLAYBOOK.md`](docs/DPDP_OPERATIONAL_PLAYBOOK.md) | DSAR / erasure ops |
 | [`AGENTS.md`](AGENTS.md) | Agent / Git push policy |
 | [`.env.example`](.env.example) | Env template for Postgres / Prisma |
