@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SambhalLogo } from "@/components/brand/sambhal-logo";
 import { DEMO_BOOKING_URL } from "@/components/marketing/site-config";
 
 // Accounts are set up after a demo, so the public sign-up form is not shown here.
@@ -6,8 +7,8 @@ export default function RegisterPage() {
   return (
     <div className="min-h-screen bg-[var(--background)]">
       <header className="mx-auto flex max-w-lg items-center justify-between px-5 py-5">
-        <Link href="/" className="text-xl font-semibold">
-          Sambhal
+        <Link href="/" aria-label="Sambhal home" className="text-foreground">
+          <SambhalLogo uid="sl-register" className="h-7 w-auto" />
         </Link>
         <Link href="/login" className="text-sm text-[var(--primary)]">
           Sign in
