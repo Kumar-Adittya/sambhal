@@ -27,6 +27,8 @@ import {
   Share2,
   Activity,
   LineChart,
+  ListChecks,
+  Smartphone,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PortalRole } from "@/lib/auth";
@@ -45,7 +47,9 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { href: "/portal", label: "Dashboard", icon: LayoutDashboard },
       { href: "/portal/inbox", label: "WhatsApp inbox", icon: MessageSquare },
+      { href: "/portal/whatsapp", label: "WhatsApp setup", icon: Smartphone },
       { href: "/portal/leads", label: "Leads", icon: Users },
+      { href: "/portal/follow-ups", label: "Smart follow-ups", icon: ListChecks },
       { href: "/portal/visits", label: "Site visits", icon: Calendar },
       { href: "/portal/callbacks", label: "Callbacks", icon: PhoneCall },
     ],

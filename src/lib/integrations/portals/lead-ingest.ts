@@ -1,3 +1,5 @@
+import { fireAutomationTrigger, processAutomationJobs } from "@/lib/automations/engine";
+import { isWelcomeEligibleSource } from "@/lib/automations/welcome";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { computeLeadScore } from "@/lib/scoring";
 import { assignLeadOwner } from "./lead-assignment";
@@ -407,13 +409,22 @@ export async function ingestPortalLead(input: IngestPortalLeadInput) {
         : null,
   };
 
+  // Portal/microsite opt-in: consent true only when payload indicates WA opt-in or dealer default.
+  // Demo ingest keeps consent so welcome automations can be exercised as simulated (not delivered).
+  const waConsent =
+    input.payload.whatsapp_consent === true ||
+    input.payload.whatsapp_consent === "true" ||
+    input.payload.consent === true ||
+    input.payload.consent === "true" ||
+    demoLabel;
+
   const lead = await sqlOne<{ id: string }>(
     `insert into leads (
       account_id, name, mobile, whatsapp_number, email, preferred_location, budget_max,
       intent, message, listing_id, source, status, priority, score, score_label,
-      score_explanation, consent, duplicate_of, external_lead_id, portal_listing_id,
+      score_explanation, consent, whatsapp_consent, duplicate_of, external_lead_id, portal_listing_id,
       assigned_to_user_id, follow_up_at
-    ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'new',$12,$13,$14,$15,true,$16,$17,$18,$19,$20)
+    ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'new',$12,$13,$14,$15,$16,$16,$17,$18,$19,$20,$21)
     returning id`,
     [
       crm.account_id,
@@ -431,6 +442,7 @@ export async function ingestPortalLead(input: IngestPortalLeadInput) {
       scored.score,
       scored.score_label,
       scored.score_explanation,
+      waConsent,
       prior?.id ?? null,
       crm.external_lead_id,
       crm.portal_listing_id,
@@ -516,6 +528,27 @@ export async function ingestPortalLead(input: IngestPortalLeadInput) {
       kind: "follow_up",
       detail: `Follow-up reminder scheduled for ${followUpAt}`,
     });
+
+    // Automated WhatsApp welcome — only when consent + eligible source; demo = simulated not delivered
+    if (waConsent && isWelcomeEligibleSource(crm.source)) {
+      await fireAutomationTrigger({
+        accountId,
+        triggerKey: "lead_created",
+        leadId: lead.id,
+        demo: demoLabel || undefined,
+        payload: { source: crm.source, channel },
+      });
+      if (assignment.userId) {
+        await fireAutomationTrigger({
+          accountId,
+          triggerKey: "lead_assigned",
+          leadId: lead.id,
+          demo: demoLabel || undefined,
+          payload: { assigned_to_user_id: assignment.userId },
+        });
+      }
+      await processAutomationJobs({ accountId, limit: 5 });
+    }
 
     await writeAudit(accountId, "portal.lead.ingest", lead.id, {
       portal: input.portalCode,

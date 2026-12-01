@@ -223,11 +223,19 @@ export async function getConversations(accountId: string) {
     wa_id: string;
     customer_name: string | null;
     status: string;
+    inbox_status: string | null;
     unread_count: number;
     human_takeover_until: string | null;
     last_message_at: string | null;
+    assigned_to_user_id: string | null;
+    lead_id: string | null;
+    labels: string[] | null;
+    follow_up_required: boolean;
+    property_context_id: string | null;
   }>(
-    `select id, wa_id, customer_name, status, unread_count, human_takeover_until, last_message_at
+    `select id, wa_id, customer_name, status, inbox_status, unread_count, human_takeover_until,
+            last_message_at, assigned_to_user_id, lead_id, labels, follow_up_required,
+            property_context_id
      from conversations where account_id=$1
      order by coalesce(last_message_at, created_at) desc`,
     [accountId],
@@ -242,8 +250,14 @@ export async function getConversationMessages(accountId: string, conversationId:
     body: string;
     is_automated: boolean;
     created_at: string;
+    delivery_status: string | null;
+    error_message: string | null;
+    attachment_url: string | null;
+    attachment_type: string | null;
+    provider_message_id: string | null;
   }>(
-    `select id, direction, body, is_automated, created_at
+    `select id, direction, body, is_automated, created_at,
+            delivery_status, error_message, attachment_url, attachment_type, provider_message_id
      from conversation_messages
      where account_id=$1 and conversation_id=$2
      order by created_at asc`,

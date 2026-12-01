@@ -6,6 +6,7 @@ import { getAccountAgents, getLead, getLeadActivities } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
 import { formatDateTime, formatInr, whatsappLink } from "@/lib/utils";
 import { LeadActions } from "./lead-actions";
+import { PropertyMatches } from "./property-matches";
 
 export default async function LeadDetailPage({
   params,
@@ -142,6 +143,15 @@ export default async function LeadDetailPage({
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Property recommendations</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <PropertyMatches leadId={lead.id} />
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

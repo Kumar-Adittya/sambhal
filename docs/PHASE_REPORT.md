@@ -92,10 +92,26 @@ See [`docs/PRODUCTION_READINESS.md`](./PRODUCTION_READINESS.md), [`docs/PORTAL_I
 - Migration `011_portal_production_readiness.sql`
 - Placeholder adapters retained; Demo Mode preserved
 
-### Later slices (not Phase 5 exit criteria)
+### Phase 6 — Advanced WhatsApp CRM & lead automation (complete)
+
+See [`docs/WHATSAPP_INTEGRATION.md`](./WHATSAPP_INTEGRATION.md), [`docs/AUTOMATION_ENGINE.md`](./AUTOMATION_ENGINE.md), [`docs/LEAD_FOLLOWUP_WORKFLOW.md`](./LEAD_FOLLOWUP_WORKFLOW.md).
+
+- Meta WhatsApp Cloud API config/onboarding (`/portal/whatsapp`) with encrypted credentials, connection test, token expiry monitoring
+- Advanced inbox: statuses, assignment, labels, notes, attachments metadata, delivery status, retry, search/filters, polling realtime
+- Consent-gated lead welcome + DB-backed automation job engine (dedupe, retry, history)
+- Smart follow-ups (`/portal/follow-ups`) from real CRM activity
+- Property recommendation + WhatsApp share via microsite URLs
+- WhatsApp campaign queue: consent, opt-out, rate limit, honest demo/live delivery
+- Site visit confirmation / reminder / completion hooks
+- WhatsApp analytics with demo vs live separation
+- Migration `012_whatsapp_crm_automation.sql`
+- Tests: `npm run test:whatsapp`
+
+### Later slices (not Phase 6 exit criteria)
 
 - Live partner API adapters after official docs + credentials + authorized testing
 - Partner-specific signature schemes beyond shared secret / HMAC
+- Phase 7+ growth modules (not started)
 
 ### Pre-merge verification gates
 
@@ -105,3 +121,4 @@ See [`docs/PRODUCTION_READINESS.md`](./PRODUCTION_READINESS.md), [`docs/PORTAL_I
 4. Portal leads resolve only to a verified tenant; duplicates keep enquiry history without cross-tenant merge.
 5. Portal analytics and sync monitor remain account-scoped for dealers; only `/admin` shows cross-tenant aggregates.
 6. No portal reports Connected/production-ready without verified live API testing.
+7. WhatsApp never reports delivered/read for demo_simulated messages; live Connected only after Graph API test.

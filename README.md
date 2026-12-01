@@ -322,7 +322,10 @@ Never paste secret values into chat, commits, or client bundles. Copy `.env.exam
 |---|---|---|
 | `DATABASE_URL` | Prisma / prod Postgres | Connection string; omit for PGlite demo |
 | `DATABASE_URL_UNPOOLED` | Optional | Legacy migrate script if set |
-| `WHATSAPP_ACCESS_TOKEN` | Optional | Server WhatsApp API |
+| `WHATSAPP_ACCESS_TOKEN` | Optional | Legacy env fallback (prefer encrypted `wa_credentials`) |
+| `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | Optional | Webhook verify fallback |
+| `WHATSAPP_GRAPH_VERSION` | Optional | Graph API version (default `v21.0`) |
+| `PORTAL_CREDENTIALS_KEY` | Optional | Encrypts portal + WhatsApp credentials |
 | `N8N_WEBHOOK_SECRET` | Optional | Verify n8n webhooks |
 | `NEXT_PUBLIC_SUPABASE_URL` | Optional | Supabase client |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Optional | Public Supabase key |
@@ -558,6 +561,9 @@ See `docs/ARCHITECTURE.md` §8 for the fuller assessment.
 |---|---|
 | [`prisma/README.md`](prisma/README.md) | Prisma migrate, seed, Studio |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Architecture, gaps, security, phases |
-| [`docs/PHASE_REPORT.md`](docs/PHASE_REPORT.md) | Initial build phase report |
+| [`docs/PHASE_REPORT.md`](docs/PHASE_REPORT.md) | Phase completion report (through Phase 6) |
+| [`docs/WHATSAPP_INTEGRATION.md`](docs/WHATSAPP_INTEGRATION.md) | Meta Cloud API, webhooks, inbox |
+| [`docs/AUTOMATION_ENGINE.md`](docs/AUTOMATION_ENGINE.md) | DB-backed automation jobs |
+| [`docs/LEAD_FOLLOWUP_WORKFLOW.md`](docs/LEAD_FOLLOWUP_WORKFLOW.md) | Welcome, follow-ups, recommendations |
 | [`AGENTS.md`](AGENTS.md) | Agent / Git push policy |
 | [`.env.example`](.env.example) | Env template for Postgres / Prisma |

@@ -12,8 +12,10 @@ import {
   seedDemoAutomationLogs,
 } from "@/lib/automation-install";
 import { matchesQuery, paginate, parsePage, spGet } from "@/lib/list-query";
+import { listAutomationJobs } from "@/lib/automations/engine";
 import { getAutomationLogs, getAutomationRules } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
+import { AutomationJobsPanel } from "./jobs-panel";
 
 export default async function AutomationsPage({
   searchParams,
@@ -32,9 +34,10 @@ export default async function AutomationsPage({
   await ensureStandardAutomationRules(account.id);
   await seedDemoAutomationLogs(account.id);
 
-  const [rules, logs] = await Promise.all([
+  const [rules, logs, jobs] = await Promise.all([
     getAutomationRules(account.id),
     getAutomationLogs(account.id),
+    listAutomationJobs(account.id, 40),
   ]);
 
   const filteredRules = rules.filter((r) => {
@@ -154,12 +157,25 @@ export default async function AutomationsPage({
 
       <Card>
         <CardHeader>
+          <CardTitle>Job queue (DB-backed)</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="mb-3 text-sm text-[var(--muted-foreground)]">
+            Triggers enqueue deduplicated jobs with retry/backoff. Demo WhatsApp stays simulated —
+            never marked delivered without Meta Cloud API acceptance.
+          </p>
+          <AutomationJobsPanel jobs={jobs as never} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle>Execution log — explained view</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-[var(--muted-foreground)]">
             Each run expands into a plain-language explanation: trigger, steps taken, message
-            preview, and recommended next action.
+            preview, and recommended next action. Errors and retries appear on failed jobs above.
           </p>
           <ExecutionExplainedList logs={logsPageData.rows} />
           <ListPagination
