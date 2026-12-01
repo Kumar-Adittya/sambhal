@@ -42,6 +42,8 @@ type MetaLeadWebhook = {
         form_id?: string;
         leadgen_id?: string;
         ad_id?: string;
+        adgroup_id?: string;
+        campaign_id?: string;
         created_time?: number;
         field_data?: { name: string; values: string[] }[];
       };
@@ -117,7 +119,11 @@ export async function POST(request: Request) {
         leadgen_id: value.leadgen_id,
         form_id: value.form_id,
         ad_id: value.ad_id,
+        adgroup_id: value.adgroup_id,
+        adset_id: value.adgroup_id,
+        campaign_id: value.campaign_id,
         page_id: pageId,
+        created_time: value.created_time,
         field_data: value.field_data || [],
       };
 

@@ -10,15 +10,21 @@ import {
 import { listMetaCampaigns } from "@/lib/ads/meta";
 import { getMetaIntegrationSnapshot } from "@/lib/ads/health";
 import { metaOAuthConfigured } from "@/lib/ads/graph";
+import { listCampaignsDetailed } from "@/lib/ads/campaigns";
+import { PROPERTY_CAMPAIGN_TEMPLATES } from "@/lib/ads/templates";
+import { evaluateInstagramAdvertisingEligibility } from "@/lib/ads/instagram";
 import { getDealerContext } from "@/lib/session";
 import { Target } from "lucide-react";
 import { AdsConnectForm } from "./ads-connect-form";
+import { AdsCampaignPanel } from "./ads-campaign-panel";
 
 export default async function AdsManagerPage() {
   const { account } = await getDealerContext();
-  const [campaigns, snapshot] = await Promise.all([
+  const [campaigns, snapshot, detailedCampaigns, instagram] = await Promise.all([
     listMetaCampaigns(account.id),
     getMetaIntegrationSnapshot(account.id),
+    listCampaignsDetailed(account.id),
+    evaluateInstagramAdvertisingEligibility(account.id),
   ]);
   const { health, assets } = snapshot;
   const connection = health;
@@ -99,18 +105,16 @@ export default async function AdsManagerPage() {
               oauthConfigured={metaOAuthConfigured()}
             />
           </Suspense>
+          <AdsCampaignPanel
+            campaigns={detailedCampaigns as never}
+            templates={PROPERTY_CAMPAIGN_TEMPLATES}
+            instagram={instagram}
+          />
           {campaigns.length > 0 ? (
-            <ul className="divide-y divide-border rounded-lg border border-border">
-              {campaigns.slice(0, 8).map((c) => (
-                <li key={c.id} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
-                  <span>{c.name}</span>
-                  <span className="text-muted-foreground">
-                    {c.leads_count ?? 0} leads · {c.status}
-                    {c.demo ? " · demo" : ""}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <p className="text-xs text-muted-foreground">
+              Showing {campaigns.length} campaign row(s). Spend figures appear only after live Meta
+              insights sync — unavailable metrics are never shown as zero.
+            </p>
           ) : null}
         </CardContent>
       </Card>

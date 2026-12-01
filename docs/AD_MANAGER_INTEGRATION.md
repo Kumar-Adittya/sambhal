@@ -18,7 +18,18 @@ See:
 
 Implemented: OAuth connect/disconnect, encrypted tenant storage, asset discovery/selection, leadgen `subscribed_apps` management, health states, webhook signature verification, audit logs.
 
-**Still not Release B:** Marketing API campaign publish, automatic insights sync as production spend truth.
+## Phase 9F Release B (campaign management)
+
+See:
+
+- [`META_CAMPAIGN_MANAGEMENT.md`](./META_CAMPAIGN_MANAGEMENT.md)
+- [`META_CREATIVE_GUIDE.md`](./META_CREATIVE_GUIDE.md)
+- [`META_ADS_BUDGET_AND_BILLING.md`](./META_ADS_BUDGET_AND_BILLING.md)
+- [`META_INSIGHTS_SYNC.md`](./META_INSIGHTS_SYNC.md)
+- [`INSTAGRAM_ADVERTISING.md`](./INSTAGRAM_ADVERTISING.md)
+- [`PHASE9F_REPORT.md`](./PHASE9F_REPORT.md)
+
+Implemented: ODAX campaign drafts, ad sets with housing SAC validation, creatives, publish review/idempotency, pause/resume, insights sync queue, Instagram eligibility, property templates. Demo never spends.
 
 ## Connection model
 

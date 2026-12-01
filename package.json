@@ -33,7 +33,8 @@
     "test:phase9": "env -u DATABASE_URL tsx --test src/lib/billing/__tests__/phase9.integration.test.ts",
     "test:phase9b": "env -u DATABASE_URL tsx --test src/lib/security/__tests__/*.test.ts src/lib/jobs/__tests__/*.integration.test.ts src/lib/privacy/__tests__/*.integration.test.ts",
     "test:phase9c": "env -u DATABASE_URL tsx --test src/lib/security/__tests__/*.test.ts",
-    "test:phase9e": "env -u DATABASE_URL tsx --test src/lib/ads/__tests__/*.test.ts src/lib/security/__tests__/csrf.test.ts"
+    "test:phase9e": "env -u DATABASE_URL tsx --test src/lib/ads/__tests__/oauth.unit.test.ts src/lib/ads/__tests__/meta-integration.integration.test.ts src/lib/security/__tests__/csrf.test.ts",
+    "test:phase9f": "env -u DATABASE_URL tsx --test src/lib/ads/__tests__/phase9f.integration.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

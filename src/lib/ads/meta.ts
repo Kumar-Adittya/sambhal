@@ -350,11 +350,15 @@ export async function createMetaCampaign(
 
   const brand = input.brand_id || (await getDefaultBrand(accountId))?.id;
 
+  // Phase 9F: local demo draft — never implies Meta publication.
+  // Prefer createCampaignDraft() for full Release B fields.
+  const { normalizeObjective } = await import("@/lib/ads/objectives");
+  const objective = normalizeObjective(input.objective || "OUTCOME_LEADS");
   return sqlOne(
     `insert into meta_ad_campaigns (
        account_id, connection_id, brand_id, listing_id, project_id,
-       name, status, objective, daily_budget, demo
-     ) values ($1,$2,$3,$4,$5,$6,'draft',$7,$8,true)
+       name, status, lifecycle_status, objective, daily_budget, demo, publish_mode
+     ) values ($1,$2,$3,$4,$5,$6,'demo','demo',$7,$8,true,'demo')
      returning *`,
     [
       accountId,
@@ -363,7 +367,7 @@ export async function createMetaCampaign(
       input.listing_id ?? null,
       input.project_id ?? null,
       input.name.trim(),
-      input.objective || "LEAD_GENERATION",
+      objective,
       input.daily_budget ?? null,
     ],
   );
@@ -395,24 +399,62 @@ export async function ingestMetaAdLead(input: {
     }
   }
 
+  const metaFormId = input.payload.form_id ? String(input.payload.form_id) : null;
+  const metaPageId = input.payload.page_id ? String(input.payload.page_id) : null;
+  const metaCampaignId = input.payload.campaign_id
+    ? String(input.payload.campaign_id)
+    : null;
+  const metaAdsetId = input.payload.adset_id
+    ? String(input.payload.adset_id)
+    : input.payload.adgroup_id
+      ? String(input.payload.adgroup_id)
+      : null;
+  const metaAdId = input.payload.ad_id ? String(input.payload.ad_id) : null;
+  const platform = input.payload.platform ? String(input.payload.platform) : null;
+  const leadCreated =
+    input.payload.created_time != null
+      ? new Date(Number(input.payload.created_time) * 1000).toISOString()
+      : null;
+
+  // Resolve Sambhal campaign via Meta campaign id when not provided
+  let campaignId = input.campaignId || "";
+  if (!campaignId && metaCampaignId) {
+    const mapped = await sqlOne<{ id: string }>(
+      `select id from meta_ad_campaigns
+       where account_id=$1 and external_campaign_id=$2`,
+      [input.accountId, metaCampaignId],
+    );
+    if (mapped) campaignId = mapped.id;
+  }
+
   const event = await sqlOne<{ id: string }>(
     `insert into meta_ad_lead_events
-       (account_id, campaign_id, connection_id, external_lead_id, payload, processing_status)
+       (account_id, campaign_id, connection_id, external_lead_id, payload, processing_status,
+        meta_form_id, meta_page_id, meta_campaign_id, meta_adset_id, meta_ad_id, platform, lead_created_time)
      values (
        $1::uuid,
        nullif($2,'')::uuid,
        nullif($3,'')::uuid,
        nullif($4,''),
        $5::jsonb,
-       'received'
+       'received',
+       nullif($6,''), nullif($7,''), nullif($8,''), nullif($9,''), nullif($10,''), nullif($11,''),
+       nullif($12,'')::timestamptz
      )
      returning id`,
     [
       input.accountId,
-      input.campaignId || "",
+      campaignId,
       input.connectionId || "",
       externalId || "",
       JSON.stringify(input.payload),
+      metaFormId || "",
+      metaPageId || "",
+      metaCampaignId || "",
+      metaAdsetId || "",
+      metaAdId || "",
+      platform || "",
+      leadCreated || "",
     ],
   );
 
@@ -454,7 +496,10 @@ export async function ingestMetaAdLead(input: {
 
   // Do not write meta_ad_campaigns.id into leads.campaign_id (FK → marketing_campaigns).
   const sourceDetail = [
-    input.campaignId ? `meta_campaign:${input.campaignId}` : null,
+    campaignId ? `meta_campaign:${campaignId}` : null,
+    metaCampaignId ? `meta_ext_campaign:${metaCampaignId}` : null,
+    metaAdsetId ? `meta_adset:${metaAdsetId}` : null,
+    metaAdId ? `meta_ad:${metaAdId}` : null,
     String(input.payload.form_id || input.payload.ad_id || "meta_lead_form"),
   ]
     .filter(Boolean)
@@ -501,10 +546,10 @@ export async function ingestMetaAdLead(input: {
       source: "meta_lead_form",
     });
 
-    if (input.campaignId) {
+    if (campaignId) {
       await sql(
         `update meta_ad_campaigns set leads_count=leads_count+1, updated_at=now() where id=$1 and account_id=$2`,
-        [input.campaignId, input.accountId],
+        [campaignId, input.accountId],
       );
     }
   }
