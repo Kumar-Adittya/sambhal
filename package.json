@@ -23,6 +23,7 @@
     "verify:portals": "env -u DATABASE_URL tsx scripts/verify-portal-isolation.ts",
     "verify:phase9-api": "tsx scripts/verify-phase9-api.ts",
     "verify:phase9b-security": "tsx scripts/verify-phase9b-security.ts",
+    "docs:pdf": "tsx scripts/generate-client-pdfs.ts",
     "verify:phase9c-auth": "tsx scripts/verify-phase9c-auth.ts",
     "perf:baseline": "tsx scripts/perf-baseline.ts",
     "test:portals": "env -u DATABASE_URL tsx --test src/lib/integrations/portals/__tests__/*.integration.test.ts",
