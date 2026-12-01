@@ -41,7 +41,7 @@ export function InventoryVignette() {
             <p className="truncate text-[10.5px] text-[var(--mk-soft)]">{r.p}</p>
           </div>
           {i === 1 ? (
-            <span className="relative inline-grid">
+            <span className="relative inline-grid justify-items-end">
               <span className="mk-tag mk-swap-a col-start-1 row-start-1 bg-[var(--mk-green-soft)] text-[var(--mk-green)]">Available</span>
               <span className="mk-tag mk-swap-b col-start-1 row-start-1 bg-[var(--mk-amber-soft)] text-[var(--mk-amber)] opacity-0">Token received</span>
             </span>
@@ -69,7 +69,7 @@ export function EnquiriesVignette() {
     <Frame className="px-5">
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-8 bg-gradient-to-b from-[#f8f9fc] to-transparent" />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-8 bg-gradient-to-t from-[#f6f8fc] to-transparent" />
-      <div className="mk-ticker flex flex-col gap-2 pt-3">
+      <div className="mk-ticker mx-auto flex max-w-[440px] flex-col gap-2 pt-3">
         {list.map((e, i) => (
           <div key={i} className="mk-mini flex items-center gap-2.5 px-2.5 py-2">
             <span className="mk-avatar" style={{ background: e.c }}>
@@ -99,7 +99,7 @@ export function NextCallVignette() {
   ];
   return (
     <Frame className="flex items-center px-5">
-      <div className="w-full">
+      <div className="mx-auto w-full max-w-[460px]">
         <p className="mb-2 text-[11px] font-semibold text-[var(--mk-soft)]">Today</p>
         <div className="relative">
           <div className="mk-scan absolute inset-x-0 top-0 h-1/3 rounded-[10px] border-2 border-[var(--mk-blue)] bg-[var(--mk-blue-soft)]" />

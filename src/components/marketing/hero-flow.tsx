@@ -54,12 +54,13 @@ const MOBILE: Layout = {
   h: 520,
   hub: [180, 250],
   leadW: 250,
+  // Two centred rows of two plus one, 14 apart, sized from the measured chips.
   sources: [
-    [70, 34],
-    [200, 34],
-    [300, 82],
-    [62, 112],
-    [190, 128],
+    [110, 30],
+    [235, 30],
+    [105, 80],
+    [241, 80],
+    [180, 130],
   ].map(([x, y], i) => ({ ...SOURCES[i], x, y })),
   leads: [
     [180, 368],
@@ -68,8 +69,25 @@ const MOBILE: Layout = {
   ].map(([x, y], i) => ({ ...LEADS[i], x, y })),
 };
 
+// Label widths measured in IBM Plex Sans (12.5px/500 for chips, 10px/600 for
+// tags) so every pill gets the same padding on both sides.
+const TEXT_W: Record<string, number> = {
+  "99acres": 46.1,
+  "Housing.com": 74.6,
+  WhatsApp: 59.4,
+  "Meta lead form": 86.3,
+  "Your microsite": 82.4,
+  "QR on a board": 80.5,
+  New: 20.9,
+  "Call first": 39,
+  Booked: 34.8,
+};
+
+const textW = (t: string, perChar: number) => TEXT_W[t] ?? t.length * perChar;
+
+/** Dot inset 6, label starts at 35, 15 on the right. */
 function chipWidth(label: string) {
-  return 40 + label.length * 6.6;
+  return Math.round(35 + textW(label, 6.4) + 15);
 }
 
 function Flow({ layout, className }: { layout: Layout; className?: string }) {
@@ -147,7 +165,7 @@ function Flow({ layout, className }: { layout: Layout; className?: string }) {
       {/* organised next steps */}
       {leads.map((l, i) => {
         const t = TONES[l.tone];
-        const tagW = 14 + l.tag.length * 6.2;
+        const tagW = Math.round(textW(l.tag, 5.6) + 20);
         return (
           <g key={l.name} transform={`translate(${l.x - leadW / 2} ${l.y - 24})`}>
             <g className="mk-lead-cycle" style={{ animationDelay: `-${i * 3}s` }}>

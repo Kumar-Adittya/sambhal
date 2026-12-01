@@ -229,7 +229,7 @@ export default function HomePage() {
                 <li key={n} className={`mk-card flex flex-col p-3 ${wide ? "md:col-span-2" : ""}`}>
                   <Ill />
                   <div className="flex items-start gap-3 px-2 pb-2 pt-4">
-                    <span className="mk-display-font pt-[3px] text-[0.8rem] font-semibold text-[var(--mk-blue)]">{n}</span>
+                    <span className="mk-display-font w-5 shrink-0 pt-[3px] text-[0.8rem] font-semibold tabular-nums text-[var(--mk-blue)]">{n}</span>
                     <div>
                       <h3 className="text-[1.2rem] leading-tight">{title}</h3>
                       <p className="mt-1 text-[0.94rem] text-[var(--mk-soft)]">{body}</p>
@@ -321,7 +321,7 @@ export default function HomePage() {
             />
             <ul className="mx-auto mt-12 flex max-w-[940px] flex-wrap justify-center gap-3">
               {INTEGRATIONS.map((it) => (
-                <li key={it.name} className="mk-card flex w-full items-center gap-3 rounded-2xl px-4 py-3.5 sm:w-[300px]">
+                <li key={it.name} className="mk-card flex w-full items-center gap-3.5 rounded-2xl px-4 py-4 sm:w-[300px]">
                   <span
                     className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[12px] font-bold text-white"
                     style={{ background: it.color }}
@@ -329,8 +329,10 @@ export default function HomePage() {
                   >
                     {it.mark}
                   </span>
-                  <span className="min-w-0 flex-1 text-[0.95rem] font-medium leading-tight">{it.name}</span>
-                  <span className={`mk-status mk-status-${it.status}`}>{STATUS_LABEL[it.status]}</span>
+                  <span className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+                    <span className="text-[0.95rem] font-medium leading-tight">{it.name}</span>
+                    <span className={`mk-status mk-status-${it.status}`}>{STATUS_LABEL[it.status]}</span>
+                  </span>
                 </li>
               ))}
             </ul>
@@ -373,7 +375,7 @@ export default function HomePage() {
         </section>
 
         {/* Customers */}
-        <section id="customers" className="py-20 md:py-24" aria-labelledby="customers-title">
+        <section id="customers" className="py-20 md:py-28" aria-labelledby="customers-title">
           <div className="mx-auto max-w-[1120px] px-5 text-center">
             <span className="mk-eyebrow">Customers</span>
             <h2 id="customers-title" className="mk-h2 mx-auto mt-4 max-w-[18ch]">
@@ -391,7 +393,7 @@ export default function HomePage() {
               <h2 id="resources-title" className="mk-h2 mt-4 max-w-[10ch]">
                 Questions, answered.
               </h2>
-              <div className="mk-card mt-8 p-5">
+              <div className="mk-card mt-8 p-6">
                 <p className="font-medium">See it in {PRODUCT_TOUR.duration}</p>
                 <p className="mt-1 text-[0.9rem] text-[var(--mk-soft)]">The core of Sambhal, start to finish.</p>
                 <TourVideoButton className="mk-btn mk-btn-quiet mk-btn-sm mt-4">Watch the tour</TourVideoButton>
