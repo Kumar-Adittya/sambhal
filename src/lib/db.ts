@@ -109,9 +109,10 @@ export async function ensureSeeded() {
         await ensurePortalUsers();
         await ensurePortalIntegrations();
       }
-      // Isolated pilot tenant for dealer demos (idempotent; never resets)
+      // Isolated pilot tenant for dealer demos (idempotent; never resets).
+      // skipSeed: we are already inside ensureSeeded — do not re-enter.
       const { ensurePilotTenant } = await import("@/lib/demo/pilot-tenant");
-      await ensurePilotTenant();
+      await ensurePilotTenant({ skipSeed: true });
 
       const { ensureSubscriptionPlans } = await import("@/lib/billing/plans");
       await ensureSubscriptionPlans();

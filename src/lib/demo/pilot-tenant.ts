@@ -61,7 +61,6 @@ const LEAD_NAMES = [
 ];
 
 export async function getPilotAccount() {
-  await ensureSeeded();
   return sqlOne<{
     id: string;
     slug: string;
@@ -99,8 +98,11 @@ export async function resetPilotTenant(opts?: { confirm?: boolean }) {
   return { ok: true as const, deleted: Boolean(existing) };
 }
 
-export async function ensurePilotTenant(opts?: { reset?: boolean }) {
-  await ensureSeeded();
+export async function ensurePilotTenant(opts?: { reset?: boolean; skipSeed?: boolean }) {
+  // skipSeed when invoked from ensureSeeded itself (avoids deadlock on the seed promise)
+  if (!opts?.skipSeed) {
+    await ensureSeeded();
+  }
   await ensureSubscriptionPlans();
 
   if (opts?.reset) {
