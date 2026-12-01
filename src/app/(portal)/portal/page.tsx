@@ -25,18 +25,20 @@ const STATUS_LABEL: Record<string, string> = {
   new: "New",
   contacted: "Contacted",
   interested: "Interested",
+  site_visit_scheduled: "Site Visit Scheduled",
+  follow_up_required: "Follow-up Required",
+  converted: "Converted",
+  lost: "Lost",
   qualified: "Qualified",
-  site_visit_scheduled: "Visit booked",
   site_visit_completed: "Visited",
   negotiation: "Negotiation",
   quotation_sent: "Quotation sent",
-  converted: "Converted",
-  lost: "Lost",
 };
 
 const STATUS_TONE: Record<string, string> = {
   site_visit_scheduled: "brand",
   site_visit_completed: "brand",
+  follow_up_required: "warning",
   quotation_sent: "brand",
   negotiation: "warning",
   converted: "success",
@@ -121,12 +123,18 @@ export default async function DashboardPage({
   const prevLeads = chart.reduce((s, d) => s + d.previous, 0);
   const leadDelta = pctChange(periodLeads, prevLeads);
 
-  const hotUncontacted = leads.filter((l) => l.score_label === "hot" && l.status === "new");
-  const topLeads = [...leads].sort((a, b) => b.score - a.score).slice(0, 6);
+  const followUpRequired = kpis.follow_up_required ?? 0;
+  const newUncontacted = leads.filter((l) => l.status === "new");
+  const followUpLeads = leads.filter((l) => l.status === "follow_up_required");
+  const topLeads = [...leads]
+    .filter((l) => !["lost", "converted"].includes(l.status))
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+    .slice(0, 6);
   const upcoming = visits.filter((v) => v.status === "scheduled").slice(0, 4);
   const pipelineValue = leads
     .filter((l) => !["lost", "converted"].includes(l.status))
     .reduce((s, l) => s + Number(l.budget_max || 0), 0);
+  const topSource = kpis.lead_sources?.[0];
 
   const firstName = (user.name || "").split(" ")[0] || "there";
 
@@ -140,9 +148,11 @@ export default async function DashboardPage({
       spark: chart.map((d) => d.count),
     },
     {
-      label: "Hot leads",
-      value: kpis.hot_leads.toLocaleString("en-IN"),
-      context: `${hotUncontacted.length} not contacted yet`,
+      label: "Follow-up required",
+      value: followUpRequired.toLocaleString("en-IN"),
+      context: topSource
+        ? `Top source · ${topSource.source.replaceAll("_", " ")} (${topSource.count})`
+        : `${newUncontacted.length} new not contacted`,
     },
     {
       label: "Site visits scheduled",
@@ -165,7 +175,8 @@ export default async function DashboardPage({
           </h1>
           <p className="mt-1 text-muted-foreground">
             {periodLeads} new leads in the last {range.days} days for{" "}
-            {profile?.business_name || account.slug}, {kpis.hot_leads} of them hot.
+            {profile?.business_name || account.slug}
+            {followUpRequired > 0 ? `, ${followUpRequired} need follow-up` : ""}.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -196,7 +207,7 @@ export default async function DashboardPage({
         </div>
       </div>
 
-      {hotUncontacted.length > 0 || callbacks.length > 0 ? (
+      {followUpLeads.length > 0 || newUncontacted.length > 0 || callbacks.length > 0 ? (
         <div className="flex items-start gap-4 rounded-lg border bg-brand-soft px-5 py-4" style={{ borderColor: "color-mix(in oklab, var(--primary) 22%, var(--border))" }}>
           <div className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground">
             <Sparkles className="h-4 w-4" strokeWidth={1.75} aria-hidden />
@@ -204,32 +215,49 @@ export default async function DashboardPage({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="font-semibold">
-                {hotUncontacted.length > 0
-                  ? `${hotUncontacted.length} hot ${hotUncontacted.length === 1 ? "lead hasn't" : "leads haven't"} been contacted yet`
-                  : `${callbacks.length} ${callbacks.length === 1 ? "callback is" : "callbacks are"} waiting`}
+                {followUpLeads.length > 0
+                  ? `${followUpLeads.length} ${followUpLeads.length === 1 ? "lead needs" : "leads need"} follow-up`
+                  : newUncontacted.length > 0
+                    ? `${newUncontacted.length} new ${newUncontacted.length === 1 ? "lead hasn't" : "leads haven't"} been contacted yet`
+                    : `${callbacks.length} ${callbacks.length === 1 ? "callback is" : "callbacks are"} waiting`}
               </p>
               <Badge tone="brand">Smart brief</Badge>
             </div>
             <p className="mt-0.5 text-[13px] leading-[18px] text-muted-foreground">
-              {hotUncontacted.length > 0
-                ? `${hotUncontacted
+              {followUpLeads.length > 0
+                ? `${followUpLeads
                     .slice(0, 3)
                     .map((l) => l.name)
-                    .join(", ")} ${hotUncontacted.length === 1 ? "is" : "are"} rated hot and still marked new. A reply within a day keeps them warm.`
-                : `${callbacks
-                    .slice(0, 3)
-                    .map((c) => c.customer_name)
-                    .join(", ")} asked for a call back.`}
-              {hotUncontacted.length > 0 && callbacks.length > 0
+                    .join(", ")} ${followUpLeads.length === 1 ? "is" : "are"} marked Follow-up Required.`
+                : newUncontacted.length > 0
+                  ? `${newUncontacted
+                      .slice(0, 3)
+                      .map((l) => l.name)
+                      .join(", ")} ${newUncontacted.length === 1 ? "is" : "are"} still marked New.`
+                  : `${callbacks
+                      .slice(0, 3)
+                      .map((c) => c.customer_name)
+                      .join(", ")} asked for a call back.`}
+              {(followUpLeads.length > 0 || newUncontacted.length > 0) && callbacks.length > 0
                 ? ` ${callbacks.length} ${callbacks.length === 1 ? "callback is" : "callbacks are"} also pending.`
                 : ""}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Link
-                href={hotUncontacted.length > 0 ? "/portal/leads?score=hot&status=new" : "/portal/callbacks"}
+                href={
+                  followUpLeads.length > 0
+                    ? "/portal/leads?status=follow_up_required"
+                    : newUncontacted.length > 0
+                      ? "/portal/leads?status=new"
+                      : "/portal/callbacks"
+                }
                 className="inline-flex h-8 items-center gap-2 rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:opacity-90"
               >
-                {hotUncontacted.length > 0 ? "Open hot leads" : "Open callbacks"}
+                {followUpLeads.length > 0
+                  ? "Open follow-ups"
+                  : newUncontacted.length > 0
+                    ? "Open new leads"
+                    : "Open callbacks"}
               </Link>
               <Link
                 href="/portal/inbox"
@@ -367,8 +395,8 @@ export default async function DashboardPage({
       <Card>
         <CardHeader className="flex-row items-start justify-between gap-3 pb-4">
           <div>
-            <CardTitle>Top leads</CardTitle>
-            <CardDescription>Sorted by lead score</CardDescription>
+            <CardTitle>Recent leads</CardTitle>
+            <CardDescription>Open pipeline, newest first</CardDescription>
           </div>
           <Link href="/portal/leads" className="text-[13px] font-medium text-primary hover:underline">
             View all
@@ -379,8 +407,6 @@ export default async function DashboardPage({
             <thead>
               <tr>
                 <th>Lead</th>
-                <th>Temperature</th>
-                <th>Score</th>
                 <th>Requirement</th>
                 <th>Stage</th>
                 <th className="!text-right">Created</th>
@@ -399,19 +425,6 @@ export default async function DashboardPage({
                         <span className="block text-xs text-muted-foreground">{l.mobile}</span>
                       </span>
                     </Link>
-                  </td>
-                  <td>
-                    <Badge tone={l.score_label}>
-                      {l.score_label.charAt(0).toUpperCase() + l.score_label.slice(1)}
-                    </Badge>
-                  </td>
-                  <td>
-                    <span className="inline-flex items-center gap-2" style={{ color: `var(--${l.score_label})` }}>
-                      <span className="h-1 w-12 overflow-hidden rounded-full bg-muted">
-                        <span className="block h-full rounded-full bg-current" style={{ width: `${l.score}%` }} />
-                      </span>
-                      <span className="tabular text-foreground">{l.score}</span>
-                    </span>
                   </td>
                   <td>
                     <span className="block">

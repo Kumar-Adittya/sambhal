@@ -7,15 +7,21 @@ import {
 } from "@/lib/auth";
 import { verifyPassword } from "@/lib/password";
 import { ensureSeeded, sqlOne } from "@/lib/db";
+import { enforceRateLimit } from "@/lib/security/enforce-rate-limit";
+import { logWarn, logInfo, maskPii } from "@/lib/observability/logger";
 
 export async function POST(request: Request) {
   await ensureSeeded();
+
   const body = (await request.json().catch(() => ({}))) as {
     email?: string;
     password?: string;
   };
   const email = body.email?.trim().toLowerCase();
   const password = body.password || "";
+  // Per-IP + email so credential stuffing one address does not lock unrelated users on the same NAT.
+  const limited = enforceRateLimit(request, "login", email || "missing");
+  if (limited) return limited;
   if (!email || !password) {
     return NextResponse.json({ error: "Email and password required" }, { status: 400 });
   }
@@ -38,8 +44,10 @@ export async function POST(request: Request) {
   );
 
   if (!user || !user.active || !verifyPassword(password, user.password_hash)) {
+    logWarn("auth.login_failed", { email: maskPii(email) });
     return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
   }
+  logInfo("auth.login_ok", { user_id: user.id, role: user.role });
 
   const { token, expires } = await createSession(user.id);
   const redirectTo =

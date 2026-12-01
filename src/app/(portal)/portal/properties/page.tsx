@@ -5,9 +5,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
 import { PublishToggle } from "@/components/portal/publish-toggle";
 import { paginate, parsePage, spGet } from "@/lib/list-query";
+import { listBrands } from "@/lib/brands";
 import { getListings } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
 import { formatInr } from "@/lib/utils";
+import { CsvImportPanel } from "./csv-import";
 
 export default async function PropertiesPage({
   searchParams,
@@ -20,7 +22,10 @@ export default async function PropertiesPage({
   const listingType = spGet(sp, "listing_type", "all");
   const { page, pageSize } = parsePage(sp);
   const { account } = await getDealerContext();
-  const listings = await getListings(account.id, { q: q || undefined });
+  const [listings, brands] = await Promise.all([
+    getListings(account.id, { q: q || undefined }),
+    listBrands(account.id),
+  ]);
 
   const filtered = listings.filter((l) => {
     if (status === "active" && !l.active) return false;
@@ -43,10 +48,19 @@ export default async function PropertiesPage({
             {filtered.length} of {listings.length} properties
           </p>
         </div>
-        <Button asChild>
-          <Link href="/portal/properties/new">Add property</Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="secondary">
+            <Link href="/portal/brands">Brands</Link>
+          </Button>
+          <Button asChild>
+            <Link href="/portal/properties/new">Add property</Link>
+          </Button>
+        </div>
       </div>
+
+      <CsvImportPanel
+        brands={brands.map((b) => ({ id: b.id, name: b.name, is_default: b.is_default }))}
+      />
 
       <ListFilters
         action="/portal/properties"

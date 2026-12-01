@@ -7,24 +7,44 @@ import {
   validateCampaignCreate,
 } from "@/lib/campaigns";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 import { getCampaigns } from "@/lib/queries";
 import { slugify } from "@/lib/utils";
+import { processWhatsAppCampaignQueue } from "@/lib/whatsapp/campaign-send";
 
 export async function GET() {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const campaigns = await getCampaigns(account.id);
   return NextResponse.json({ campaigns });
 }
 
 export async function POST(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
 
   const kind = String(body.kind || "attribution");
   if (kind === "message" || ["whatsapp", "email", "sms"].includes(String(body.channel || ""))) {
+    if (String(body.channel || "") === "whatsapp") {
+      const { assertCanCreateCampaign } = await import("@/lib/billing/entitlements");
+      const gate = await assertCanCreateCampaign(account.id);
+      if (!gate.allowed) {
+        return NextResponse.json(
+          {
+            error: gate.reason,
+            upgrade_required: true,
+            plan: gate.planCode,
+            feature: gate.feature,
+          },
+          { status: 402 },
+        );
+      }
+    }
     return createMessageCampaign(account, body);
   }
 
@@ -151,28 +171,35 @@ async function createMessageCampaign(
     return NextResponse.json({ error: "Failed to create campaign" }, { status: 500 });
   }
 
-  let sent = 0;
-  let failed = 0;
   let skipped = 0;
+  let queued = 0;
 
   for (const row of audience) {
-    let rowStatus = sendNow ? "sent" : "queued";
+    let rowStatus = "queued";
     let skipReason: string | null = null;
 
     if (skipNoConsent && row.lead_id) {
-      const lead = await sqlOne<{ consent: boolean }>(
-        `select consent from leads where account_id=$1 and id=$2`,
+      const lead = await sqlOne<{ consent: boolean; whatsapp_consent: boolean | null }>(
+        `select consent, whatsapp_consent from leads where account_id=$1 and id=$2`,
         [account.id, row.lead_id],
       );
-      if (lead && !lead.consent) {
+      const ok =
+        channel !== "whatsapp" ||
+        lead?.whatsapp_consent === true ||
+        (lead?.whatsapp_consent == null && lead?.consent === true) ||
+        (channel !== "whatsapp" && lead?.consent === true);
+      if (channel === "whatsapp" && !ok) {
+        rowStatus = "skipped";
+        skipReason = "no_consent";
+        skipped += 1;
+      } else if (channel !== "whatsapp" && lead && !lead.consent) {
         rowStatus = "skipped";
         skipReason = "no_consent";
         skipped += 1;
       }
     }
 
-    if (rowStatus === "sent") sent += 1;
-    else if (rowStatus === "failed") failed += 1;
+    if (rowStatus === "queued") queued += 1;
 
     await sql(
       `insert into campaign_audience
@@ -187,20 +214,54 @@ async function createMessageCampaign(
         row.email || null,
         rowStatus,
         skipReason,
-        rowStatus === "sent" ? new Date().toISOString() : null,
+        null,
       ],
     );
   }
 
-  if (sendNow) {
+  let sendStats = { sent: 0, failed: 0, skipped, demo: 0, processed: 0 };
+
+  if (sendNow && channel === "whatsapp") {
+    await sql(
+      `update marketing_campaigns set status='sending', started_at=now()
+       where account_id=$1 and id=$2`,
+      [account.id, campaign.id],
+    );
+    const result = await processWhatsAppCampaignQueue({
+      accountId: account.id,
+      campaignId: campaign.id,
+      limit: 50,
+    });
+    sendStats = {
+      sent: result.sent,
+      failed: result.failed,
+      skipped: skipped + result.skipped,
+      demo: result.demo,
+      processed: result.processed,
+    };
+    await sql(
+      `insert into campaign_events (account_id, campaign_id, event_type, meta)
+       values ($1,$2,'message_blast', $3::jsonb)`,
+      [
+        account.id,
+        campaign.id,
+        JSON.stringify({
+          channel,
+          ...sendStats,
+          queued,
+          audience: audience.length,
+          note: "demo_simulated is not Meta-delivered",
+        }),
+      ],
+    );
+  } else if (sendNow && channel !== "whatsapp") {
+    // Email/SMS: queue only — no fake delivery confirmation
     await sql(
       `update marketing_campaigns set
-        status='sent',
-        sent_count=$3,
-        failed_count=$4,
-        completed_at=now()
+         status='sending',
+         started_at=now()
        where account_id=$1 and id=$2`,
-      [account.id, campaign.id, sent, failed],
+      [account.id, campaign.id],
     );
     await sql(
       `insert into campaign_events (account_id, campaign_id, event_type, meta)
@@ -208,7 +269,13 @@ async function createMessageCampaign(
       [
         account.id,
         campaign.id,
-        JSON.stringify({ channel, sent, failed, skipped, audience: audience.length }),
+        JSON.stringify({
+          channel,
+          queued,
+          skipped,
+          audience: audience.length,
+          note: "Recipients queued; delivery depends on configured provider",
+        }),
       ],
     );
   }
@@ -216,14 +283,19 @@ async function createMessageCampaign(
   const fresh = await sqlOne(`select * from marketing_campaigns where id=$1`, [campaign.id]);
   revalidatePath("/portal/campaigns");
   return NextResponse.json(
-    { campaign: fresh, stats: { sent, failed, skipped, audience: audience.length } },
+    {
+      campaign: fresh,
+      stats: { ...sendStats, queued, audience: audience.length },
+    },
     { status: 201 },
   );
 }
 
 export async function PATCH(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
   if (!body.id) return NextResponse.json({ error: "id required" }, { status: 400 });
 
@@ -274,7 +346,9 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as { id?: string };
   if (!body.id) return NextResponse.json({ error: "id required" }, { status: 400 });
   await sql(`delete from marketing_campaigns where account_id=$1 and id=$2`, [

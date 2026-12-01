@@ -24,6 +24,11 @@ export function ProfessionalTemplate({
 
   return (
     <div className="bg-[#f4f1eb] text-[var(--ms-ink)]">
+      {dealer.is_demo ? (
+        <div className="bg-[#0F3D2E] px-4 py-2 text-center text-xs text-white">
+          Demonstration microsite — inventory and contacts are fictional sample data.
+        </div>
+      ) : null}
       <header className="border-b border-[var(--border)] bg-[#fcfbf8]">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
           <div>

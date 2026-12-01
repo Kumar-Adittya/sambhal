@@ -152,3 +152,28 @@ Each expects signed webhook payloads with `account_id`, template name, and conse
 ## 9. Phased development plan
 
 Shipped in this repository as a continuous implementation of Phases 1–7 with demo seed data so every module is exercisable without external credentials.
+
+---
+
+## 10. Multi-portal distribution & lead sync
+
+| Surface | Path |
+|---|---|
+| Integrations dashboard | `/portal/integrations` |
+| Distribution dashboard | `/portal/distribution` |
+| Portal webhooks | `/api/webhooks/portals/{99acres,housing,magicbricks,justdial,nobroker}` |
+| Lead ingest fallback | `/api/portal/leads/ingest` (`webhook` / `email` / `api`) |
+| Adapters + ingest | `src/lib/integrations/portals/` (`lead-ingest.ts`) |
+
+Strategies: authorized REST, XML feed, CSV export, manual workflow. Demo adapters never report live **Published**.
+
+Additive tables (both PGlite `migrations/008_*.sql` and Prisma `20261130120000_portal_integrations`):
+`portal_accounts`, `portal_integrations`, `portal_listings`, `portal_sync_logs`, `portal_webhook_events`, `portal_audit_logs` (+ `leads.external_lead_id`, `leads.portal_listing_id`).
+
+### Breaking-change / regression risks (must verify before merge)
+
+1. **Three demo dealers must keep working** — `aura-estates`, `nestfind`, `sharma-properties` logins, inventory, leads, and microsites. Portal seed is additive via `ensurePortalIntegrations()` and must not wipe dealer data.
+2. **Cross-tenant isolation** — Aura Estates listings must never appear in NestFind inventory or NestFind portal integrations / portal_listings. All portal APIs derive `account_id` from session; listing lookups always include `account_id`; webhook ingest resolves tenant via verified UUID, slug, or a *unique* external listing match (ambiguous matches fail closed).
+3. **Microsite continuity** — `/site/[slug]` URLs, QR links, and enquiry forms must keep working. Attribution uses optional `src` / `utm_source` / `qr` query params only; slugs and routes are unchanged.
+4. **Dual migration paths** — never apply Prisma migrations and `migrations/*.sql` together on an empty DB. Prefer one path per database.
+5. **No fake live publications** — Demo Mode → `demo_simulated`; live without partner confirmation → pending, never `published`.

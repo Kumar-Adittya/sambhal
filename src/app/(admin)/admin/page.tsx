@@ -3,7 +3,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
 import { ensureSeeded, sql } from "@/lib/db";
+import { getSuperAdminPortalAnalytics } from "@/lib/integrations/portals/admin-analytics";
 import { matchesQuery, paginate, parsePage, spGet } from "@/lib/list-query";
+import { sourceLabel } from "@/lib/ui-format";
 import { formatDate } from "@/lib/utils";
 
 export default async function AdminPage({
@@ -17,6 +19,7 @@ export default async function AdminPage({
   const status = spGet(sp, "status", "all");
   const demo = spGet(sp, "demo", "all");
   const { page, pageSize } = parsePage(sp);
+  const portalAnalytics = await getSuperAdminPortalAnalytics();
 
   const accounts = await sql<{
     id: string;
@@ -63,9 +66,22 @@ export default async function AdminPage({
 
   return (
     <div className="space-y-6 animate-rise">
-      <div>
-        <h1 className="font-display text-3xl text-[var(--foreground)]">Super admin</h1>
-        <p className="text-[var(--muted-foreground)]">All dealer accounts on this Sambhal instance.</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-3xl text-[var(--foreground)]">Super admin</h1>
+          <p className="text-[var(--muted-foreground)]">All dealer accounts on this Sambhal instance.</p>
+        </div>
+        <div className="flex flex-wrap gap-3 text-sm">
+          <Link href="/admin/subscriptions" className="text-[var(--primary)] underline">
+            Subscription requests
+          </Link>
+          <Link href="/admin/entitlements" className="text-[var(--primary)] underline">
+            Entitlements
+          </Link>
+          <Link href="/admin/billing" className="text-[var(--primary)] underline">
+            Billing console →
+          </Link>
+        </div>
       </div>
 
       <div className="kpi-grid">
@@ -82,6 +98,67 @@ export default async function AdminPage({
             </CardContent>
           </Card>
         ))}
+      </div>
+
+      <div>
+        <h2 className="mb-3 text-lg font-semibold">Portal integrations (cross-tenant)</h2>
+        <div className="kpi-grid">
+          {[
+            ["Dealers using integrations", portalAnalytics.summary.dealers_using_integrations],
+            ["Total publications", portalAnalytics.summary.total_publications],
+            ["Live published", portalAnalytics.summary.published_live],
+            ["Demo simulated", portalAnalytics.summary.demo_simulated],
+            ["Portal enquiries", portalAnalytics.summary.portal_enquiries],
+            ["Failed integration jobs", portalAnalytics.summary.failed_integrations],
+          ].map(([label, value]) => (
+            <Card key={String(label)}>
+              <CardContent className="p-4">
+                <p className="text-xs font-medium text-muted-foreground">{label}</p>
+                <p className="mt-2 text-2xl font-semibold tabular">{value}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Portal connection counts</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              {portalAnalytics.connection_counts.length === 0 ? (
+                <p className="text-muted-foreground">No portal connections yet.</p>
+              ) : (
+                portalAnalytics.connection_counts.map((c) => (
+                  <div key={c.portal_code} className="flex justify-between gap-2">
+                    <span>{sourceLabel(c.portal_code)}</span>
+                    <span className="tabular text-muted-foreground">
+                      {c.total} · demo {c.demo} · errors {c.error}
+                    </span>
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Integration adoption by dealer</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              {portalAnalytics.adoption_by_dealer.length === 0 ? (
+                <p className="text-muted-foreground">No dealers have portal rows.</p>
+              ) : (
+                portalAnalytics.adoption_by_dealer.slice(0, 8).map((d) => (
+                  <div key={d.account_id} className="flex justify-between gap-2">
+                    <span className="truncate">{d.business_name || d.slug}</span>
+                    <span className="tabular text-muted-foreground">
+                      {d.portals} portals · {d.enquiries} enq · {d.failed} failed
+                    </span>
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
+        </div>
       </div>
 
       <ListFilters

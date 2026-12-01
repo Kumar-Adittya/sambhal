@@ -1,0 +1,247 @@
+[
+  {
+    "id": "00-home",
+    "path": "/",
+    "title": "Marketing home",
+    "role": "public",
+    "file": "screenshots/00-home.png"
+  },
+  {
+    "id": "00-pricing",
+    "path": "/pricing",
+    "title": "Pricing plans",
+    "role": "public",
+    "file": "screenshots/00-pricing.png"
+  },
+  {
+    "id": "00-register",
+    "path": "/register",
+    "title": "Dealer registration",
+    "role": "public",
+    "file": "screenshots/00-register.png"
+  },
+  {
+    "id": "00-login",
+    "path": "/login",
+    "title": "Sign in",
+    "role": "public",
+    "file": "screenshots/00-login.png"
+  },
+  {
+    "id": "00-microsite-public",
+    "path": "/site/aura-estates",
+    "title": "Public dealer microsite",
+    "role": "public",
+    "file": "screenshots/00-microsite-public.png"
+  },
+  {
+    "id": "01-dashboard",
+    "path": "/portal",
+    "title": "Dealer dashboard",
+    "role": "dealer",
+    "file": "screenshots/01-dashboard.png"
+  },
+  {
+    "id": "02-inbox",
+    "path": "/portal/inbox",
+    "title": "WhatsApp inbox",
+    "role": "dealer",
+    "file": "screenshots/02-inbox.png"
+  },
+  {
+    "id": "03-whatsapp-setup",
+    "path": "/portal/whatsapp",
+    "title": "WhatsApp setup",
+    "role": "dealer",
+    "file": "screenshots/03-whatsapp-setup.png"
+  },
+  {
+    "id": "04-leads",
+    "path": "/portal/leads",
+    "title": "Leads",
+    "role": "dealer",
+    "file": "screenshots/04-leads.png"
+  },
+  {
+    "id": "05-follow-ups",
+    "path": "/portal/follow-ups",
+    "title": "Smart follow-ups",
+    "role": "dealer",
+    "file": "screenshots/05-follow-ups.png"
+  },
+  {
+    "id": "06-visits",
+    "path": "/portal/visits",
+    "title": "Site visits",
+    "role": "dealer",
+    "file": "screenshots/06-visits.png"
+  },
+  {
+    "id": "07-callbacks",
+    "path": "/portal/callbacks",
+    "title": "Callbacks",
+    "role": "dealer",
+    "file": "screenshots/07-callbacks.png"
+  },
+  {
+    "id": "08-properties",
+    "path": "/portal/properties",
+    "title": "Properties inventory",
+    "role": "dealer",
+    "file": "screenshots/08-properties.png"
+  },
+  {
+    "id": "09-brands",
+    "path": "/portal/brands",
+    "title": "Brands & projects",
+    "role": "dealer",
+    "file": "screenshots/09-brands.png"
+  },
+  {
+    "id": "10-integrations",
+    "path": "/portal/integrations",
+    "title": "Portal integrations",
+    "role": "dealer",
+    "file": "screenshots/10-integrations.png"
+  },
+  {
+    "id": "11-portal-onboarding",
+    "path": "/portal/integrations/onboarding",
+    "title": "Portal onboarding",
+    "role": "dealer",
+    "file": "screenshots/11-portal-onboarding.png"
+  },
+  {
+    "id": "12-distribution",
+    "path": "/portal/distribution",
+    "title": "Listing distribution",
+    "role": "dealer",
+    "file": "screenshots/12-distribution.png"
+  },
+  {
+    "id": "13-quotations",
+    "path": "/portal/quotations",
+    "title": "Quotations",
+    "role": "dealer",
+    "file": "screenshots/13-quotations.png"
+  },
+  {
+    "id": "14-compare",
+    "path": "/portal/compare",
+    "title": "Comparisons",
+    "role": "dealer",
+    "file": "screenshots/14-compare.png"
+  },
+  {
+    "id": "15-brochures",
+    "path": "/portal/brochures",
+    "title": "Brochures",
+    "role": "dealer",
+    "file": "screenshots/15-brochures.png"
+  },
+  {
+    "id": "16-microsite",
+    "path": "/portal/microsite",
+    "title": "Microsite settings",
+    "role": "dealer",
+    "file": "screenshots/16-microsite.png"
+  },
+  {
+    "id": "17-campaigns",
+    "path": "/portal/campaigns",
+    "title": "WhatsApp campaigns",
+    "role": "dealer",
+    "file": "screenshots/17-campaigns.png"
+  },
+  {
+    "id": "18-ads",
+    "path": "/portal/ads",
+    "title": "Ads manager",
+    "role": "dealer",
+    "file": "screenshots/18-ads.png"
+  },
+  {
+    "id": "19-qr",
+    "path": "/portal/qr",
+    "title": "QR codes",
+    "role": "dealer",
+    "file": "screenshots/19-qr.png"
+  },
+  {
+    "id": "20-automations",
+    "path": "/portal/automations",
+    "title": "Automations",
+    "role": "dealer",
+    "file": "screenshots/20-automations.png"
+  },
+  {
+    "id": "21-reports",
+    "path": "/portal/reports",
+    "title": "Reports",
+    "role": "dealer",
+    "file": "screenshots/21-reports.png"
+  },
+  {
+    "id": "22-portal-analytics",
+    "path": "/portal/portal-analytics",
+    "title": "Portal analytics",
+    "role": "dealer",
+    "file": "screenshots/22-portal-analytics.png"
+  },
+  {
+    "id": "23-sync-monitor",
+    "path": "/portal/sync-monitor",
+    "title": "Sync monitor",
+    "role": "dealer",
+    "file": "screenshots/23-sync-monitor.png"
+  },
+  {
+    "id": "24-billing",
+    "path": "/portal/billing",
+    "title": "Billing & plan",
+    "role": "dealer",
+    "file": "screenshots/24-billing.png"
+  },
+  {
+    "id": "25-onboarding",
+    "path": "/portal/onboarding",
+    "title": "Dealer onboarding",
+    "role": "dealer",
+    "file": "screenshots/25-onboarding.png"
+  },
+  {
+    "id": "26-settings",
+    "path": "/portal/settings",
+    "title": "Workspace settings",
+    "role": "dealer",
+    "file": "screenshots/26-settings.png"
+  },
+  {
+    "id": "30-admin",
+    "path": "/admin",
+    "title": "Super Admin home",
+    "role": "admin",
+    "file": "screenshots/30-admin.png"
+  },
+  {
+    "id": "31-admin-billing",
+    "path": "/admin/billing",
+    "title": "Billing console",
+    "role": "admin",
+    "file": "screenshots/31-admin-billing.png"
+  },
+  {
+    "id": "32-admin-subscriptions",
+    "path": "/admin/subscriptions",
+    "title": "Subscription requests",
+    "role": "admin",
+    "file": "screenshots/32-admin-subscriptions.png"
+  },
+  {
+    "id": "33-admin-entitlements",
+    "path": "/admin/entitlements",
+    "title": "Feature entitlements",
+    "role": "admin",
+    "file": "screenshots/33-admin-entitlements.png"
+  }
+]

@@ -1,0 +1,427 @@
+import { ensureSeeded, sql, sqlOne } from "@/lib/db";
+import {
+  decryptPortalCredentials,
+  encryptPortalCredentials,
+} from "@/lib/integrations/portals/crypto";
+import { safeLogMeta } from "@/lib/integrations/portals/pii";
+
+export type WaSendResult =
+  | {
+      ok: true;
+      mode: "demo";
+      delivery_status: "demo_simulated";
+      provider_message_id: null;
+      simulated: true;
+    }
+  | {
+      ok: true;
+      mode: "live";
+      delivery_status: "sent" | "queued";
+      provider_message_id: string | null;
+      simulated: false;
+    }
+  | {
+      ok: false;
+      mode: "demo" | "live";
+      delivery_status: "failed";
+      error: string;
+      simulated: boolean;
+    };
+
+type WaCreds = {
+  access_token?: string;
+  webhook_verify_token?: string;
+  app_secret?: string;
+  phone_number_id?: string;
+  waba_id?: string;
+};
+
+async function loadEncryptedBlob(accountId: string) {
+  return sqlOne<{
+    access_token_encrypted: string | null;
+    webhook_verify_token_encrypted: string | null;
+    app_secret_encrypted: string | null;
+    phone_number_id: string | null;
+    waba_id: string | null;
+    token_hint: string | null;
+  }>(`select * from wa_credentials where account_id=$1`, [accountId]);
+}
+
+export async function getWaCredentialPublicStatus(accountId: string) {
+  await ensureSeeded();
+  const wa = await sqlOne<{
+    display_number: string | null;
+    connection_status: string;
+    phone_number_id: string | null;
+    waba_id: string | null;
+    mode: string | null;
+    token_expires_at: string | null;
+    last_connection_test_at: string | null;
+    last_connection_test_ok: boolean | null;
+    webhook_verify_token_hint: string | null;
+  }>(`select * from account_wa where account_id=$1`, [accountId]);
+  const cred = await loadEncryptedBlob(accountId);
+  return {
+    configured: Boolean(cred?.access_token_encrypted),
+    token_hint: cred?.token_hint ?? null,
+    phone_number_id: wa?.phone_number_id || cred?.phone_number_id || null,
+    waba_id: wa?.waba_id || cred?.waba_id || null,
+    display_number: wa?.display_number ?? null,
+    connection_status: wa?.connection_status ?? "disconnected",
+    mode: wa?.mode ?? "demo",
+    token_expires_at: wa?.token_expires_at ?? null,
+    token_expiring_soon: wa?.token_expires_at
+      ? new Date(wa.token_expires_at).getTime() - Date.now() < 7 * 24 * 60 * 60 * 1000
+      : false,
+    last_connection_test_at: wa?.last_connection_test_at ?? null,
+    last_connection_test_ok: wa?.last_connection_test_ok ?? null,
+    webhook_verify_token_configured: Boolean(cred?.webhook_verify_token_encrypted),
+    secrets: null as null,
+  };
+}
+
+function decryptField(blob: string | null | undefined): string | null {
+  if (!blob) return null;
+  if (blob.startsWith("v1:")) {
+    const data = decryptPortalCredentials(blob);
+    return data?.value ?? null;
+  }
+  // Legacy vault: base64 from earlier storeAccessToken
+  if (blob.startsWith("vault:")) {
+    try {
+      return Buffer.from(blob.slice(6), "base64").toString("utf8");
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export async function getWaCredentialsServerOnly(accountId: string): Promise<WaCreds | null> {
+  const row = await loadEncryptedBlob(accountId);
+  if (!row) return null;
+  return {
+    access_token: decryptField(row.access_token_encrypted) || undefined,
+    webhook_verify_token: decryptField(row.webhook_verify_token_encrypted) || undefined,
+    app_secret: decryptField(row.app_secret_encrypted) || undefined,
+    phone_number_id: row.phone_number_id || undefined,
+    waba_id: row.waba_id || undefined,
+  };
+}
+
+export async function saveWaCloudConfig(input: {
+  accountId: string;
+  accessToken?: string;
+  webhookVerifyToken?: string;
+  appSecret?: string;
+  phoneNumberId?: string;
+  wabaId?: string;
+  displayNumber?: string;
+  tokenExpiresAt?: string | null;
+  mode?: "demo" | "live";
+}) {
+  await ensureSeeded();
+  const existing = await getWaCredentialsServerOnly(input.accountId);
+  const access = input.accessToken?.trim() || existing?.access_token || "";
+  const verify = input.webhookVerifyToken?.trim() || existing?.webhook_verify_token || "";
+  const appSecret = input.appSecret?.trim() || existing?.app_secret || "";
+  const phoneId = input.phoneNumberId?.trim() || existing?.phone_number_id || "";
+  const waba = input.wabaId?.trim() || existing?.waba_id || "";
+
+  const hint = access ? `****${access.slice(-4)}` : null;
+  await sql(
+    `insert into wa_credentials
+      (account_id, access_token_encrypted, token_hint, webhook_verify_token_encrypted,
+       app_secret_encrypted, phone_number_id, waba_id, updated_at)
+     values ($1,$2,$3,$4,$5,$6,$7,now())
+     on conflict (account_id) do update set
+       access_token_encrypted = excluded.access_token_encrypted,
+       token_hint = excluded.token_hint,
+       webhook_verify_token_encrypted = excluded.webhook_verify_token_encrypted,
+       app_secret_encrypted = excluded.app_secret_encrypted,
+       phone_number_id = excluded.phone_number_id,
+       waba_id = excluded.waba_id,
+       updated_at = now()`,
+    [
+      input.accountId,
+      access ? encryptPortalCredentials({ value: access }) : null,
+      hint,
+      verify ? encryptPortalCredentials({ value: verify }) : null,
+      appSecret ? encryptPortalCredentials({ value: appSecret }) : null,
+      phoneId || null,
+      waba || null,
+    ],
+  );
+
+  await sql(
+    `insert into account_wa
+      (account_id, phone_number_id, waba_id, display_number, connection_status, mode,
+       webhook_verify_token_hint, token_expires_at, updated_at)
+     values ($1,$2,$3,$4,'pending',$5,$6,$7::timestamptz,now())
+     on conflict (account_id) do update set
+       phone_number_id = coalesce(excluded.phone_number_id, account_wa.phone_number_id),
+       waba_id = coalesce(excluded.waba_id, account_wa.waba_id),
+       display_number = coalesce(excluded.display_number, account_wa.display_number),
+       mode = excluded.mode,
+       webhook_verify_token_hint = excluded.webhook_verify_token_hint,
+       token_expires_at = coalesce(excluded.token_expires_at, account_wa.token_expires_at),
+       updated_at = now()`,
+    [
+      input.accountId,
+      phoneId || null,
+      waba || null,
+      input.displayNumber ?? null,
+      input.mode || "live",
+      verify ? "configured" : null,
+      input.tokenExpiresAt ?? null,
+    ],
+  );
+
+  await sql(
+    `insert into portal_audit_logs (account_id, action, entity_type, entity_id, detail)
+     values ($1,'whatsapp.credentials.save','account_wa',$2,$3::jsonb)`,
+    [
+      input.accountId,
+      input.accountId,
+      JSON.stringify(
+        safeLogMeta({
+          phone_number_id: phoneId || null,
+          waba_id: waba || null,
+          has_token: Boolean(access),
+          mode: input.mode || "live",
+        }),
+      ),
+    ],
+  );
+
+  return getWaCredentialPublicStatus(input.accountId);
+}
+
+/**
+ * Connection test against Meta Graph API when live credentials exist.
+ * Demo mode never claims Connected.
+ */
+export async function testWaConnection(accountId: string): Promise<{
+  ok: boolean;
+  mode: "demo" | "live";
+  message: string;
+  production_verified: boolean;
+}> {
+  await ensureSeeded();
+  const wa = await sqlOne<{ mode: string | null }>(
+    `select mode from account_wa where account_id=$1`,
+    [accountId],
+  );
+  const creds = await getWaCredentialsServerOnly(accountId);
+  const mode = (wa?.mode as "demo" | "live") || "demo";
+
+  if (mode === "demo" || !creds?.access_token || !creds.phone_number_id) {
+    const message =
+      "Demo / incomplete credentials. Live Connected requires WhatsApp Cloud API access token + Phone Number ID and a successful Graph API call.";
+    await sql(
+      `update account_wa set
+         connection_status='pending',
+         last_connection_test_at=now(),
+         last_connection_test_ok=false,
+         updated_at=now()
+       where account_id=$1`,
+      [accountId],
+    );
+    return { ok: false, mode: "demo", message, production_verified: false };
+  }
+
+  const version = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0";
+  try {
+    const url = `https://graph.facebook.com/${version}/${creds.phone_number_id}?fields=display_phone_number,verified_name`;
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${creds.access_token}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+    const json = (await res.json()) as Record<string, unknown>;
+    if (!res.ok) {
+      const err =
+        typeof json.error === "object" && json.error && "message" in (json.error as object)
+          ? String((json.error as { message: string }).message)
+          : `Graph API HTTP ${res.status}`;
+      await sql(
+        `update account_wa set
+           connection_status='error',
+           last_connection_test_at=now(),
+           last_connection_test_ok=false,
+           updated_at=now()
+         where account_id=$1`,
+        [accountId],
+      );
+      return { ok: false, mode: "live", message: err, production_verified: false };
+    }
+
+    const display =
+      typeof json.display_phone_number === "string" ? json.display_phone_number : null;
+    await sql(
+      `update account_wa set
+         connection_status='connected',
+         display_number=coalesce($2, display_number),
+         last_connection_test_at=now(),
+         last_connection_test_ok=true,
+         mode='live',
+         updated_at=now()
+       where account_id=$1`,
+      [accountId, display],
+    );
+    return {
+      ok: true,
+      mode: "live",
+      message: "WhatsApp Cloud API connection verified.",
+      production_verified: true,
+    };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "connection_test_failed";
+    await sql(
+      `update account_wa set
+         connection_status='error',
+         last_connection_test_at=now(),
+         last_connection_test_ok=false,
+         updated_at=now()
+       where account_id=$1`,
+      [accountId],
+    );
+    return { ok: false, mode: "live", message, production_verified: false };
+  }
+}
+
+function normalizeWaId(waId: string) {
+  const digits = waId.replace(/\D/g, "");
+  // Prefer last 10 (Indian mobile) then full E.164-ish tail
+  return digits.length > 10 ? digits.slice(-10) : digits;
+}
+
+export async function isWaOptedOut(accountId: string, waId: string) {
+  const normalized = normalizeWaId(waId);
+  const full = waId.replace(/\D/g, "");
+  const rows = await sql<{ wa_id: string }>(
+    `select wa_id from wa_opt_outs where account_id=$1`,
+    [accountId],
+  );
+  return rows.some((r) => {
+    const stored = normalizeWaId(r.wa_id);
+    return stored === normalized || r.wa_id === full || r.wa_id === normalized;
+  });
+}
+
+export { normalizeWaId };
+
+/**
+ * Send text via WhatsApp Cloud API.
+ * Demo: records demo_simulated — never claims delivered/read.
+ * Live: only marks sent when Graph API accepts the message.
+ */
+export async function sendWhatsAppText(input: {
+  accountId: string;
+  toWaId: string;
+  body: string;
+  templateName?: string | null;
+  forceDemo?: boolean;
+}): Promise<WaSendResult> {
+  await ensureSeeded();
+  const normalized = input.toWaId.replace(/\D/g, "");
+  if (await isWaOptedOut(input.accountId, normalized)) {
+    return {
+      ok: false,
+      mode: "live",
+      delivery_status: "failed",
+      error: "recipient_opted_out",
+      simulated: false,
+    };
+  }
+
+  const wa = await sqlOne<{ mode: string | null; connection_status: string }>(
+    `select mode, connection_status from account_wa where account_id=$1`,
+    [input.accountId],
+  );
+  const creds = await getWaCredentialsServerOnly(input.accountId);
+  const live =
+    !input.forceDemo &&
+    wa?.mode === "live" &&
+    wa.connection_status === "connected" &&
+    Boolean(creds?.access_token && creds.phone_number_id);
+
+  if (!live) {
+    await sql(
+      `insert into automation_execution_logs (account_id, status, detail, channel, message_preview)
+       values ($1,'simulated',$2,'whatsapp',$3)`,
+      [
+        input.accountId,
+        `DEMO WhatsApp text queued for ${normalized} (not delivered to Meta)`,
+        input.body.slice(0, 180),
+      ],
+    );
+    return {
+      ok: true,
+      mode: "demo",
+      delivery_status: "demo_simulated",
+      provider_message_id: null,
+      simulated: true,
+    };
+  }
+
+  const version = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0";
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/${version}/${creds!.phone_number_id}/messages`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${creds!.access_token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          messaging_product: "whatsapp",
+          to: normalized,
+          type: "text",
+          text: { body: input.body },
+        }),
+        signal: AbortSignal.timeout(20_000),
+      },
+    );
+    const json = (await res.json()) as {
+      messages?: { id: string }[];
+      error?: { message?: string };
+    };
+    if (!res.ok) {
+      return {
+        ok: false,
+        mode: "live",
+        delivery_status: "failed",
+        error: json.error?.message || `HTTP ${res.status}`,
+        simulated: false,
+      };
+    }
+    return {
+      ok: true,
+      mode: "live",
+      delivery_status: "sent",
+      provider_message_id: json.messages?.[0]?.id ?? null,
+      simulated: false,
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      mode: "live",
+      delivery_status: "failed",
+      error: e instanceof Error ? e.message : "send_failed",
+      simulated: false,
+    };
+  }
+}
+
+export function verifyMetaWebhookChallenge(input: {
+  mode: string | null;
+  verifyToken: string | null;
+  challenge: string | null;
+  expectedToken: string | null;
+}) {
+  if (input.mode !== "subscribe") return null;
+  if (!input.verifyToken || !input.challenge || !input.expectedToken) return null;
+  if (input.verifyToken !== input.expectedToken) return null;
+  return input.challenge;
+}

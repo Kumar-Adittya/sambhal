@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded, sqlOne } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 import {
   buildQrDataUrl,
   ensureScanAbsoluteUrl,
@@ -24,7 +24,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as {
     listing_id?: string | null;
     kind?: string;

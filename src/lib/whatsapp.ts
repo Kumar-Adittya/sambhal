@@ -1,4 +1,9 @@
 import { sql, sqlOne } from "./db";
+import {
+  getWaCredentialPublicStatus,
+  saveWaCloudConfig,
+  sendWhatsAppText,
+} from "@/lib/whatsapp/cloud-api";
 
 /**
  * Server-only WhatsApp helpers.
@@ -11,8 +16,12 @@ export async function getWhatsAppConnection(accountId: string) {
     welcome_message: string | null;
     auto_replies: boolean;
     human_handover_pause_minutes: number;
+    mode: string | null;
+    token_expires_at: string | null;
+    last_connection_test_ok: boolean | null;
   }>(
-    `select display_number, connection_status, welcome_message, auto_replies, human_handover_pause_minutes
+    `select display_number, connection_status, welcome_message, auto_replies,
+            human_handover_pause_minutes, mode, token_expires_at, last_connection_test_ok
      from account_wa where account_id = $1`,
     [accountId],
   );
@@ -25,19 +34,13 @@ export async function getAccessTokenHint(accountId: string) {
   );
 }
 
-/** Store encrypted token server-side only. In production, use Supabase Vault. */
+/** Store encrypted token server-side only (AES via portal crypto). */
 export async function storeAccessToken(accountId: string, token: string) {
-  const hint = token ? `****${token.slice(-4)}` : null;
-  const encrypted = token ? `vault:${Buffer.from(token).toString("base64")}` : null;
-  await sql(
-    `insert into wa_credentials (account_id, access_token_encrypted, token_hint, updated_at)
-     values ($1,$2,$3,now())
-     on conflict (account_id) do update set
-       access_token_encrypted = excluded.access_token_encrypted,
-       token_hint = excluded.token_hint,
-       updated_at = now()`,
-    [accountId, encrypted, hint],
-  );
+  await saveWaCloudConfig({
+    accountId,
+    accessToken: token,
+    mode: "live",
+  });
 }
 
 export function isAutomationPaused(humanTakeoverUntil: string | Date | null | undefined) {
@@ -45,22 +48,39 @@ export function isAutomationPaused(humanTakeoverUntil: string | Date | null | un
   return new Date(humanTakeoverUntil).getTime() > Date.now();
 }
 
+/**
+ * Template send — demo simulates locally; live uses Cloud API when connected.
+ * Never reports delivered without Meta acceptance.
+ */
 export async function sendTemplateMock(input: {
   accountId: string;
   waId: string;
   templateName: string;
   body: string;
 }) {
-  // Demo/mock path — real Meta Cloud API when WHATSAPP_TOKEN + phone id are bound.
-  const tokenConfigured = Boolean(process.env.WHATSAPP_ACCESS_TOKEN);
-  if (!tokenConfigured) {
-    await sql(
-      `insert into automation_execution_logs (account_id, status, detail)
-       values ($1,'simulated',$2)`,
-      [input.accountId, `Template ${input.templateName} queued for ${input.waId}`],
-    );
-    return { simulated: true as const };
+  const result = await sendWhatsAppText({
+    accountId: input.accountId,
+    toWaId: input.waId,
+    body: input.body,
+    templateName: input.templateName,
+  });
+  if (result.ok && result.simulated) {
+    return { simulated: true as const, delivery_status: result.delivery_status };
   }
-  // Production branch would call Graph API here using server env only.
-  return { simulated: false as const, queued: true as const };
+  if (result.ok) {
+    return {
+      simulated: false as const,
+      queued: true as const,
+      delivery_status: result.delivery_status,
+      provider_message_id: result.provider_message_id,
+    };
+  }
+  await sql(
+    `insert into automation_execution_logs (account_id, status, detail)
+     values ($1,'failed',$2)`,
+    [input.accountId, `Template ${input.templateName} failed: ${result.error}`],
+  );
+  return { simulated: false as const, failed: true as const, error: result.error };
 }
+
+export { getWaCredentialPublicStatus, sendWhatsAppText };

@@ -350,7 +350,8 @@ export function OnboardingWizard(props: WizardProps) {
           {step === 6 && (
             <div className="space-y-4">
               <p className="text-sm text-[var(--muted-foreground)]">
-                Review complete. Launch activates your dealer account and keeps microsite draft until you publish.
+                Review complete. Launch activates your dealer account and publishes the microsite at /site/
+                {props.slug}.
               </p>
               <ul className="list-disc space-y-1 pl-5 text-sm">
                 <li>Business: {String(props.profile?.business_name || "—")}</li>

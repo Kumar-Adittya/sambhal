@@ -100,7 +100,14 @@ See [Database — Prisma & legacy SQL](#database--prisma--legacy-sql) and [`pris
 | Dashboard | `/portal` | KPIs, hot leads, upcoming visits/callbacks |
 | Onboarding | `/portal/onboarding` | Resume-friendly wizard (profile, microsite, inventory) |
 | Inventory | `/portal/properties` | CRUD listings; source = manual / sheet / csv |
-| Leads CRM | `/portal/leads` | Pipeline, scoring (hot/warm/cold), activity |
+| Portal Integrations | `/portal/integrations` | Phase 1 foundation: connect 99acres / Housing / Magicbricks / Justdial / NoBroker (demo or pending live). See `docs/PHASE1_PORTAL_INTEGRATIONS.md` |
+| Distribution | `/portal/distribution` | Phase 2: multi-portal preview / publish / update / delist / retry / authorized export. See `docs/PHASE2_PORTAL_DISTRIBUTION.md` |
+| Portal lead sync | `/api/webhooks/portals/[portal]` | Phase 3: centralized CRM ingest, assignment, analytics, async jobs. See `docs/PHASE3_PORTAL_WEBHOOKS.md` |
+| Lead ingest fallback | `/api/portal/leads/ingest` | Authorized email/API/poll channel when portals lack webhooks |
+| Portal analytics | `/portal/portal-analytics` | Phase 4: KPIs, ranked portal comparison, charts. See `docs/PHASE4_PORTAL_ANALYTICS.md` |
+| Sync monitor | `/portal/sync-monitor` | Phase 4: connection health, job retry, webhook status |
+| Portal onboarding | `/portal/integrations/onboarding` | Phase 5: credentials, capability review, feeds, activate (never fake Connected). See `docs/PRODUCTION_READINESS.md` |
+| Leads CRM | `/portal/leads` | Pipeline, scoring, portal source filters, external IDs, duplicates |
 | WhatsApp Inbox | `/portal/inbox` | Conversations + reply UI |
 | Automations | `/portal/automations` | Standard rule catalog, explained executions |
 | Site visits | `/portal/visits` | Color-coded calendar (40/60 layout), outcomes |
@@ -315,7 +322,13 @@ Never paste secret values into chat, commits, or client bundles. Copy `.env.exam
 |---|---|---|
 | `DATABASE_URL` | Prisma / prod Postgres | Connection string; omit for PGlite demo |
 | `DATABASE_URL_UNPOOLED` | Optional | Legacy migrate script if set |
-| `WHATSAPP_ACCESS_TOKEN` | Optional | Server WhatsApp API |
+| `WHATSAPP_ACCESS_TOKEN` | Optional | Legacy env fallback (prefer encrypted `wa_credentials`) |
+| `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | Optional | Webhook verify fallback |
+| `WHATSAPP_GRAPH_VERSION` | Optional | Graph API version (default `v21.0`) |
+| `PORTAL_CREDENTIALS_KEY` | Optional | Encrypts portal + WhatsApp credentials |
+| `RAZORPAY_KEY_ID` | Optional | Razorpay key (test/live); omit for demo billing |
+| `RAZORPAY_KEY_SECRET` | Optional | Razorpay secret for orders/signatures |
+| `RAZORPAY_WEBHOOK_SECRET` | Optional | Razorpay webhook HMAC |
 | `N8N_WEBHOOK_SECRET` | Optional | Verify n8n webhooks |
 | `NEXT_PUBLIC_SUPABASE_URL` | Optional | Supabase client |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Optional | Public Supabase key |
@@ -503,6 +516,10 @@ Dealer APIs under `/api/*` use session `account_id`.
 | Microsite | `GET/PATCH /api/microsite` |
 | Listings | `/api/listings`, `/api/listings/[id]` |
 | Leads | `/api/leads`, `/api/leads/[id]` |
+| Portal integrations | `/api/portal/integrations` |
+| Portal distribution | `/api/portal/distribution` |
+| Portal webhooks | `/api/webhooks/portals/{99acres,housing,magicbricks,justdial,nobroker}` |
+| Portal lead ingest | `/api/portal/leads/ingest` |
 | Inbox | `/api/inbox` |
 | Visits / callbacks | `/api/visits`, `/api/callbacks` |
 | Quotations | `/api/quotations`, `/api/quotations/[id]/export` |
@@ -547,6 +564,25 @@ See `docs/ARCHITECTURE.md` §8 for the fuller assessment.
 |---|---|
 | [`prisma/README.md`](prisma/README.md) | Prisma migrate, seed, Studio |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Architecture, gaps, security, phases |
-| [`docs/PHASE_REPORT.md`](docs/PHASE_REPORT.md) | Initial build phase report |
+| [`docs/PHASE_REPORT.md`](docs/PHASE_REPORT.md) | Phase completion report (through Phase 6) |
+| [`docs/WHATSAPP_INTEGRATION.md`](docs/WHATSAPP_INTEGRATION.md) | Meta Cloud API, webhooks, inbox |
+| [`docs/AUTOMATION_ENGINE.md`](docs/AUTOMATION_ENGINE.md) | DB-backed automation jobs |
+| [`docs/LEAD_FOLLOWUP_WORKFLOW.md`](docs/LEAD_FOLLOWUP_WORKFLOW.md) | Welcome, follow-ups, recommendations |
+| [`docs/SAAS_SUBSCRIPTIONS.md`](docs/SAAS_SUBSCRIPTIONS.md) | SaaS plans, registration, onboarding |
+| [`docs/BILLING_INTEGRATION.md`](docs/BILLING_INTEGRATION.md) | Razorpay checkout & webhooks |
+| [`docs/PLAN_ENTITLEMENTS.md`](docs/PLAN_ENTITLEMENTS.md) | Feature limits & upgrade gates |
+| [`docs/PHASE9_PRODUCTION_READINESS.md`](docs/PHASE9_PRODUCTION_READINESS.md) | Phase 9 / 9B / 9C readiness checklist |
+| [`docs/PHASE9_FINAL_READINESS_REPORT.md`](docs/PHASE9_FINAL_READINESS_REPORT.md) | Phase 9C certification classifications & evidence |
+| [`docs/DEALER_DEMO_GUIDE.md`](docs/DEALER_DEMO_GUIDE.md) | Pilot dealer walkthrough (Demo Realty) |
+| [`docs/DEALER_PILOT_FEEDBACK.md`](docs/DEALER_PILOT_FEEDBACK.md) | Dealer feedback capture form |
+| [`docs/PHASE9D_DEMO_READINESS_REPORT.md`](docs/PHASE9D_DEMO_READINESS_REPORT.md) | Phase 9D demo readiness evidence |
+| [`docs/PHASE9B_SECURITY_AUDIT.md`](docs/PHASE9B_SECURITY_AUDIT.md) | Authz audit matrix & residual risks |
+| [`docs/CSRF_PROTECTION.md`](docs/CSRF_PROTECTION.md) | CSRF Origin/Referer approach |
+| [`docs/POSTGRES_RLS_ASSESSMENT.md`](docs/POSTGRES_RLS_ASSESSMENT.md) | RLS deferred — plan & risks |
+| [`docs/DISTRIBUTED_RATE_LIMITING.md`](docs/DISTRIBUTED_RATE_LIMITING.md) | Multi-instance rate-limit readiness |
+| [`docs/DATABASE_BACKUP_AND_RESTORE.md`](docs/DATABASE_BACKUP_AND_RESTORE.md) | Postgres backup / restore / PITR |
+| [`docs/PRODUCTION_MONITORING.md`](docs/PRODUCTION_MONITORING.md) | Logging, health, rate-limit limits |
+| [`docs/PERFORMANCE_BASELINE.md`](docs/PERFORMANCE_BASELINE.md) | Local perf harness |
+| [`docs/DPDP_OPERATIONAL_PLAYBOOK.md`](docs/DPDP_OPERATIONAL_PLAYBOOK.md) | DSAR / erasure ops |
 | [`AGENTS.md`](AGENTS.md) | Agent / Git push policy |
 | [`.env.example`](.env.example) | Env template for Postgres / Prisma |

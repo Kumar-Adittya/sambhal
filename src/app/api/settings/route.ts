@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 
 export async function PATCH(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
 
   if (body.profile && typeof body.profile === "object") {
@@ -101,25 +103,7 @@ export async function PATCH(request: Request) {
     );
   }
 
-  if (Array.isArray(body.scoring_rules)) {
-    for (const rule of body.scoring_rules as Array<Record<string, unknown>>) {
-      if (!rule.rule_key) continue;
-      await sql(
-        `update lead_scoring_rules set
-          points = coalesce($3, points),
-          enabled = coalesce($4, enabled),
-          label = coalesce($5, label)
-         where account_id=$1 and rule_key=$2`,
-        [
-          account.id,
-          String(rule.rule_key),
-          rule.points != null ? Number(rule.points) : null,
-          typeof rule.enabled === "boolean" ? rule.enabled : null,
-          rule.label ?? null,
-        ],
-      );
-    }
-  }
+  // scoring_rules PATCH intentionally ignored — Phase 8 removed V1 lead scoring
 
   revalidatePath("/portal/settings");
   return NextResponse.json({ ok: true });
@@ -127,8 +111,10 @@ export async function PATCH(request: Request) {
 
 export async function GET() {
   await ensureSeeded();
-  const { account, profile } = await getDealerContext();
-  const [wa, creds, notifications, scoring] = await Promise.all([
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account, profile } = _apiCtx;
+  const [wa, creds, notifications] = await Promise.all([
     sqlOne(
       `select connection_status, display_number, welcome_message, auto_replies,
               lead_qualification, appointment_booking, callback_management,
@@ -141,15 +127,12 @@ export async function GET() {
       [account.id],
     ),
     sqlOne(`select * from notification_preferences where account_id=$1`, [account.id]),
-    sql(`select rule_key, label, points, enabled from lead_scoring_rules where account_id=$1 order by points desc`, [
-      account.id,
-    ]),
   ]);
 
   return NextResponse.json({
     profile,
     wa: { ...(wa || {}), token_hint: creds?.token_hint ?? null },
     notifications,
-    scoring_rules: scoring,
+    scoring_rules: [], // deprecated Phase 8
   });
 }

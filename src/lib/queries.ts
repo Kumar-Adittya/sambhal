@@ -18,46 +18,57 @@ export async function getDashboardKpis(accountId: string): Promise<DashboardKpis
     total_leads: number;
     new_leads_today: number;
     qualified_leads: number;
-    hot_leads: number;
     visits_scheduled: number;
     visits_completed: number;
     pending_callbacks: number;
     quotations_sent: number;
     converted_leads: number;
+    follow_up_required: number;
   }>(
     `select
       (select count(*)::int from listings where account_id=$1) as total_properties,
       (select count(*)::int from listings where account_id=$1 and active and availability not in ('sold','rented','unpublished')) as active_listings,
       (select count(*)::int from leads where account_id=$1) as total_leads,
       (select count(*)::int from leads where account_id=$1 and created_at::date = current_date) as new_leads_today,
-      (select count(*)::int from leads where account_id=$1 and status in ('qualified','site_visit_scheduled','site_visit_completed','negotiation','quotation_sent')) as qualified_leads,
-      (select count(*)::int from leads where account_id=$1 and score_label='hot') as hot_leads,
+      (select count(*)::int from leads where account_id=$1 and status in ('interested','site_visit_scheduled','follow_up_required','qualified','negotiation')) as qualified_leads,
       (select count(*)::int from visits where account_id=$1 and status='scheduled') as visits_scheduled,
       (select count(*)::int from visits where account_id=$1 and status='completed') as visits_completed,
       (select count(*)::int from callback_requests where account_id=$1 and status='pending') as pending_callbacks,
       (select count(*)::int from quotations where account_id=$1 and status in ('sent','viewed','accepted')) as quotations_sent,
-      (select count(*)::int from leads where account_id=$1 and status='converted') as converted_leads`,
+      (select count(*)::int from leads where account_id=$1 and status='converted') as converted_leads,
+      (select count(*)::int from leads where account_id=$1 and status='follow_up_required') as follow_up_required`,
     [accountId],
   );
   const total = row?.total_leads || 0;
   const converted = row?.converted_leads || 0;
+  const sources = await sql<{ source: string; count: number }>(
+    `select coalesce(source_channel, source, 'unknown') as source, count(*)::int as count
+     from leads where account_id=$1
+     group by 1 order by count desc limit 12`,
+    [accountId],
+  );
   return {
     total_properties: row?.total_properties || 0,
     active_listings: row?.active_listings || 0,
     total_leads: total,
     new_leads_today: row?.new_leads_today || 0,
     qualified_leads: row?.qualified_leads || 0,
-    hot_leads: row?.hot_leads || 0,
+    hot_leads: 0, // deprecated Phase 8 — kept for type compat; UI should not display
     visits_scheduled: row?.visits_scheduled || 0,
     visits_completed: row?.visits_completed || 0,
     pending_callbacks: row?.pending_callbacks || 0,
     quotations_sent: row?.quotations_sent || 0,
     converted_leads: converted,
     conversion_rate: total ? Math.round((converted / total) * 1000) / 10 : 0,
+    follow_up_required: row?.follow_up_required || 0,
+    lead_sources: sources,
   };
 }
 
-export async function getListings(accountId: string, opts?: { q?: string; activeOnly?: boolean }) {
+export async function getListings(
+  accountId: string,
+  opts?: { q?: string; activeOnly?: boolean; limit?: number; offset?: number },
+) {
   await ensureSeeded();
   const params: unknown[] = [accountId];
   let where = "account_id = $1";
@@ -66,8 +77,13 @@ export async function getListings(accountId: string, opts?: { q?: string; active
     params.push(`%${opts.q}%`);
     where += ` and (title ilike $${params.length} or locality ilike $${params.length} or property_code ilike $${params.length})`;
   }
+  const limit = Math.min(500, Math.max(1, opts?.limit ?? 200));
+  const offset = Math.max(0, opts?.offset ?? 0);
+  params.push(limit, offset);
   return sql<Listing>(
-    `select * from listings where ${where} order by featured desc, updated_at desc`,
+    `select * from listings where ${where}
+     order by featured desc, updated_at desc
+     limit $${params.length - 1} offset $${params.length}`,
     params,
   );
 }
@@ -79,34 +95,70 @@ export async function getListing(accountId: string, id: string) {
 
 export async function getLeads(
   accountId: string,
-  opts?: { status?: string; score?: string; q?: string },
+  opts?: {
+    status?: string;
+    score?: string;
+    q?: string;
+    source?: string;
+    brandId?: string;
+    limit?: number;
+    offset?: number;
+  },
 ) {
   await ensureSeeded();
   const params: unknown[] = [accountId];
-  let where = "account_id = $1";
+  let where = "l.account_id = $1";
   if (opts?.status) {
     params.push(opts.status);
-    where += ` and status = $${params.length}`;
+    where += ` and l.status = $${params.length}`;
   }
-  if (opts?.score) {
-    params.push(opts.score);
-    where += ` and score_label = $${params.length}`;
+  // score filter intentionally ignored (Phase 8 — scoring removed)
+  if (opts?.source) {
+    params.push(opts.source);
+    where += ` and (l.source = $${params.length} or l.source_channel = $${params.length})`;
+  }
+  if (opts?.brandId) {
+    params.push(opts.brandId);
+    where += ` and l.brand_id = $${params.length}`;
   }
   if (opts?.q) {
     params.push(`%${opts.q}%`);
-    where += ` and (name ilike $${params.length} or mobile ilike $${params.length})`;
+    where += ` and (l.name ilike $${params.length} or l.mobile ilike $${params.length} or coalesce(l.external_lead_id,'') ilike $${params.length})`;
   }
+  const limit = Math.min(500, Math.max(1, opts?.limit ?? 200));
+  const offset = Math.max(0, opts?.offset ?? 0);
+  params.push(limit, offset);
   return sql<Lead>(
-    `select * from leads where ${where} order by
-      case score_label when 'hot' then 0 when 'warm' then 1 else 2 end,
-      created_at desc`,
+    `select l.*, u.name as assignee_name
+     from leads l
+     left join portal_users u on u.id = l.assigned_to_user_id
+     where ${where}
+     order by l.created_at desc
+     limit $${params.length - 1} offset $${params.length}`,
     params,
   );
 }
 
 export async function getLead(accountId: string, id: string) {
   await ensureSeeded();
-  return sqlOne<Lead>(`select * from leads where account_id=$1 and id=$2`, [accountId, id]);
+  return sqlOne<Lead>(
+    `select l.*, li.title as listing_title, li.property_code, u.name as assignee_name
+     from leads l
+     left join listings li on li.id = l.listing_id and li.account_id = l.account_id
+     left join portal_users u on u.id = l.assigned_to_user_id
+     where l.account_id=$1 and l.id=$2`,
+    [accountId, id],
+  );
+}
+
+export async function getAccountAgents(accountId: string) {
+  await ensureSeeded();
+  return sql<{ id: string; name: string; email: string }>(
+    `select id, name, email from portal_users
+     where account_id=$1 and active=true
+     order by created_at asc`,
+    [accountId],
+  );
 }
 
 export async function getLeadActivities(accountId: string, leadId: string) {
@@ -198,11 +250,19 @@ export async function getConversations(accountId: string) {
     wa_id: string;
     customer_name: string | null;
     status: string;
+    inbox_status: string | null;
     unread_count: number;
     human_takeover_until: string | null;
     last_message_at: string | null;
+    assigned_to_user_id: string | null;
+    lead_id: string | null;
+    labels: string[] | null;
+    follow_up_required: boolean;
+    property_context_id: string | null;
   }>(
-    `select id, wa_id, customer_name, status, unread_count, human_takeover_until, last_message_at
+    `select id, wa_id, customer_name, status, inbox_status, unread_count, human_takeover_until,
+            last_message_at, assigned_to_user_id, lead_id, labels, follow_up_required,
+            property_context_id
      from conversations where account_id=$1
      order by coalesce(last_message_at, created_at) desc`,
     [accountId],
@@ -217,8 +277,14 @@ export async function getConversationMessages(accountId: string, conversationId:
     body: string;
     is_automated: boolean;
     created_at: string;
+    delivery_status: string | null;
+    error_message: string | null;
+    attachment_url: string | null;
+    attachment_type: string | null;
+    provider_message_id: string | null;
   }>(
-    `select id, direction, body, is_automated, created_at
+    `select id, direction, body, is_automated, created_at,
+            delivery_status, error_message, attachment_url, attachment_type, provider_message_id
      from conversation_messages
      where account_id=$1 and conversation_id=$2
      order by created_at asc`,
@@ -419,12 +485,11 @@ export async function getCampaignAudienceContacts(accountId: string) {
     score_label: string;
     source: string;
   }>(
-    `select id, name, mobile, whatsapp_number, email, consent, status, score_label, source
+    `select id, name, mobile, whatsapp_number, email, consent, status,
+            coalesce(score_label,'') as score_label, source
      from leads
      where account_id=$1
-     order by
-       case score_label when 'hot' then 0 when 'warm' then 1 else 2 end,
-       created_at desc`,
+     order by created_at desc`,
     [accountId],
   );
 }
@@ -473,10 +538,11 @@ export async function getWebsiteEventStats(accountId: string) {
 
 export async function getPublicDealer(slug: string) {
   await ensureSeeded();
-  return sqlOne<PublicDealer>(
+  return sqlOne<PublicDealer & { is_demo?: boolean }>(
     `select
        a.id as account_id,
        a.slug,
+       a.is_demo,
        p.business_name,
        p.owner_name,
        p.mobile,

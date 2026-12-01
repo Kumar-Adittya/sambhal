@@ -7,6 +7,7 @@ import { LogoutButton } from "@/components/portal/logout-button";
 import { NavProgress } from "@/components/portal/nav-progress";
 import { ThemeToggle } from "@/components/portal/theme-toggle";
 import { getDealerContext } from "@/lib/session";
+import { getTenantEntitlements } from "@/lib/billing/tenant-entitlements";
 import PortalLoading from "./loading";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,11 @@ export const dynamic = "force-dynamic";
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const { account, profile, user } = await getDealerContext();
   const canSwitch = user.role === "super_admin";
+  const entitlements = await getTenantEntitlements(account.id);
+  const featureFlags: Record<string, boolean | number> = {};
+  for (const [k, v] of Object.entries(entitlements.features || {})) {
+    featureFlags[k] = v as boolean | number;
+  }
 
   return (
     <div className="portal-shell flex min-h-screen">
@@ -24,6 +30,7 @@ export default async function PortalLayout({ children }: { children: React.React
         <PortalSidebar
           businessName={profile?.business_name || account.slug}
           role={user.role}
+          features={featureFlags}
         />
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -67,6 +74,17 @@ export default async function PortalLayout({ children }: { children: React.React
           </div>
         </header>
         <main className="flex-1 px-4 py-6 md:px-6">
+          {account.is_demo ? (
+            <div
+              role="status"
+              className="mb-4 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-foreground"
+            >
+              <strong className="font-semibold">Demo tenant</strong>
+              {" — "}
+              Sample inventory and contacts are fictional. WhatsApp, Meta, portal publish, and
+              payments stay simulated. Do not use real customer data here.
+            </div>
+          ) : null}
           <Suspense fallback={<PortalLoading />}>{children}</Suspense>
         </main>
       </div>

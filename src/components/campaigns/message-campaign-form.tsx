@@ -352,7 +352,7 @@ export function MessageCampaignForm({
                             {!l.consent ? " · no consent" : ""}
                           </span>
                         </span>
-                        <Badge>{l.score_label}</Badge>
+                        <Badge>{l.status.replaceAll("_", " ")}</Badge>
                       </label>
                     </li>
                   ))}

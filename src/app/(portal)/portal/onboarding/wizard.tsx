@@ -354,8 +354,8 @@ export function OnboardingWizard(props: Props) {
         {step === 6 && (
           <div className="space-y-3 text-sm">
             <p>
-              Public microsite will be available at{" "}
-              <strong>/site/{props.slug}</strong> once you go live.
+              Going live publishes your microsite at{" "}
+              <strong>/site/{props.slug}</strong> and activates the dealer account.
             </p>
             <ul className="list-disc space-y-1 pl-5 text-[var(--muted-foreground)]">
               <li>Profile: {profile.business_name}</li>

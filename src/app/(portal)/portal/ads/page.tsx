@@ -1,58 +1,127 @@
+import { Suspense } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { listMetaCampaigns } from "@/lib/ads/meta";
+import { getMetaIntegrationSnapshot } from "@/lib/ads/health";
+import { metaOAuthConfigured } from "@/lib/ads/graph";
+import { listCampaignsDetailed } from "@/lib/ads/campaigns";
+import { PROPERTY_CAMPAIGN_TEMPLATES } from "@/lib/ads/templates";
+import { evaluateInstagramAdvertisingEligibility } from "@/lib/ads/instagram";
 import { getDealerContext } from "@/lib/session";
+import { canUseFeature } from "@/lib/billing/tenant-entitlements";
+import { FeatureLocked } from "@/components/portal/feature-locked";
 import { Target } from "lucide-react";
+import { AdsConnectForm } from "./ads-connect-form";
+import { AdsCampaignPanel } from "./ads-campaign-panel";
 
 export default async function AdsManagerPage() {
-  await getDealerContext();
+  const { account } = await getDealerContext();
+  const gate = await canUseFeature(account.id, "ad_manager");
+  if (!gate.allowed) {
+    return <FeatureLocked featureLabel="Ads manager" featureKey="ad_manager" />;
+  }
+  const [campaigns, snapshot, detailedCampaigns, instagram] = await Promise.all([
+    listMetaCampaigns(account.id),
+    getMetaIntegrationSnapshot(account.id),
+    listCampaignsDetailed(account.id),
+    evaluateInstagramAdvertisingEligibility(account.id),
+  ]);
+  const { health, assets } = snapshot;
+  const connection = health;
+
+  const badgeTone =
+    health.state === "connected"
+      ? "success"
+      : health.state === "not_connected" || health.state === "disconnected"
+        ? "warning"
+        : "danger";
 
   return (
-    <div className="space-y-6 animate-rise">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl text-[var(--foreground)]">Ads Manager</h1>
-          <p className="mt-1 max-w-2xl text-[var(--muted-foreground)]">
-            Run Meta and Google property ads from Sambhal, with spend, lead attribution, and
-            inventory targeting tied to your dealer account.
+          <h1 className="text-2xl font-semibold leading-8 tracking-tight">Ads manager</h1>
+          <p className="mt-1 max-w-2xl text-muted-foreground">
+            Connect Meta Lead Ads so enquiries land in CRM with campaign attribution. Spend figures
+            only appear after an authorized sync — never invented.
           </p>
         </div>
-        <Badge tone="warning">Coming soon</Badge>
+        <Badge tone={badgeTone as "success" | "warning" | "danger"}>
+          {health.displayLabel}
+          {health.isDemo ? " · demo" : health.mode === "live" ? " · live" : ""}
+        </Badge>
       </div>
 
       <Card>
-        <CardHeader className="flex-row items-center gap-3 space-y-0">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-soft text-brand-soft-foreground">
+        <CardHeader className="flex-row items-start gap-3 space-y-0">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand-soft-foreground">
             <Target className="h-5 w-5" aria-hidden />
           </div>
-          <div>
-            <CardTitle>Ads workspace is on the roadmap</CardTitle>
-            <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-              This page is reserved so dealers can find Ads Manager in the sidebar today. Live
-              campaign creation and Meta Ads API wiring are intentionally not enabled yet.
-            </p>
+          <div className="min-w-0 space-y-1">
+            <CardTitle>Meta Lead Ads</CardTitle>
+            <CardDescription>
+              Authorize Facebook and Instagram assets with official Meta OAuth. Demo lead ingest stays
+              separate and never pretends to be a live Meta connection.
+            </CardDescription>
           </div>
         </CardHeader>
-        <CardContent>
-          <ul className="grid gap-3 text-sm text-[var(--foreground)] sm:grid-cols-3">
-            <li className="rounded-lg border border-[var(--border)] px-4 py-3">
-              <p className="font-medium">Connect ad accounts</p>
-              <p className="mt-1 text-[var(--muted-foreground)]">
-                Link Meta Business and Google Ads under your dealer tenancy.
-              </p>
-            </li>
-            <li className="rounded-lg border border-[var(--border)] px-4 py-3">
-              <p className="font-medium">Target inventory</p>
-              <p className="mt-1 text-[var(--muted-foreground)]">
-                Promote listings from Inventory with budget and locality controls.
-              </p>
-            </li>
-            <li className="rounded-lg border border-[var(--border)] px-4 py-3">
-              <p className="font-medium">Attribute leads</p>
-              <p className="mt-1 text-[var(--muted-foreground)]">
-                Send ad enquiries into Leads CRM with campaign source tags.
-              </p>
-            </li>
-          </ul>
+        <CardContent className="space-y-4">
+          {connection.state !== "not_connected" ? (
+            <dl className="grid gap-2 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-muted-foreground">Page</dt>
+                <dd className="font-medium">
+                  {connection.facebookPage?.name ||
+                    connection.facebookPage?.id ||
+                    "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Instagram</dt>
+                <dd className="font-medium">
+                  {connection.instagram?.name || connection.instagram?.id || "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Ad account</dt>
+                <dd className="font-medium">{connection.adAccountId || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Campaigns</dt>
+                <dd className="font-medium">{campaigns.length}</dd>
+              </div>
+            </dl>
+          ) : null}
+          <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
+            <AdsConnectForm
+              initial={{
+                mode: health.mode === "live" ? "live" : "demo",
+                facebook_page_id: health.facebookPage?.id || "",
+                facebook_page_name: health.facebookPage?.name || "",
+                meta_ad_account_id: health.adAccountId || "",
+              }}
+              health={health}
+              assets={assets}
+              oauthConfigured={metaOAuthConfigured()}
+            />
+          </Suspense>
+          <AdsCampaignPanel
+            campaigns={detailedCampaigns as never}
+            templates={PROPERTY_CAMPAIGN_TEMPLATES}
+            instagram={instagram}
+          />
+          {campaigns.length > 0 ? (
+            <p className="text-xs text-muted-foreground">
+              Showing {campaigns.length} campaign row(s). Spend figures appear only after live Meta
+              insights sync — unavailable metrics are never shown as zero.
+            </p>
+          ) : null}
         </CardContent>
       </Card>
     </div>

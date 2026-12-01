@@ -67,6 +67,9 @@ export default async function SettingsPage() {
             <p className="text-[var(--muted-foreground)]">
               Tokens are stored encrypted server-side and never returned to the browser.
             </p>
+            <a href="/portal/whatsapp" className="text-[var(--primary)] underline">
+              Open WhatsApp Cloud API setup
+            </a>
           </CardContent>
         </Card>
       </div>

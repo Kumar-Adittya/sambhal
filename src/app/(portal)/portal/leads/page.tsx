@@ -3,11 +3,11 @@ import { ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
-import {
-  PersonCell,
-  ScoreBar,
-  TemperatureBadge,
-} from "@/components/portal/lead-cells";
+import { PersonCell } from "@/components/portal/lead-cells";
+import { ensurePortalDemoLeads } from "@/lib/integrations/portals/demo-leads";
+import { getPortalLeadAnalytics } from "@/lib/integrations/portals/lead-analytics";
+import { ensureAssignmentRule } from "@/lib/integrations/portals/lead-assignment";
+import { PORTAL_CODES } from "@/lib/integrations/portals/types";
 import {
   buildQuery,
   matchesQuery,
@@ -28,6 +28,7 @@ import {
 import { cn } from "@/lib/utils";
 
 const CLOSED = new Set(["converted", "lost"]);
+const PORTAL_SOURCES = new Set<string>(PORTAL_CODES);
 
 export default async function LeadsPage({
   searchParams,
@@ -36,64 +37,77 @@ export default async function LeadsPage({
 }) {
   const sp = await searchParams;
   const status = spGet(sp, "status", "all");
-  const score = spGet(sp, "score", "all");
   const source = spGet(sp, "source", "all");
   const q = spGet(sp, "q");
   const { page, pageSize } = parsePage(sp);
   const { account } = await getDealerContext();
 
-  // One query for the whole pipeline; views, counts and filters are derived from it.
-  const all = await getLeads(account.id);
+  // After ensureSeeded (via session/queries), seed DEMO portal samples once.
+  await ensurePortalDemoLeads(account.slug);
+
+  const [all, analytics, assignmentRule] = await Promise.all([
+    getLeads(account.id),
+    getPortalLeadAnalytics(account.id),
+    ensureAssignmentRule(account.id),
+  ]);
   const filtered = all
     .filter((l) => {
       if (status !== "all" && l.status !== status) return false;
-      if (score !== "all" && l.score_label !== score) return false;
       if (source !== "all" && l.source !== source) return false;
-      return matchesQuery([l.name, l.mobile, l.preferred_location, l.email], q);
+      return matchesQuery(
+        [l.name, l.mobile, l.preferred_location, l.email, l.external_lead_id],
+        q,
+      );
     })
     .sort((a, b) => {
       const closed =
         Number(CLOSED.has(a.status)) - Number(CLOSED.has(b.status));
-      return closed !== 0 ? closed : b.score - a.score;
+      if (closed !== 0) return closed;
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
   const pageData = paginate(filtered, page, pageSize);
   const sources = Array.from(
-    new Set(all.map((l) => l.source).filter(Boolean)),
+    new Set([
+      ...PORTAL_CODES,
+      ...all.map((l) => l.source).filter(Boolean),
+    ]),
   ).sort();
 
   const open = all.filter((l) => !CLOSED.has(l.status));
-  const hot = all.filter((l) => l.score_label === "hot");
   const fresh = all.filter((l) => l.status === "new");
+  const followUp = all.filter((l) => l.status === "follow_up_required");
   const pipelineValue = open.reduce((s, l) => s + Number(l.budget_max || 0), 0);
 
   const views = [
-    { label: "All", count: all.length, patch: { status: null, score: null } },
-    { label: "Hot", count: hot.length, patch: { status: null, score: "hot" } },
+    { label: "All", count: all.length, patch: { status: null } },
     {
       label: "New",
       count: fresh.length,
-      patch: { status: "new", score: null },
+      patch: { status: "new" },
     },
     {
-      label: "Visit booked",
+      label: "Follow-up Required",
+      count: followUp.length,
+      patch: { status: "follow_up_required" },
+    },
+    {
+      label: "Site Visit Scheduled",
       count: all.filter((l) => l.status === "site_visit_scheduled").length,
-      patch: { status: "site_visit_scheduled", score: null },
+      patch: { status: "site_visit_scheduled" },
     },
     {
-      label: "Negotiation",
-      count: all.filter((l) => l.status === "negotiation").length,
-      patch: { status: "negotiation", score: null },
+      label: "Interested",
+      count: all.filter((l) => l.status === "interested").length,
+      patch: { status: "interested" },
     },
     {
       label: "Converted",
       count: all.filter((l) => l.status === "converted").length,
-      patch: { status: "converted", score: null },
+      patch: { status: "converted" },
     },
   ];
-  const isActiveView = (patch: {
-    status: string | null;
-    score: string | null;
-  }) => (patch.status ?? "all") === status && (patch.score ?? "all") === score;
+  const isActiveView = (patch: { status: string | null }) =>
+    (patch.status ?? "all") === status;
 
   return (
     <div className="space-y-6">
@@ -104,7 +118,8 @@ export default async function LeadsPage({
           </h1>
           <p className="mt-1 text-muted-foreground">
             {plural(open.length, "open lead", "open leads")} worth{" "}
-            {inrCompact(pipelineValue)} · {hot.length} hot ·{" "}
+            {inrCompact(pipelineValue)} ·{" "}
+            {plural(followUp.length, "follow-up required", "follow-ups required")} ·{" "}
             {plural(
               fresh.length,
               "waiting for first contact",
@@ -113,6 +128,96 @@ export default async function LeadsPage({
           </p>
         </div>
       </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Card className="p-4">
+          <p className="text-xs text-muted-foreground">Portal enquiries</p>
+          <p className="mt-1 text-2xl font-semibold tabular">
+            {analytics.portal_summary.total}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {analytics.portal_summary.conversion_rate}% converted ·{" "}
+            {analytics.portal_summary.duplicates} duplicates
+          </p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-xs text-muted-foreground">New vs contacted</p>
+          <p className="mt-1 text-2xl font-semibold tabular">
+            {analytics.portal_summary.new_count}
+            <span className="text-base font-normal text-muted-foreground">
+              {" "}
+              / {analytics.portal_summary.contacted}
+            </span>
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Assignment · {assignmentRule.strategy.replaceAll("_", " ")}
+          </p>
+        </Card>
+        <Card className="p-4 sm:col-span-2">
+          <p className="text-xs text-muted-foreground">Leads by portal</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {PORTAL_CODES.map((code) => {
+              const row = analytics.by_source.find((s) => s.source === code);
+              const count = row?.count ?? 0;
+              return (
+                <Link
+                  key={code}
+                  href={`/portal/leads${buildQuery(sp, { source: code, page: null })}`}
+                  className={cn(
+                    "rounded-md border border-border px-2.5 py-1 text-sm transition-colors hover:bg-accent",
+                    source === code && "border-primary bg-brand-soft",
+                  )}
+                >
+                  {sourceLabel(code)}
+                  <span className="ml-1.5 tabular text-muted-foreground">{count}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </Card>
+      </div>
+
+      {(analytics.by_agent.length > 0 || analytics.by_property.length > 0) && (
+        <div className="grid gap-3 lg:grid-cols-2">
+          <Card className="p-4">
+            <p className="text-xs font-medium text-muted-foreground">By agent</p>
+            <ul className="mt-2 space-y-1.5 text-sm">
+              {analytics.by_agent.slice(0, 5).map((a) => (
+                <li key={a.user_id || "unassigned"} className="flex justify-between gap-2">
+                  <span>{a.name || "Unassigned"}</span>
+                  <span className="tabular text-muted-foreground">
+                    {a.count} · {a.conversion_rate}%
+                  </span>
+                </li>
+              ))}
+              {analytics.by_agent.length === 0 ? (
+                <li className="text-muted-foreground">No assignments yet</li>
+              ) : null}
+            </ul>
+          </Card>
+          <Card className="p-4">
+            <p className="text-xs font-medium text-muted-foreground">By property</p>
+            <ul className="mt-2 space-y-1.5 text-sm">
+              {analytics.by_property.slice(0, 5).map((p) => (
+                <li
+                  key={p.listing_id || "none"}
+                  className="flex justify-between gap-2"
+                >
+                  <span className="truncate">
+                    {p.property_code
+                      ? `${p.property_code} · ${p.title || ""}`
+                      : "Unlinked enquiry"}
+                  </span>
+                  <span className="tabular text-muted-foreground">{p.count}</span>
+                </li>
+              ))}
+              {analytics.by_property.length === 0 ? (
+                <li className="text-muted-foreground">No portal-linked properties yet</li>
+              ) : null}
+            </ul>
+          </Card>
+        </div>
+      )}
 
       <div className="flex flex-col gap-3">
         <nav
@@ -152,7 +257,7 @@ export default async function LeadsPage({
         <ListFilters
           action="/portal/leads"
           searchParams={sp}
-          searchPlaceholder="Search name, mobile, locality"
+          searchPlaceholder="Search name, mobile, locality, external id"
           filters={[
             {
               name: "status",
@@ -163,16 +268,6 @@ export default async function LeadsPage({
                   value,
                   label,
                 })),
-              ],
-            },
-            {
-              name: "score",
-              label: "Temperature",
-              options: [
-                { value: "all", label: "Any temperature" },
-                { value: "hot", label: "Hot" },
-                { value: "warm", label: "Warm" },
-                { value: "cold", label: "Cold" },
               ],
             },
             {
@@ -193,11 +288,10 @@ export default async function LeadsPage({
             <thead>
               <tr>
                 <th>Lead</th>
-                <th>Temperature</th>
-                <th>Score</th>
                 <th>Requirement</th>
                 <th>Stage</th>
                 <th>Source</th>
+                <th>Agent</th>
                 <th className="!text-right">Created</th>
                 <th aria-label="Open" />
               </tr>
@@ -211,12 +305,16 @@ export default async function LeadsPage({
                       meta={l.mobile}
                       href={`/portal/leads/${l.id}`}
                     />
-                  </td>
-                  <td>
-                    <TemperatureBadge label={l.score_label} />
-                  </td>
-                  <td>
-                    <ScoreBar score={l.score} label={l.score_label} />
+                    {l.external_lead_id ? (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Ext · {l.external_lead_id}
+                      </p>
+                    ) : null}
+                    {l.duplicate_of ? (
+                      <Badge tone="warning" className="mt-1">
+                        Duplicate enquiry
+                      </Badge>
+                    ) : null}
                   </td>
                   <td className="min-w-[160px]">
                     <span className="block capitalize">
@@ -235,7 +333,12 @@ export default async function LeadsPage({
                     </Badge>
                   </td>
                   <td className="whitespace-nowrap text-muted-foreground">
-                    {sourceLabel(l.source)}
+                    <span className={cn(PORTAL_SOURCES.has(l.source) && "font-medium text-foreground")}>
+                      {sourceLabel(l.source)}
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap text-muted-foreground">
+                    {l.assignee_name || "—"}
                   </td>
                   <td className="tabular whitespace-nowrap text-right text-muted-foreground">
                     {relativeTime(l.created_at)}

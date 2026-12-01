@@ -1,18 +1,36 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
-import { getAccountBySlug, getDealerContext } from "@/lib/session";
-import { computeLeadScore } from "@/lib/scoring";
+import { getAccountBySlug, getApiDealerContext } from "@/lib/session";
 import { getLeads } from "@/lib/queries";
+import { getDefaultBrand } from "@/lib/brands";
+import { normalizeLeadSource, normalizeLeadStatus } from "@/lib/crm/lead-statuses";
+import { recordConsent } from "@/lib/privacy/consent";
+import { enforceRateLimit } from "@/lib/security/enforce-rate-limit";
+import { getSessionUser } from "@/lib/auth";
+import { logInfo } from "@/lib/observability/logger";
 
 export async function GET(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
+  const limited = enforceRateLimit(request, "dealer_api", account.id);
+  if (limited) return limited;
   const url = new URL(request.url);
+  const limit = url.searchParams.get("limit")
+    ? Number(url.searchParams.get("limit"))
+    : undefined;
+  const offset = url.searchParams.get("offset")
+    ? Number(url.searchParams.get("offset"))
+    : undefined;
   const leads = await getLeads(account.id, {
     status: url.searchParams.get("status") || undefined,
-    score: url.searchParams.get("score") || undefined,
     q: url.searchParams.get("q") || undefined,
+    source: url.searchParams.get("source") || undefined,
+    brandId: url.searchParams.get("brand_id") || undefined,
+    limit,
+    offset,
   });
   return NextResponse.json({ leads });
 }
@@ -20,27 +38,38 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   await ensureSeeded();
   const body = (await request.json()) as Record<string, unknown>;
+  const session = await getSessionUser();
 
   let accountId: string | undefined;
-  // Prefer slug resolution so public microsite posts work across isolated demo DB instances
-  if (body.slug) {
-    const acct = await getAccountBySlug(String(body.slug));
-    accountId = acct?.id;
-  }
-  if (!accountId && (body.account_id || body.accountId)) {
-    accountId = String(body.account_id || body.accountId);
-  }
-  if (!accountId) {
+  let authMode: "session" | "public_slug" = "public_slug";
+
+  if (session) {
+    // Authenticated: only trust session tenant (or super_admin explicit slug).
     try {
-      const ctx = await getDealerContext();
+      const ctx = await getApiDealerContext();
+      if (!ctx.ok) return ctx.response;
       accountId = ctx.account.id;
+      authMode = "session";
     } catch {
       accountId = undefined;
     }
+  } else if (body.slug) {
+    const acct = await getAccountBySlug(String(body.slug));
+    accountId = acct?.id;
   }
+  // Unauthenticated clients must not supply raw account_id (cross-tenant write risk).
+
   if (!accountId) {
     return NextResponse.json({ error: "account not found" }, { status: 404 });
   }
+
+  const limited = enforceRateLimit(
+    request,
+    authMode === "session" ? "dealer_api" : "public_enquiry",
+    accountId,
+  );
+  if (limited) return limited;
+  logInfo("leads.create", { account_id: accountId, auth_mode: authMode });
 
   const name = String(body.name || "").trim();
   const mobile = String(body.mobile || "").replace(/\D/g, "");
@@ -56,51 +85,41 @@ export async function POST(request: Request) {
     callback?: boolean;
     quotation?: boolean;
   };
-  const source = String(body.source || "website");
+  const source = normalizeLeadSource(String(body.source || "website"));
   const isSiteVisit = Boolean(body.site_visit) || Boolean(flags.siteVisit) || source === "site_visit";
   const isCallback = Boolean(body.callback) || Boolean(flags.callback) || source === "callback";
   const isQuotation = Boolean(body.quotation) || Boolean(flags.quotation) || source === "quotation";
 
   const listing = body.listing_id
-    ? await sqlOne<{ id: string; price: number; locality: string; city: string }>(
-        `select id, price, locality, city from listings where id=$1 and account_id=$2`,
-        [body.listing_id, accountId],
-      )
+    ? await sqlOne<{
+        id: string;
+        brand_id: string | null;
+        project_id: string | null;
+      }>(`select id, brand_id, project_id from listings where id=$1 and account_id=$2`, [
+        body.listing_id,
+        accountId,
+      ])
     : null;
 
-  const prior = await sqlOne<{ c: number }>(
-    `select count(*)::int as c from leads where account_id=$1 and mobile=$2`,
-    [accountId, mobile],
-  );
-
-  const scored = computeLeadScore({
-    lead: {
-      budget_min: body.budget_min != null && body.budget_min !== "" ? Number(body.budget_min) : null,
-      budget_max: body.budget_max != null && body.budget_max !== "" ? Number(body.budget_max) : null,
-      preferred_location: body.preferred_location ? String(body.preferred_location) : null,
-      intent: body.intent ? String(body.intent) : null,
-    },
-    listing,
-    flags: {
-      siteVisit: isSiteVisit,
-      callback: isCallback,
-      quotation: isQuotation,
-      repeatEnquiry: (prior?.c ?? 0) > 0,
-    },
-  });
-
-  let status = String(body.status || "new");
+  let status = normalizeLeadStatus(String(body.status || "new"));
   if (isSiteVisit) status = "site_visit_scheduled";
-  else if (isQuotation) status = "quotation_sent";
+  else if (isQuotation) status = "follow_up_required";
   else if (isCallback) status = "contacted";
 
   const intent = body.intent ? String(body.intent) : null;
+  const brand =
+    (body.brand_id ? String(body.brand_id) : null) ||
+    listing?.brand_id ||
+    (await getDefaultBrand(accountId))?.id ||
+    null;
+
   const lead = await sqlOne<{ id: string }>(
     `insert into leads (
       account_id, name, mobile, whatsapp_number, email, interested_type,
       preferred_location, budget_min, budget_max, intent, message, listing_id,
-      source, status, priority, score, score_label, score_explanation, consent
-    ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,true)
+      source, source_channel, source_detail, status, priority, consent, whatsapp_consent,
+      brand_id, project_id
+    ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'medium',true,$17,$18,$19)
     returning id`,
     [
       accountId,
@@ -116,11 +135,12 @@ export async function POST(request: Request) {
       body.message ?? null,
       listing?.id ?? null,
       source,
+      source,
+      body.source_detail ? String(body.source_detail) : null,
       status,
-      scored.score_label === "hot" ? "high" : scored.score_label === "warm" ? "medium" : "low",
-      scored.score,
-      scored.score_label,
-      scored.score_explanation,
+      Boolean(body.whatsapp_consent),
+      brand,
+      body.project_id ? String(body.project_id) : listing?.project_id ?? null,
     ],
   );
 
@@ -130,6 +150,17 @@ export async function POST(request: Request) {
        values ($1,$2,'created',$3)`,
       [accountId, lead.id, `Lead captured from ${source}`],
     );
+
+    await recordConsent({
+      accountId,
+      leadId: lead.id,
+      mobile,
+      email: body.email ? String(body.email) : null,
+      purpose: "property_enquiry",
+      channel: source === "whatsapp" ? "whatsapp" : source === "meta_ads" ? "meta_ads" : "website",
+      granted: true,
+      source,
+    });
 
     if (isCallback) {
       await sql(
@@ -163,6 +194,11 @@ export async function POST(request: Request) {
           body.visitors_count != null ? Number(body.visitors_count) : 1,
         ],
       );
+      await sql(
+        `insert into lead_activities (account_id, lead_id, activity_type, body)
+         values ($1,$2,'site_visit_scheduled','Site visit requested at enquiry')`,
+        [accountId, lead.id],
+      );
     }
 
     await sql(
@@ -180,8 +216,5 @@ export async function POST(request: Request) {
 
   revalidatePath("/portal/leads");
   revalidatePath("/portal");
-  return NextResponse.json(
-    { ok: true, lead, score: scored.score, score_label: scored.score_label },
-    { status: 201 },
-  );
+  return NextResponse.json({ ok: true, lead }, { status: 201 });
 }

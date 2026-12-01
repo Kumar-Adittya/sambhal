@@ -1,45 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import { SambhalLogo } from "@/components/brand/sambhal-logo";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-const DEMO_LOGINS = [
-  {
-    role: "Dealer admin",
-    email: "meera@auraestates.in",
-    password: "demo1234",
-    note: "Aura Estates",
-  },
-  {
-    role: "Dealer admin",
-    email: "arjun@nestfind.in",
-    password: "demo1234",
-    note: "NestFind Realty",
-  },
-  {
-    role: "Dealer admin",
-    email: "rakesh@sharmaproperties.in",
-    password: "demo1234",
-    note: "Sharma Properties",
-  },
-  {
-    role: "Super admin",
-    email: "admin@sambhalhub.in",
-    password: "admin1234",
-    note: "Platform overview",
-  },
-];
-
 function LoginForm() {
   const router = useRouter();
   const search = useSearchParams();
   const next = search.get("next");
-  const [email, setEmail] = useState("meera@auraestates.in");
-  const [password, setPassword] = useState("demo1234");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -70,7 +44,7 @@ function LoginForm() {
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-5xl gap-8 md:grid-cols-[1.1fr_0.9fr]">
+    <div className="mx-auto w-full max-w-md">
       <form
         onSubmit={submit}
         className="rounded-2xl border border-[var(--border)] bg-white p-6 shadow-sm md:p-8"
@@ -80,8 +54,7 @@ function LoginForm() {
         </p>
         <h1 className="mt-2 text-2xl font-semibold leading-8 tracking-tight text-foreground">Sign in</h1>
         <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-          Dealer admins open the portal for their tenant. Super admin opens the platform console.
-          Session carries <span className="font-mono text-[11px]">account_id</span> for isolation.
+          Use the email and password your Sambhal account was set up with.
         </p>
 
         <div className="mt-6 space-y-4">
@@ -114,40 +87,14 @@ function LoginForm() {
         </div>
 
         <p className="mt-4 text-center text-xs text-[var(--muted-foreground)]">
-          <Link href="/" className="underline">
-            Back to home
-          </Link>
-          {" · "}
-          Public microsites stay open without login
+          New to Sambhal?{" "}
+          <Link href="/#book-demo" className="underline">
+            Book a demo
+          </Link>{" "}
+          and we will set up your account.
         </p>
       </form>
 
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--muted)] p-6">
-        <p className="text-sm font-medium text-[var(--foreground)]">Demo credentials</p>
-        <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-          Labeled demo mode — sample passwords only. Replace with Supabase/Auth in production.
-        </p>
-        <ul className="mt-4 space-y-2">
-          {DEMO_LOGINS.map((row) => (
-            <li key={row.email}>
-              <button
-                type="button"
-                className="w-full rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-left text-sm hover:border-[var(--primary)]"
-                onClick={() => {
-                  setEmail(row.email);
-                  setPassword(row.password);
-                }}
-              >
-                <span className="font-medium text-[var(--primary)]">{row.role}</span>
-                <span className="mt-0.5 block text-xs text-[var(--muted-foreground)]">{row.note}</span>
-                <span className="mt-1 block font-mono text-[11px]">
-                  {row.email} / {row.password}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
     </div>
   );
 }
@@ -156,8 +103,8 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen bg-[var(--background)] px-4 py-10 md:py-16">
       <div className="mb-8 text-center">
-        <Link href="/" className="text-xl font-semibold tracking-tight text-foreground">
-          Sambhal
+        <Link href="/" aria-label="Sambhal home" className="inline-block text-foreground">
+          <SambhalLogo uid="sl-login" className="h-8 w-auto" />
         </Link>
       </div>
       <Suspense fallback={<p className="text-center text-sm text-[var(--muted-foreground)]">Loading…</p>}>

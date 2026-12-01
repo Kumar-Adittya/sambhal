@@ -1,19 +1,24 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { ensureSeeded, sql, sqlOne } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { ensureSeeded, sqlOne } from "@/lib/db";
+import { getApiDealerContext } from "@/lib/session";
 import { getVisits } from "@/lib/queries";
+import { onVisitCompleted, onVisitScheduled } from "@/lib/whatsapp/visits";
 
 export async function GET() {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const visits = await getVisits(account.id);
   return NextResponse.json({ visits });
 }
 
 export async function POST(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
 
   const customer_name = String(body.customer_name || "").trim();
@@ -26,7 +31,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const visit = await sqlOne(
+  const visit = await sqlOne<{ id: string }>(
     `insert into visits (
       account_id, listing_id, lead_id, customer_name, customer_phone,
       scheduled_at, duration_minutes, status, notes, visitors_count
@@ -45,6 +50,14 @@ export async function POST(request: Request) {
     ],
   );
 
+  if (visit?.id) {
+    await onVisitScheduled({
+      accountId: account.id,
+      visitId: visit.id,
+      demo: account.is_demo,
+    });
+  }
+
   revalidatePath("/portal/visits");
   revalidatePath("/portal");
   return NextResponse.json({ visit }, { status: 201 });
@@ -52,16 +65,19 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
   if (!body.id) return NextResponse.json({ error: "id required" }, { status: 400 });
 
-  const visit = await sqlOne(
+  const visit = await sqlOne<{ id: string; status: string }>(
     `update visits set
       status = coalesce($3, status),
       outcome = coalesce($4, outcome),
       notes = coalesce($5, notes),
       scheduled_at = coalesce($6, scheduled_at),
+      feedback = coalesce($7, feedback),
       updated_at = now()
      where account_id=$1 and id=$2
      returning *`,
@@ -72,8 +88,25 @@ export async function PATCH(request: Request) {
       body.outcome ?? null,
       body.notes ?? null,
       body.scheduled_at ?? null,
+      body.feedback ?? null,
     ],
   );
+
+  if (visit && body.status === "completed") {
+    await onVisitCompleted({
+      accountId: account.id,
+      visitId: String(body.id),
+      outcome: body.outcome ? String(body.outcome) : null,
+      feedback: body.feedback ? String(body.feedback) : null,
+      demo: account.is_demo,
+    });
+  } else if (visit && body.scheduled_at) {
+    await onVisitScheduled({
+      accountId: account.id,
+      visitId: String(body.id),
+      demo: account.is_demo,
+    });
+  }
 
   revalidatePath("/portal/visits");
   return NextResponse.json({ visit });

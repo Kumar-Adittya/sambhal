@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { getAccountBySlug } from "@/lib/session";
+import { enforceRateLimit } from "@/lib/security/enforce-rate-limit";
 
 export async function POST(request: Request) {
   await ensureSeeded();
@@ -21,7 +22,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  let accountId = String(body.accountId || body.account_id || "").trim() || undefined;
+  // Resolve tenant via slug / path only — ignore raw account_id from anonymous clients.
+  let accountId: string | undefined;
   if (body.slug) {
     const acct = await getAccountBySlug(String(body.slug));
     if (acct?.id) accountId = acct.id;
@@ -36,8 +38,11 @@ export async function POST(request: Request) {
 
   const source = String(body.source || body.cta || "").trim();
   if (!accountId || !source) {
-    return NextResponse.json({ error: "account_id/slug and source required" }, { status: 400 });
+    return NextResponse.json({ error: "slug/path and source required" }, { status: 400 });
   }
+
+  const limited = enforceRateLimit(request, "public_microsite", accountId);
+  if (limited) return limited;
 
   const eventType = source.startsWith("cta_") ? source : `cta_${source.replace(/^cta_/, "")}`;
   const listingId = body.listingId ?? body.listing_id ?? null;

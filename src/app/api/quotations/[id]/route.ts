@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded, sqlOne } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 import { getQuotation } from "@/lib/queries";
 import { calcQuotationTotal } from "@/lib/utils";
 
@@ -10,7 +10,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const { id } = await params;
   const quotation = await getQuotation(account.id, id);
   if (!quotation) return NextResponse.json({ error: "not found" }, { status: 404 });
@@ -22,7 +24,9 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const { id } = await params;
   const body = (await request.json()) as Record<string, unknown>;
 

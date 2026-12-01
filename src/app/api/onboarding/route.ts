@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 
 export async function GET() {
   await ensureSeeded();
-  const { account, profile } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account, profile } = _apiCtx;
   const [config, wa, microsite, listingCount] = await Promise.all([
     sqlOne(`select * from account_config where account_id=$1`, [account.id]),
     sqlOne(
@@ -33,7 +35,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as Record<string, unknown>;
   const step = Number(body.step ?? 1);
   const complete = Boolean(body.complete);
@@ -211,9 +215,18 @@ export async function POST(request: Request) {
 
   if (complete) {
     await sql(`update accounts set status='active', updated_at=now() where id=$1`, [account.id]);
+    // Journey 1: finishing onboarding publishes the microsite and seeds a default brand
+    await sql(
+      `update microsite_settings set published=true, updated_at=now() where account_id=$1`,
+      [account.id],
+    );
+    const { ensureDefaultBrand } = await import("@/lib/brands");
+    await ensureDefaultBrand(account.id);
+    revalidatePath(`/site/${account.slug}`);
   }
 
   revalidatePath("/portal/onboarding");
+  revalidatePath("/portal/microsite");
   revalidatePath("/portal");
   return NextResponse.json({ ok: true, step, complete });
 }

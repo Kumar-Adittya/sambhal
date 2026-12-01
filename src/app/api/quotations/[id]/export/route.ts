@@ -5,7 +5,7 @@ import {
   buildQuotationXlsx,
 } from "@/lib/quotation-export-server";
 import type { QuotationExportInput } from "@/lib/quotation";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 
 async function loadExportPayload(accountId: string, id: string) {
   return sqlOne<
@@ -38,7 +38,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const { id } = await params;
   const format = new URL(request.url).searchParams.get("format") || "xlsx";
 

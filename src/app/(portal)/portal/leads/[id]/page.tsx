@@ -2,10 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getLead, getLeadActivities } from "@/lib/queries";
+import { getAccountAgents, getLead, getLeadActivities } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
+import { LEAD_STATUS_LABEL, LEAD_STATUS_TONE } from "@/lib/ui-format";
 import { formatDateTime, formatInr, whatsappLink } from "@/lib/utils";
 import { LeadActions } from "./lead-actions";
+import { PropertyMatches } from "./property-matches";
 
 export default async function LeadDetailPage({
   params,
@@ -16,43 +18,62 @@ export default async function LeadDetailPage({
   const { account } = await getDealerContext();
   const lead = await getLead(account.id, id);
   if (!lead) notFound();
-  const activities = await getLeadActivities(account.id, id);
+  const [activities, agents] = await Promise.all([
+    getLeadActivities(account.id, id),
+    getAccountAgents(account.id),
+  ]);
 
   return (
-    <div className="space-y-5 animate-rise">
+    <div className="space-y-6">
       <div>
-        <Link href="/portal/leads" className="text-sm text-[var(--muted-foreground)] hover:underline">
+        <Link href="/portal/leads" className="text-sm text-muted-foreground hover:underline">
           ← Leads
         </Link>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold leading-8 tracking-tight text-foreground">{lead.name}</h1>
-          <Badge tone={lead.score_label}>
-            {lead.score_label} · {lead.score}
+          <Badge tone={LEAD_STATUS_TONE[lead.status] ?? "default"}>
+            {LEAD_STATUS_LABEL[lead.status] ?? lead.status.replaceAll("_", " ")}
           </Badge>
-          <Badge>{lead.status.replaceAll("_", " ")}</Badge>
         </div>
-        <p className="mt-1 text-sm text-[var(--muted-foreground)]">
+        <p className="mt-1 text-sm text-muted-foreground">
           {lead.mobile}
           {lead.email ? ` · ${lead.email}` : ""} · source {lead.source}
+          {lead.duplicate_of ? " · duplicate enquiry" : ""}
         </p>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle className="font-display">Lead details</CardTitle>
+            <CardTitle>Lead details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-3 text-sm md:grid-cols-2">
             <div>
-              <p className="text-[var(--muted-foreground)]">Intent</p>
+              <p className="text-muted-foreground">Portal / source</p>
+              <p className="font-medium">{lead.source}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">External lead ID</p>
+              <p className="font-medium">{lead.external_lead_id || "—"}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">Linked property</p>
+              <p className="font-medium">
+                {lead.listing_title
+                  ? `${lead.property_code || ""} · ${lead.listing_title}`
+                  : lead.listing_id || "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">Intent</p>
               <p className="font-medium capitalize">{lead.intent || "—"}</p>
             </div>
             <div>
-              <p className="text-[var(--muted-foreground)]">Preferred location</p>
+              <p className="text-muted-foreground">Preferred location</p>
               <p className="font-medium">{lead.preferred_location || "—"}</p>
             </div>
             <div>
-              <p className="text-[var(--muted-foreground)]">Budget</p>
+              <p className="text-muted-foreground">Budget</p>
               <p className="font-medium">
                 {lead.budget_min || lead.budget_max
                   ? `${formatInr(Number(lead.budget_min || 0))} – ${formatInr(Number(lead.budget_max || 0))}`
@@ -60,20 +81,39 @@ export default async function LeadDetailPage({
               </p>
             </div>
             <div>
-              <p className="text-[var(--muted-foreground)]">Created</p>
+              <p className="text-muted-foreground">Assigned agent</p>
+              <p className="font-medium">{lead.assignee_name || "Unassigned"}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">Follow-up</p>
+              <p className="font-medium">
+                {lead.follow_up_at ? formatDateTime(lead.follow_up_at) : "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">Created</p>
               <p className="font-medium">{formatDateTime(lead.created_at)}</p>
             </div>
+            {lead.duplicate_of ? (
+              <div>
+                <p className="text-muted-foreground">Duplicate of</p>
+                <p className="font-medium">
+                  <Link
+                    href={`/portal/leads/${lead.duplicate_of}`}
+                    className="text-primary underline"
+                  >
+                    Prior enquiry
+                  </Link>
+                </p>
+              </div>
+            ) : null}
             <div className="md:col-span-2">
-              <p className="text-[var(--muted-foreground)]">Message</p>
+              <p className="text-muted-foreground">Message</p>
               <p className="font-medium">{lead.message || "—"}</p>
-            </div>
-            <div className="md:col-span-2 rounded-lg bg-[var(--brand-soft)] p-3">
-              <p className="text-xs font-medium text-[var(--primary)]">Score explanation</p>
-              <p className="mt-1 text-sm">{lead.score_explanation || "No signals yet"}</p>
             </div>
             {lead.whatsapp_number || lead.mobile ? (
               <a
-                className="text-[var(--primary)] underline"
+                className="text-primary underline"
                 href={whatsappLink(lead.whatsapp_number || lead.mobile, `Hi ${lead.name}, following up on your property enquiry.`)}
                 target="_blank"
                 rel="noreferrer"
@@ -86,27 +126,46 @@ export default async function LeadDetailPage({
 
         <Card>
           <CardHeader>
-            <CardTitle className="font-display">Update</CardTitle>
+            <CardTitle>Update</CardTitle>
           </CardHeader>
           <CardContent>
-            <LeadActions id={lead.id} status={lead.status} />
+            <LeadActions
+              id={lead.id}
+              status={lead.status}
+              assignedToUserId={lead.assigned_to_user_id}
+              followUpAt={lead.follow_up_at}
+              agents={agents}
+            />
           </CardContent>
         </Card>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle className="font-display">Activity timeline</CardTitle>
+          <CardTitle>Property recommendations</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <PropertyMatches leadId={lead.id} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            {["99acres", "housing", "magicbricks", "justdial", "nobroker"].includes(lead.source)
+              ? "Portal enquiry timeline"
+              : "Activity timeline"}
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           {activities.length === 0 ? (
-            <p className="text-sm text-[var(--muted-foreground)]">No activities yet.</p>
+            <p className="text-sm text-muted-foreground">No activities yet.</p>
           ) : (
             activities.map((a) => (
-              <div key={a.id} className="border-l-2 border-[var(--primary)] pl-3">
+              <div key={a.id} className="border-l-2 border-primary pl-3">
                 <p className="text-sm font-medium capitalize">{a.activity_type.replaceAll("_", " ")}</p>
-                <p className="text-sm text-[var(--muted-foreground)]">{a.body}</p>
-                <p className="text-xs text-[var(--muted-foreground)]">{formatDateTime(a.created_at)}</p>
+                <p className="text-sm text-muted-foreground">{a.body}</p>
+                <p className="text-xs text-muted-foreground">{formatDateTime(a.created_at)}</p>
               </div>
             ))
           )}

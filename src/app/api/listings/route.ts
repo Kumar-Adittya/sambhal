@@ -1,21 +1,37 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
-import { getDealerContext } from "@/lib/session";
+import { getApiDealerContext } from "@/lib/session";
 import { getListings } from "@/lib/queries";
 
 export async function GET(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
+  const { enforceRateLimit } = await import("@/lib/security/enforce-rate-limit");
+  const limited = enforceRateLimit(request, "dealer_api", account.id);
+  if (limited) return limited;
   const url = new URL(request.url);
   const q = url.searchParams.get("q") || undefined;
-  const listings = await getListings(account.id, { q });
+  const limit = url.searchParams.get("limit")
+    ? Number(url.searchParams.get("limit"))
+    : undefined;
+  const offset = url.searchParams.get("offset")
+    ? Number(url.searchParams.get("offset"))
+    : undefined;
+  const listings = await getListings(account.id, { q, limit, offset });
   return NextResponse.json({ listings });
 }
 
 export async function POST(request: Request) {
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
+  const { enforceRateLimit } = await import("@/lib/security/enforce-rate-limit");
+  const limited = enforceRateLimit(request, "dealer_api", account.id);
+  if (limited) return limited;
   const body = (await request.json()) as Record<string, unknown>;
 
   const property_code = String(body.property_code || "").trim();
@@ -24,14 +40,36 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "property_code and title required" }, { status: 400 });
   }
 
+  const { assertCanCreateListing } = await import("@/lib/billing/entitlements");
+  const gate = await assertCanCreateListing(account.id);
+  if (!gate.allowed) {
+    return NextResponse.json(
+      {
+        error: gate.reason,
+        upgrade_required: true,
+        plan: gate.planCode,
+        feature: gate.feature,
+        limit: gate.limit,
+        used: gate.used,
+      },
+      { status: 402 },
+    );
+  }
+
+  const { getDefaultBrand } = await import("@/lib/brands");
+  const defaultBrand = await getDefaultBrand(account.id);
+  const brandId = body.brand_id ? String(body.brand_id) : defaultBrand?.id || null;
+  const projectId = body.project_id ? String(body.project_id) : null;
+
   const row = await sqlOne(
     `insert into listings (
       account_id, property_code, title, property_type, listing_type, category,
       city, locality, address, price, negotiable, bhk, bathrooms, area, area_unit,
       carpet_area, builtup_area, furnishing, floor_no, total_floors, amenities,
-      description, images, video_url, availability, featured, source, active
+      description, images, video_url, availability, featured, source, active,
+      brand_id, project_id, state, pincode
     ) values (
-      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,'manual',$27
+      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,'manual',$27,$28,$29,$30,$31
     ) returning *`,
     [
       account.id,
@@ -61,6 +99,10 @@ export async function POST(request: Request) {
       String(body.availability || "available"),
       Boolean(body.featured),
       body.active !== false,
+      brandId,
+      projectId,
+      body.state ? String(body.state) : null,
+      body.pincode ? String(body.pincode) : null,
     ],
   );
 
@@ -72,7 +114,9 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   // Bulk publish helpers via query: ?id=&active=
   await ensureSeeded();
-  const { account } = await getDealerContext();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { account } = _apiCtx;
   const body = (await request.json()) as { id?: string; active?: boolean; availability?: string };
   if (!body.id) return NextResponse.json({ error: "id required" }, { status: 400 });
 
