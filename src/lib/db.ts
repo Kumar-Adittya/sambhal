@@ -109,6 +109,10 @@ export async function ensureSeeded() {
         await ensurePortalUsers();
         await ensurePortalIntegrations();
       }
+      // Isolated pilot tenant for dealer demos (idempotent; never resets)
+      const { ensurePilotTenant } = await import("@/lib/demo/pilot-tenant");
+      await ensurePilotTenant();
+
       const { ensureSubscriptionPlans } = await import("@/lib/billing/plans");
       await ensureSubscriptionPlans();
       const { ensureDemoSubscription } = await import("@/lib/billing/subscriptions");
