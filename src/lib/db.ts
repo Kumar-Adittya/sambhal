@@ -109,11 +109,8 @@ export async function ensureSeeded() {
         await ensurePortalUsers();
         await ensurePortalIntegrations();
       }
-      // Isolated pilot tenant for dealer demos (idempotent; never resets).
-      // skipSeed: we are already inside ensureSeeded — do not re-enter.
-      const { ensurePilotTenant } = await import("@/lib/demo/pilot-tenant");
-      await ensurePilotTenant({ skipSeed: true });
-
+      // Pilot Demo Realty is seeded via `npm run demo:pilot` (too heavy for
+      // request-path bootstrap on serverless — hangs cold starts).
       const { ensureSubscriptionPlans } = await import("@/lib/billing/plans");
       await ensureSubscriptionPlans();
       const { ensureDemoSubscription } = await import("@/lib/billing/subscriptions");
