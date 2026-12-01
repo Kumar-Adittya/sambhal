@@ -65,10 +65,10 @@ export function TourVideoButton({ className, children }: Props) {
             poster={PRODUCT_TOUR.poster}
             controls
             autoPlay
-            muted
             playsInline
             preload="metadata"
           >
+            <track kind="captions" src={PRODUCT_TOUR.captions} srcLang="en" label="English" />
             <p className="p-5">
               Your browser can&apos;t play this video.{" "}
               <a className="mk-link" href={PRODUCT_TOUR.src}>

@@ -18,5 +18,6 @@ export const DEMO_BOOKING_URL = process.env.NEXT_PUBLIC_DEMO_BOOKING_URL || demo
 export const PRODUCT_TOUR = {
   src: "/marketing/product-tour.mp4",
   poster: "/marketing/product-tour-poster.webp",
-  duration: "35 sec",
+  captions: "/marketing/product-tour.vtt",
+  duration: "40 sec",
 };
