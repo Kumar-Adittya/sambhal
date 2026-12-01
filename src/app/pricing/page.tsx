@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { SambhalLogo } from "@/components/brand/sambhal-logo";
 import { ensureSeeded } from "@/lib/db";
 import { listPublicPlans, getPlanFeatures } from "@/lib/billing/plans";
 import { Badge } from "@/components/ui/badge";
+import { DEMO_BOOKING_URL } from "@/components/marketing/site-config";
 
 export const dynamic = "force-dynamic";
 
@@ -15,16 +17,16 @@ export default async function PricingPage() {
   return (
     <div className="min-h-screen bg-[var(--background)]">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5">
-        <Link href="/" className="text-xl font-semibold tracking-tight">
-          Sambhal
+        <Link href="/" aria-label="Sambhal home" className="text-foreground">
+          <SambhalLogo uid="sl-pricing" className="h-7 w-auto" />
         </Link>
         <div className="flex gap-2">
           <Link href="/login" className="rounded-md border border-[var(--border)] bg-white px-4 py-2 text-sm">
             Sign in
           </Link>
-          <Link href="/register" className="rounded-md bg-[var(--primary)] px-4 py-2 text-sm text-white">
-            Start free
-          </Link>
+          <a href={DEMO_BOOKING_URL} className="rounded-md bg-[var(--primary)] px-4 py-2 text-sm text-white">
+            Book a demo
+          </a>
         </div>
       </header>
 
@@ -66,12 +68,12 @@ export default async function PricingPage() {
                 <li>{plan.features.portal_integrations ? "Portal integrations" : "QR + microsite"}</li>
                 <li>{plan.features.automations ? "Automations" : "Manual follow-ups"}</li>
               </ul>
-              <Link
-                href={plan.is_custom ? "mailto:hello@sambhalhub.in" : "/register"}
+              <a
+                href={DEMO_BOOKING_URL}
                 className="mt-6 rounded-md bg-[var(--primary)] px-4 py-2 text-center text-sm font-medium text-white"
               >
-                {plan.is_custom ? "Contact sales" : "Get started"}
-              </Link>
+                {plan.is_custom ? "Contact sales" : "Book a demo"}
+              </a>
             </div>
           ))}
         </div>
