@@ -1,8 +1,8 @@
 /**
  * Generate four client/ops PDF packs for Sambhal.
- * Output: docs/pdf/*.pdf (+ markdown mirrors under docs/client-packs/)
+ * Output: doc/*.pdf (+ markdown mirrors under doc/)
  *
- * Run: env -u DATABASE_URL npx tsx scripts/generate-client-pdfs.ts
+ * Run: npx tsx scripts/generate-client-pdfs.ts
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,8 +21,8 @@ type Feature = {
 
 const TODAY = "1 December 2026";
 const VERSION = "Sambhal Property Dealer OS — Document Pack v1.0";
-const OUT_PDF = join(process.cwd(), "docs/pdf");
-const OUT_MD = join(process.cwd(), "docs/client-packs");
+const OUT_PDF = join(process.cwd(), "doc");
+const OUT_MD = join(process.cwd(), "doc");
 
 const FEATURES: Feature[] = [
   {
@@ -668,22 +668,29 @@ function main() {
 
   writeFileSync(
     join(OUT_PDF, "README.md"),
-    `# Sambhal PDF document pack
+    `# Sambhal document pack (\`doc/\`)
 
 Generated ${TODAY}.
+
+## PDFs
 
 1. \`01-sambhal-application-feature-guide.pdf\` — Whole application features & functioning
 2. \`02-sambhal-technical-architecture.pdf\` — Technical architecture + detailed feature design
 3. \`03-sambhal-business-features-for-dealers.pdf\` — Client/dealer-facing business features
 4. \`04-sambhal-implementation-and-golive.pdf\` — Implementation status & go-live plan
 
-Markdown mirrors: \`docs/client-packs/\`
+## Markdown mirrors
 
-Regenerate: \`npx tsx scripts/generate-client-pdfs.ts\`
+- \`01-application-feature-guide.md\`
+- \`02-technical-architecture.md\`
+- \`03-business-features-for-dealers.md\`
+- \`04-implementation-and-golive.md\`
+
+Regenerate: \`npm run docs:pdf\`
 `,
   );
 
-  console.log("Wrote PDFs to docs/pdf/ and mirrors to docs/client-packs/");
+  console.log("Wrote PDFs and markdown mirrors to doc/");
 }
 
 main();
