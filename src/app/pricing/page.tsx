@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SambhalLogo } from "@/components/brand/sambhal-logo";
 import { ensureSeeded } from "@/lib/db";
 import { listPublicPlans, getPlanFeatures } from "@/lib/billing/plans";
 import { Badge } from "@/components/ui/badge";
@@ -16,8 +17,8 @@ export default async function PricingPage() {
   return (
     <div className="min-h-screen bg-[var(--background)]">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5">
-        <Link href="/" className="text-xl font-semibold tracking-tight">
-          Sambhal
+        <Link href="/" aria-label="Sambhal home" className="text-foreground">
+          <SambhalLogo uid="sl-pricing" className="h-7 w-auto" />
         </Link>
         <div className="flex gap-2">
           <Link href="/login" className="rounded-md border border-[var(--border)] bg-white px-4 py-2 text-sm">

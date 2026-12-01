@@ -1,17 +1,11 @@
 import Link from "next/link";
+import { SambhalLogo } from "@/components/brand/sambhal-logo";
 import { DEMO_BOOKING_URL } from "./site-config";
 import { MobileMenu } from "./mobile-menu";
 import { NAV_LINKS } from "./nav-links";
 
-export function Wordmark({ className = "" }: { className?: string }) {
-  return (
-    <span className={`inline-flex items-center gap-2 ${className}`}>
-      <span className="mk-display-font grid h-7 w-7 place-items-center rounded-[9px] bg-[var(--mk-blue)] text-[15px] font-bold text-white">
-        S
-      </span>
-      <span className="mk-display-font text-[1.3rem] font-semibold tracking-[-0.03em] text-[var(--mk-ink)]">Sambhal</span>
-    </span>
-  );
+export function Wordmark({ className = "", uid = "sl-head" }: { className?: string; uid?: string }) {
+  return <SambhalLogo uid={uid} className={`h-7 w-auto text-[var(--mk-ink)] ${className}`} />;
 }
 
 export function SiteHeader() {

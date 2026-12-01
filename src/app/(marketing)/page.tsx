@@ -439,7 +439,7 @@ export default function HomePage() {
       <footer className="overflow-hidden">
         <div className="mx-auto flex max-w-[1120px] flex-col gap-8 px-5 pb-6 pt-14 md:flex-row md:items-start md:justify-between">
           <div>
-            <Wordmark />
+            <Wordmark uid="sl-foot" />
             <p className="mt-3 max-w-[18rem] text-[0.9rem] text-[var(--mk-soft)]">Every property, every next step.</p>
             <a href={`mailto:${CONTACT_EMAIL}`} className="mk-link mt-3 inline-block text-[0.9rem]">
               {CONTACT_EMAIL}
@@ -461,7 +461,7 @@ export default function HomePage() {
             aria-hidden="true"
             className="mk-display-font select-none bg-gradient-to-b from-[#dfe3ea] to-transparent bg-clip-text text-center text-[24vw] font-bold leading-[0.8] tracking-[-0.06em] text-transparent lg:text-[270px]"
           >
-            Sambhal
+            sambhal
           </p>
           <p className="border-t border-[var(--mk-line)] py-5 text-[0.8rem] text-[var(--mk-faint)]">© {new Date().getFullYear()} Sambhal</p>
         </div>

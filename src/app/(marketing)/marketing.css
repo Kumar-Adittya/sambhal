@@ -700,3 +700,42 @@
 .mk section[id] {
   scroll-margin-top: 88px;
 }
+
+/* Brand logo motion (Ghar bubble): a soft pop on load, dots "type" on hover. */
+.sl-logo .sl-body,
+.sl-logo .sl-dots circle {
+  transform-box: fill-box;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sl-logo .sl-body {
+    transform-origin: 20% 95%;
+    animation: sl-pop 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  .sl-logo .sl-dots circle {
+    transform-origin: center;
+    animation: sl-dot-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  .sl-logo .sl-dots circle:nth-child(1) { animation-delay: 0.4s; }
+  .sl-logo .sl-dots circle:nth-child(2) { animation-delay: 0.52s; }
+  .sl-logo .sl-dots circle:nth-child(3) { animation-delay: 0.64s; }
+  a:hover > .sl-logo .sl-dots circle,
+  a:focus-visible > .sl-logo .sl-dots circle {
+    animation: sl-typing 0.9s ease-in-out;
+  }
+  a:hover > .sl-logo .sl-dots circle:nth-child(2),
+  a:focus-visible > .sl-logo .sl-dots circle:nth-child(2) { animation-delay: 0.12s; }
+  a:hover > .sl-logo .sl-dots circle:nth-child(3),
+  a:focus-visible > .sl-logo .sl-dots circle:nth-child(3) { animation-delay: 0.24s; }
+}
+@keyframes sl-pop {
+  from { transform: scale(0.6) rotate(-8deg); opacity: 0; }
+  to { transform: scale(1) rotate(0); opacity: 1; }
+}
+@keyframes sl-dot-in {
+  from { transform: scale(0); }
+  to { transform: scale(1); }
+}
+@keyframes sl-typing {
+  0%, 60%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-7px); }
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SambhalLogo } from "@/components/brand/sambhal-logo";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -102,8 +103,8 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen bg-[var(--background)] px-4 py-10 md:py-16">
       <div className="mb-8 text-center">
-        <Link href="/" className="text-xl font-semibold tracking-tight text-foreground">
-          Sambhal
+        <Link href="/" aria-label="Sambhal home" className="inline-block text-foreground">
+          <SambhalLogo uid="sl-login" className="h-8 w-auto" />
         </Link>
       </div>
       <Suspense fallback={<p className="text-center text-sm text-[var(--muted-foreground)]">Loading…</p>}>
