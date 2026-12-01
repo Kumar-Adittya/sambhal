@@ -1,20 +1,21 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
-import { PlanDrawing } from "@/components/marketing/plan-drawing";
+import { HeroFlow } from "@/components/marketing/hero-flow";
 import { SiteHeader, Wordmark } from "@/components/marketing/site-header";
 import { TourVideoButton } from "@/components/marketing/tour-video";
 import {
-  CONTACT_EMAIL,
-  DEMO_BOOKING_URL,
-  DEMO_MICROSITES,
-  PRODUCT_TOUR,
-  SITE_URL,
-} from "@/components/marketing/site-config";
+  EnquiriesVignette,
+  InventoryVignette,
+  NextCallVignette,
+  ShareVignette,
+  TeamVignette,
+  VisitsVignette,
+} from "@/components/marketing/vignettes";
+import { CONTACT_EMAIL, DEMO_BOOKING_URL, PRODUCT_TOUR, SITE_URL } from "@/components/marketing/site-config";
 
 const TITLE = "Sambhal: listings, enquiries and site visits for property dealers";
 const DESCRIPTION =
-  "Sambhal helps property dealers and agents in India keep listings, buyer enquiries, callbacks and site visits in one place, and share properties through a branded microsite.";
+  "Sambhal helps property dealers and agents in India keep every listing, enquiry, callback and site visit in one place.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -28,288 +29,142 @@ export const metadata: Metadata = {
     title: TITLE,
     description: DESCRIPTION,
     locale: "en_IN",
-    images: [
-      {
-        url: "/marketing/og.png",
-        width: 1200,
-        height: 630,
-        alt: "Sambhal dealer dashboard showing new leads, follow-ups and upcoming site visits",
-      },
-    ],
+    images: [{ url: "/marketing/og.png", width: 1200, height: 630, alt: "Sambhal: keep every property and enquiry close at hand" }],
   },
-  twitter: {
-    card: "summary_large_image",
-    title: TITLE,
-    description: DESCRIPTION,
-    images: ["/marketing/og.png"],
-  },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/marketing/og.png"] },
 };
 
 /* ---------------------------------------------------------------- content */
 
-const VALUES = [
-  {
-    title: "Keep listings and projects organised",
-    body: "Every flat, villa, plot and office with its price, status and project, in one inventory.",
-  },
-  {
-    title: "See new enquiries and who needs a call",
-    body: "Fresh leads arrive with their source, and the ones nobody has called back stay on top.",
-  },
-  {
-    title: "Coordinate callbacks, visits and handoffs",
-    body: "Book a site visit, note how it went, and pass the buyer to the right agent.",
-  },
-  {
-    title: "Share properties that look ready",
-    body: "Send a microsite link, brochure, quotation or comparison while the buyer is still interested.",
-  },
+const FEATURES = [
+  { n: "01", title: "List once", body: "Every flat, villa and office, with price and status.", Ill: InventoryVignette, wide: false },
+  { n: "02", title: "Every enquiry, one list", body: "Portals, WhatsApp, Meta, QR boards. Each with its source.", Ill: EnquiriesVignette, wide: true },
+  { n: "03", title: "Know who to call", body: "Callbacks and new leads, in order, every morning.", Ill: NextCallVignette, wide: true },
+  { n: "04", title: "Book the visit", body: "Slots, reminders and how it went.", Ill: VisitsVignette, wide: false },
+  { n: "05", title: "Share in a tap", body: "Your microsite, brochures, quotes and QR posters.", Ill: ShareVignette, wide: false },
+  { n: "06", title: "Hand off cleanly", body: "Give each buyer to the right agent.", Ill: TeamVignette, wide: true },
 ];
 
-const STEPS = [
-  {
-    n: "01",
-    title: "Organise your inventory",
-    body: "Add listings one at a time or import a CSV after checking a preview. Each listing keeps its price, availability, location and photos. Group them under brands and projects, so a Bandra resale never gets mixed up with a new launch in Pune.",
-    points: ["Sale and rent listings", "CSV import with preview, and export", "Brands and projects on Growth and above"],
-    image: { src: "/marketing/properties.webp", alt: "Inventory screen listing five properties in Mumbai with code, location, price in rupees and availability status" },
-  },
-  {
-    n: "02",
-    title: "Track every enquiry",
-    body: "Enquiries from your microsite, QR posters, WhatsApp, Meta lead forms and property portals land in one list, each with its source. Open a lead to see its requirement, stage, agent and a timeline of everything that has happened.",
-    points: ["Stages from New to Converted", "Source and agent on every lead", "Search by name, mobile or locality"],
-    image: { src: "/marketing/leads.webp", alt: "Leads screen showing enquiries grouped by portal and agent, with stage, source and assigned agent for each buyer" },
-  },
-  {
-    n: "03",
-    title: "Take the next action",
-    body: "Smart follow-ups puts today's callbacks and uncontacted enquiries at the top, in order of priority. The order comes from activity in your own CRM, not from a guess about buyer intent. Book the visit, log the outcome and move on.",
-    points: ["Callbacks with a preferred time", "Site visit calendar with outcomes", "Agent assignment and queueing"],
-    image: { src: "/marketing/follow-ups.webp", alt: "Smart follow-ups screen with today's callback and a list of uncontacted enquiries, each with a priority band" },
-  },
-  {
-    n: "04",
-    title: "Share a property",
-    body: "Publish a microsite with your name, colours and listings, in one of three templates. Send buyers a link, a brochure, a quotation or a side-by-side comparison. Enquiries from any of them come back to your lead list.",
-    points: ["Branded microsite on every plan", "Quotations, brochures and comparisons", "QR posters for boards and visiting cards"],
-    image: { src: "/marketing/microsite-editor.webp", alt: "Microsite editor with template choices, brand colours and a live preview of the dealer's public site" },
-  },
+const AUDIENCES = [
+  { title: "Solo agents", body: "Your listings and callbacks, out of the notebook.", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8a7 7 0 0 1 14 0" },
+  { title: "Small teams", body: "One pool of buyers. Nobody calls twice.", icon: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm7-1a3 3 0 1 0 0-6M3 20a6 6 0 0 1 12 0m2-6a5 5 0 0 1 4 6" },
+  { title: "Multi-project agencies", body: "Brands and projects kept apart, under one login.", icon: "M4 20V8l6-4v16M10 20V10l10-3v13M3 20h18M14 12h2m-2 4h2" },
 ];
 
-const USE_CASES = [
-  {
-    title: "Solo agents",
-    lead: "You are the sales team, the back office and often the driver too.",
-    body: "Keep your listings, callbacks and visit times in one place instead of a notebook and three chat apps. Your microsite carries your name and number, so buyers know who they are dealing with.",
-    points: ["Your own microsite and QR posters", "A daily list of who to call", "Quotations and visit booking on Growth"],
-  },
-  {
-    title: "Small dealer teams",
-    lead: "A few people, one pool of buyers.",
-    body: "Assign each enquiry to an agent, see who has followed up, and stop two people calling the same buyer. When nobody is free, new work waits in a queue instead of getting lost.",
-    points: ["Agent assignment and routing on Growth", "One timeline per buyer", "Visit outcomes everyone can see"],
-  },
-  {
-    title: "Agencies with several brands or projects",
-    lead: "Different projects, different buyers, one account.",
-    body: "Keep each brand and project separate, with its own inventory and lead attribution, while you still see the whole business from one login.",
-    points: ["Brands, projects and properties", "Lead source by project", "Reports across the business"],
-  },
-];
-
-const FEATURE_GROUPS = [
-  {
-    title: "Leads, follow-ups and visits",
-    body: "A lead pipeline with operational stages, callbacks with a preferred time, and a site visit calendar where you mark each visit completed, no-show or cancelled.",
-    image: { src: "/marketing/visits.webp", alt: "Site visits screen with a December calendar and a visit booked for 8:30 am at a Juhu villa" },
-  },
-  {
-    title: "Selling material",
-    body: "Quotations with templates, shareable brochures, two to four property comparisons, and QR posters for flyers, boards and visiting cards that open the right page.",
-    image: { src: "/marketing/qr.webp", alt: "QR codes screen listing property, microsite and visiting card codes with their scans and enquiries" },
-  },
-  {
-    title: "WhatsApp inbox",
-    body: "Every WhatsApp conversation in one inbox, with labels and status. An agent can take over from automated replies and hand back. Needs your WhatsApp Business number connected.",
-    image: { src: "/marketing/inbox.webp", alt: "WhatsApp inbox showing a buyer asking for a 3BHK near Bandra and a reply offering two matching listings" },
-  },
-  {
-    title: "Reports",
-    body: "An overall report for leads, visits, quotations and QR scans, plus custom reports you can extract as CSV or Excel.",
-    image: { src: "/marketing/reports.webp", alt: "Reports screen with conversion rate, total leads, visits, QR scans and other counts" },
-  },
+const COMPARE = [
+  "Every enquiry in one list",
+  "Today's calls, in order",
+  "Visit outcomes on record",
+  "Branded microsite and brochures",
+  "Buyers assigned to agents",
 ];
 
 type Status = "available" | "setup" | "progress";
-const STATUS_LABEL: Record<Status, string> = {
-  available: "Available",
-  setup: "Requires setup",
-  progress: "In progress",
-};
-
-const INTEGRATIONS: { name: string; status: Status; body: string; plan: string }[] = [
-  {
-    name: "Microsite and QR enquiries",
-    status: "available",
-    body: "Enquiries from your Sambhal microsite and QR posters become leads with their source attached. No outside account needed.",
-    plan: "All plans",
-  },
-  {
-    name: "WhatsApp inbox and human takeover",
-    status: "setup",
-    body: "Connect your WhatsApp Business number through Meta's Cloud API. Conversations land in the Sambhal inbox, and an agent can take over from automated replies at any point. Production messaging needs a Meta WhatsApp Business app and Meta's approval.",
-    plan: "Growth and above",
-  },
-  {
-    name: "WhatsApp property replies",
-    status: "setup",
-    body: "Automated answers drawn from your own listings and projects. Prices always come from your inventory, never invented. Works once your WhatsApp number is connected.",
-    plan: "Growth and above",
-  },
-  {
-    name: "WhatsApp campaigns",
-    status: "setup",
-    body: "Send approved message templates to a chosen list of leads. Opt-outs and consent are checked before anything is sent.",
-    plan: "Growth and above",
-  },
-  {
-    name: "Meta lead forms into your CRM",
-    status: "setup",
-    body: "Leads from Facebook and Instagram lead forms arrive in Sambhal with the campaign and ad they came from. Needs your Meta business account connected.",
-    plan: "Growth and above",
-  },
-  {
-    name: "Meta ad campaigns from Sambhal",
-    status: "progress",
-    body: "Create and manage Facebook and Instagram campaigns with India's housing ad rules applied. Live use on paid ad accounts is still being completed and needs Meta's app review. Meta bills your own ad account directly.",
-    plan: "Growth and above",
-  },
-  {
-    name: "Property portals: 99acres, Housing.com, Magicbricks, Justdial, NoBroker",
-    status: "progress",
-    body: "Listing distribution and lead import are built, but live publishing to each portal waits on their official partner APIs and verification.",
-    plan: "Business and above",
-  },
-];
-
-const TRUST_POINTS = [
-  {
-    title: "Your data stays in your account",
-    body: "Each agency has its own account. Listings, leads and conversations are scoped to it, and access across accounts is blocked on the server.",
-  },
-  {
-    title: "Connection keys are encrypted",
-    body: "WhatsApp, Meta and portal credentials are encrypted on the server and never sent to the browser.",
-  },
-  {
-    title: "Buyer consent is recorded",
-    body: "When a buyer sends an enquiry through your microsite or a lead form, their consent is recorded with it. Opt-outs are checked before WhatsApp messages go out.",
-  },
-  {
-    title: "Nothing unlocks on its own",
-    body: "Paid features switch on only after a payment is verified. A plan request by itself changes nothing.",
-  },
+const STATUS_LABEL: Record<Status, string> = { available: "Available", setup: "Requires setup", progress: "In progress" };
+const INTEGRATIONS: { name: string; mark: string; color: string; status: Status }[] = [
+  { name: "Microsite & QR", mark: "S", color: "#0b0d12", status: "available" },
+  { name: "WhatsApp inbox", mark: "W", color: "#1fa855", status: "setup" },
+  { name: "Meta lead forms", mark: "f", color: "#1877f2", status: "setup" },
+  { name: "Meta ad campaigns", mark: "f", color: "#1877f2", status: "progress" },
+  { name: "99acres, Housing.com & more", mark: "99", color: "#1e6fd9", status: "progress" },
 ];
 
 const PLANS = [
+  { name: "Starter", line: "CRM, inventory, microsite" },
+  { name: "Growth", line: "+ WhatsApp, visits, quotes, automations" },
+  { name: "Business", line: "+ Portals, bigger teams, reports" },
+  { name: "Enterprise", line: "Custom limits and integrations" },
+];
+
+const FAQS = [
   {
-    name: "Starter",
-    for: "One dealer desk getting organised",
-    items: ["Lead CRM and smart follow-ups", "Property inventory", "Branded microsite", "QR codes"],
+    q: "How do I get started?",
+    a: "Book a demo. We walk you through Sambhal with the kind of properties you sell, then set up your account.",
   },
   {
-    name: "Growth",
-    for: "Teams working WhatsApp and Meta leads",
-    items: [
-      "Everything in Starter",
-      "Site visits, quotations and lead assignment",
-      "WhatsApp inbox, replies and campaigns",
-      "Automations for follow-ups",
-      "Ads manager and Meta lead forms",
-      "Multiple brands, CSV import and all three microsite templates",
-    ],
+    q: "Is my buyers' data private?",
+    a: "Each agency has its own account, and access across accounts is blocked on the server. WhatsApp, Meta and portal keys are encrypted. Formal certifications are not complete yet.",
   },
   {
-    name: "Business",
-    for: "Larger teams and agencies",
-    items: ["Everything in Growth", "Property portal integrations", "Higher listing and agent limits", "Advanced reports"],
+    q: "Do I need WhatsApp Business?",
+    a: "Only for the WhatsApp inbox and campaigns. You connect your own WhatsApp Business number through Meta, and Meta approves production messaging.",
   },
   {
-    name: "Enterprise",
-    for: "Custom limits and integrations",
-    items: ["Limits set for your team", "Custom integrations", "Priority support"],
+    q: "Does it publish to 99acres or Housing.com?",
+    a: "Not yet. Portal listing publish is waiting on each portal's official partner API.",
+  },
+  {
+    q: "How do I pay?",
+    a: "UPI, bank transfer or cash. Features switch on once we verify the payment. Meta bills your ad spend to your own ad account.",
   },
 ];
 
 /* ------------------------------------------------------------- components */
 
-function ProductShot({
-  src,
-  alt,
-  priority = false,
-  sizes,
-  width = 1600,
-  height = 1131,
-}: {
-  src: string;
-  alt: string;
-  priority?: boolean;
-  sizes: string;
-  width?: number;
-  height?: number;
-}) {
+function Icon({ d, className = "" }: { d: string; className?: string }) {
   return (
-    <figure className="mk-frame">
-      <div className="mk-frame-bar" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </div>
-      <Image src={src} alt={alt} width={width} height={height} sizes={sizes} priority={priority} className="block h-auto w-full" />
-    </figure>
-  );
-}
-
-function StatusPill({ status }: { status: Status }) {
-  return <span className={`mk-status mk-status-${status}`}>{STATUS_LABEL[status]}</span>;
-}
-
-function Check() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="mt-[0.3rem] shrink-0 text-[var(--primary)]">
-      <path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="1.6" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+      <path d={d} />
     </svg>
   );
 }
 
-function SectionIntro({ eyebrow, title, children }: { eyebrow: string; title: string; children?: React.ReactNode }) {
+function Tick({ on = true }: { on?: boolean }) {
+  return on ? (
+    <span className="inline-grid h-6 w-6 place-items-center rounded-full bg-[var(--mk-blue)] text-white">
+      <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <path d="M2.5 6.5l2.2 2L9.5 3.5" />
+      </svg>
+      <span className="sr-only">Yes</span>
+    </span>
+  ) : (
+    <span className="inline-grid h-6 w-6 place-items-center rounded-full bg-[#eceff4] text-[var(--mk-faint)]">
+      <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+        <path d="M3 6h6" />
+      </svg>
+      <span className="sr-only">No</span>
+    </span>
+  );
+}
+
+function SectionHead({ tag, title, sub, id }: { tag: string; title: React.ReactNode; sub?: string; id: string }) {
   return (
-    <div className="max-w-[680px]">
-      <p className="mk-eyebrow">{eyebrow}</p>
-      <h2 className="mk-h2 mt-3">{title}</h2>
-      {children && <div className="mt-4 text-[1.06rem] text-[var(--mk-soft)]">{children}</div>}
+    <div className="mx-auto max-w-[760px] text-center">
+      <span className="mk-eyebrow">{tag}</span>
+      <h2 id={id} className="mk-h2 mt-4">
+        {title}
+      </h2>
+      {sub && <p className="mx-auto mt-4 max-w-[34rem] text-[1.05rem] text-[var(--mk-soft)]">{sub}</p>}
     </div>
+  );
+}
+
+const ICONS = {
+  home: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
+  chat: "M4 5h16v11H8l-4 4z",
+  bolt: "M13 2L4 14h7l-1 8 9-12h-7z",
+};
+
+function InlineIcon({ d }: { d: string }) {
+  return (
+    <span className="mk-inline-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d={d} />
+      </svg>
+    </span>
   );
 }
 
 /* ------------------------------------------------------------------- page */
 
 export default function HomePage() {
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    name: "Sambhal",
-    url: SITE_URL,
-    email: CONTACT_EMAIL,
-    description: DESCRIPTION,
-  };
+  const jsonLd = { "@context": "https://schema.org", "@type": "Organization", name: "Sambhal", url: SITE_URL, email: CONTACT_EMAIL, description: DESCRIPTION };
 
   return (
     <>
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-md focus:bg-white focus:px-4 focus:py-2 focus:shadow"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:shadow"
       >
         Skip to content
       </a>
@@ -317,450 +172,305 @@ export default function HomePage() {
 
       <main id="main">
         {/* Hero */}
-        <section className="relative overflow-hidden border-b border-[var(--mk-line)]" aria-labelledby="hero-title">
-          <PlanDrawing className="pointer-events-none absolute -right-40 -top-24 hidden w-[820px] opacity-50 lg:block" />
-          <div className="relative mx-auto grid max-w-[1200px] gap-12 px-5 pb-12 pt-14 md:px-8 lg:grid-cols-[0.92fr_1.08fr] lg:items-center lg:gap-14 lg:pb-14 lg:pt-16">
-            <div>
-              <p className="mk-eyebrow">For property dealers and agents in India</p>
-              <h1 id="hero-title" className="mk-display mt-4 max-w-[14ch]">
-                Keep every property, enquiry and next step <em className="italic">close at hand.</em>
-              </h1>
-              <p className="mt-6 max-w-[34rem] text-[1.12rem] leading-relaxed text-[var(--mk-soft)]">
-                Sambhal is where your listings, buyer enquiries, callbacks and site visits live together. Open it in the
-                morning and you know who to call, what to show and where you need to be.
-              </p>
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                <a href={DEMO_BOOKING_URL} className="mk-btn mk-btn-primary">
-                  Book a demo
-                </a>
-                <TourVideoButton className="mk-btn mk-btn-quiet">
-                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                    <path d="M3 1.8v10.4L12 7z" fill="currentColor" />
+        <section className="relative overflow-hidden pb-0 pt-14 md:pt-20" aria-labelledby="hero-title">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute left-1/2 top-[38%] h-[520px] w-[1100px] -translate-x-1/2 rounded-[50%] bg-[radial-gradient(closest-side,rgba(31,79,209,0.10),transparent)]"
+          />
+          <div className="relative mx-auto max-w-[1120px] px-5 text-center">
+            <span className="mk-pill">
+              <span className="mk-pill-dot">
+                <Icon d={ICONS.home} className="h-3 w-3" />
+              </span>
+              Built for property dealers in India
+            </span>
+            <h1 id="hero-title" className="mk-hero-title mx-auto mt-6 max-w-[16ch] lg:max-w-none">
+              <span className="lg:whitespace-nowrap">
+                Every <InlineIcon d={ICONS.home} /> property and <InlineIcon d={ICONS.chat} /> enquiry,
+              </span>{" "}
+              <br className="hidden sm:block" />
+              <span className="mk-accent">close at hand.</span>
+            </h1>
+            <p className="mx-auto mt-6 max-w-[30rem] text-[1.1rem] text-[var(--mk-soft)]">
+              Listings, leads, follow-ups and site visits for your desk, in one calm place.
+            </p>
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              <a href={DEMO_BOOKING_URL} className="mk-btn mk-btn-primary">
+                Book a demo
+                <Icon d="M5 12h14m-5-5l5 5-5 5" className="h-4 w-4" />
+              </a>
+              <TourVideoButton className="mk-btn mk-btn-quiet">
+                <span className="grid h-6 w-6 place-items-center rounded-full bg-[var(--mk-blue-soft)] text-[var(--mk-blue)]">
+                  <svg width="9" height="10" viewBox="0 0 9 10" aria-hidden="true">
+                    <path d="M0 0l9 5-9 5z" fill="currentColor" />
                   </svg>
-                  Watch the product tour
-                  <span className="text-[var(--mk-soft)]">· {PRODUCT_TOUR.duration}</span>
-                </TourVideoButton>
-              </div>
-              <p className="mt-5 text-[0.92rem] text-[var(--mk-soft)]">
-                Ready to set up?{" "}
-                <Link href="/register" className="mk-link">
-                  Create your agency account
-                </Link>
-                .
-              </p>
-            </div>
-
-            <div>
-              <ProductShot
-                src="/marketing/dashboard.webp"
-                width={1800}
-                height={1125}
-                priority
-                sizes="(min-width: 1200px) 640px, (min-width: 1024px) 54vw, 100vw"
-                alt="Sambhal dashboard for a demo agency: six new leads not yet contacted, a lead inflow chart, open pipeline of ₹28.86 crore and an upcoming site visit"
-              />
-              <p className="mt-3 text-[0.82rem] text-[var(--mk-soft)]">
-                The demo workspace. Agencies, buyers and listings shown are fictional.
-              </p>
+                </span>
+                Watch the tour
+                <span className="text-[var(--mk-faint)]">{PRODUCT_TOUR.duration}</span>
+              </TourVideoButton>
             </div>
           </div>
 
-          {/* Four value propositions */}
-          <div className="relative border-t border-[var(--mk-line)] bg-white">
-            <ul className="mx-auto grid max-w-[1200px] gap-px px-5 sm:grid-cols-2 md:px-8 lg:grid-cols-4">
-              {VALUES.map((v, i) => (
-                <li key={v.title} className={`py-7 lg:px-6 ${i === 0 ? "lg:pl-0" : "lg:border-l lg:border-[var(--mk-line)]"}`}>
-                  <h2 className="mk-sans-heading text-[1rem] font-semibold leading-snug">{v.title}</h2>
-                  <p className="mt-2 text-[0.94rem] leading-relaxed text-[var(--mk-soft)]">{v.body}</p>
+          <div className="relative mx-auto mt-10 max-w-[1120px] px-3 md:mt-6 md:px-5">
+            <HeroFlow />
+            <p className="sr-only">
+              Illustration: enquiries from 99acres, Housing.com, WhatsApp, Meta lead forms, your microsite and QR boards flow
+              into Sambhal and come out as clear next steps, such as a new lead, a callback due today and a booked site visit.
+            </p>
+          </div>
+        </section>
+
+        {/* Features as a workflow */}
+        <section id="product" className="pb-20 pt-12 md:pb-28 md:pt-16" aria-labelledby="product-title">
+          <div className="mx-auto max-w-[1120px] px-5">
+            <SectionHead
+              id="product-title"
+              tag="Product"
+              title={
+                <>
+                  Your whole day, <span className="mk-accent">in six moves</span>
+                </>
+              }
+              sub="From a new listing to a booked visit, without the chasing."
+            />
+            <ul className="mt-14 grid gap-4 md:grid-cols-3">
+              {FEATURES.map(({ n, title, body, Ill, wide }) => (
+                <li key={n} className={`mk-card flex flex-col p-3 ${wide ? "md:col-span-2" : ""}`}>
+                  <Ill />
+                  <div className="flex items-start gap-3 px-2 pb-2 pt-4">
+                    <span className="mk-display-font pt-[3px] text-[0.8rem] font-semibold text-[var(--mk-blue)]">{n}</span>
+                    <div>
+                      <h3 className="text-[1.2rem] leading-tight">{title}</h3>
+                      <p className="mt-1 text-[0.94rem] text-[var(--mk-soft)]">{body}</p>
+                    </div>
+                  </div>
                 </li>
               ))}
             </ul>
           </div>
         </section>
 
-        {/* Walkthrough */}
-        <section id="product" className="mk-paper py-20 md:py-28" aria-labelledby="product-title">
-          <div className="mx-auto max-w-[1200px] px-5 md:px-8">
-            <div className="max-w-[680px]">
-              <p className="mk-eyebrow">How it works</p>
-              <h2 id="product-title" className="mk-h2 mt-3">
-                From a new listing to a booked visit
-              </h2>
-              <p className="mt-4 text-[1.06rem] text-[var(--mk-soft)]">
-                Most dealers already have the work figured out. What goes wrong is the handover: an enquiry nobody called
-                back, a visit nobody confirmed. Sambhal follows the way the work already moves.
-              </p>
-            </div>
-
-            <ol className="mt-16 space-y-20 md:space-y-28">
-              {STEPS.map((s, i) => (
-                <li key={s.n} className="grid gap-8 lg:grid-cols-12 lg:items-center lg:gap-12">
-                  <div className={`lg:col-span-5 ${i % 2 === 1 ? "lg:order-2" : ""}`}>
-                    <p className="mk-serif text-[1.1rem] text-[var(--primary)]">{s.n}</p>
-                    <h3 className="mt-2 text-[1.85rem] leading-tight">{s.title}</h3>
-                    <p className="mt-4 text-[var(--mk-soft)]">{s.body}</p>
-                    <ul className="mt-5 space-y-2 text-[0.95rem]">
-                      {s.points.map((p) => (
-                        <li key={p} className="flex gap-2.5">
-                          <Check />
-                          <span>{p}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                  <div className={`lg:col-span-7 ${i % 2 === 1 ? "lg:order-1" : ""}`}>
-                    <ProductShot src={s.image.src} alt={s.image.alt} sizes="(min-width: 1200px) 680px, (min-width: 1024px) 56vw, 100vw" />
-                  </div>
+        {/* Who it's for */}
+        <section id="solutions" className="pb-20 md:pb-28" aria-labelledby="solutions-title">
+          <div className="mx-auto max-w-[1120px] px-5">
+            <SectionHead id="solutions-title" tag="Solutions" title={<>Made for how dealers <span className="mk-accent">really work</span></>} />
+            <ul className="mt-12 grid gap-4 md:grid-cols-3">
+              {AUDIENCES.map((a) => (
+                <li key={a.title} className="mk-card p-7">
+                  <span className="grid h-11 w-11 place-items-center rounded-xl bg-[var(--mk-blue-soft)] text-[var(--mk-blue)]">
+                    <Icon d={a.icon} className="h-5 w-5" />
+                  </span>
+                  <h3 className="mt-6 text-[1.35rem] leading-tight">{a.title}</h3>
+                  <p className="mt-2 text-[var(--mk-soft)]">{a.body}</p>
                 </li>
               ))}
-            </ol>
+            </ul>
           </div>
         </section>
 
-        {/* Use cases */}
-        <section id="solutions" className="py-20 md:py-28" aria-labelledby="solutions-title">
-          <div className="mx-auto max-w-[1200px] px-5 md:px-8">
-            <div className="max-w-[680px]">
-              <p className="mk-eyebrow">Who it&apos;s for</p>
-              <h2 id="solutions-title" className="mk-h2 mt-3">
-                Built around how dealers actually work
+        {/* Comparison */}
+        <section className="bg-white py-20 md:py-28" aria-labelledby="compare-title">
+          <div className="mx-auto grid max-w-[1120px] items-center gap-12 px-5 lg:grid-cols-[1fr_1.15fr]">
+            <div>
+              <span className="mk-eyebrow">Why switch</span>
+              <h2 id="compare-title" className="mk-h2 mt-4 max-w-[13ch]">
+                The notebook did its best.
               </h2>
+              <p className="mt-4 max-w-[26rem] text-[1.05rem] text-[var(--mk-soft)]">
+                Diaries, chat threads and spreadsheets lose buyers between them. Sambhal keeps the thread.
+              </p>
+              <a href={DEMO_BOOKING_URL} className="mk-btn mk-btn-primary mt-8">
+                Book a demo
+              </a>
             </div>
-            <div className="mt-12 grid gap-10 md:grid-cols-3 md:gap-8">
-              {USE_CASES.map((u) => (
-                <article key={u.title} className="border-t border-[var(--mk-ink)] pt-6">
-                  <h3 className="text-[1.6rem] leading-tight">{u.title}</h3>
-                  <p className="mt-3 font-medium">{u.lead}</p>
-                  <p className="mt-3 text-[0.98rem] text-[var(--mk-soft)]">{u.body}</p>
-                  <ul className="mt-5 space-y-2 text-[0.94rem]">
-                    {u.points.map((p) => (
-                      <li key={p} className="flex gap-2.5">
-                        <Check />
-                        <span>{p}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </article>
-              ))}
+            <div className="mk-card overflow-hidden p-2">
+              <table className="w-full text-left text-[0.95rem]">
+                <caption className="sr-only">Sambhal compared with notebooks, chat apps and spreadsheets</caption>
+                <thead>
+                  <tr className="text-[0.8rem] text-[var(--mk-soft)]">
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      <span className="sr-only">Task</span>
+                    </th>
+                    <th scope="col" className="w-[26%] px-2 py-3 text-center font-medium">
+                      Notebook &amp; chats
+                    </th>
+                    <th scope="col" className="w-[24%] rounded-t-xl bg-[var(--mk-blue)] px-2 py-3 text-center font-semibold text-white">
+                      Sambhal
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {COMPARE.map((row, i) => (
+                    <tr key={row} className="border-t border-[var(--mk-line)]">
+                      <th scope="row" className="px-4 py-3.5 font-medium">
+                        {row}
+                      </th>
+                      <td className="px-2 text-center">
+                        <Tick on={false} />
+                      </td>
+                      <td className={`bg-[#f3f6ff] px-2 text-center ${i === COMPARE.length - 1 ? "rounded-b-xl" : ""}`}>
+                        <Tick />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          </div>
-        </section>
-
-        {/* Feature groups */}
-        <section id="features" className="border-t border-[var(--mk-line)] py-20 md:py-28" aria-labelledby="features-title">
-          <div className="mx-auto max-w-[1200px] px-5 md:px-8">
-            <div className="max-w-[680px]">
-              <p className="mk-eyebrow">What&apos;s inside</p>
-              <h2 id="features-title" className="mk-h2 mt-3">
-                The day-to-day, in four parts
-              </h2>
-            </div>
-            <div className="mt-12 grid gap-x-10 gap-y-16 md:grid-cols-2">
-              {FEATURE_GROUPS.map((f) => (
-                <article key={f.title}>
-                  <ProductShot src={f.image.src} alt={f.image.alt} height={1000} sizes="(min-width: 1200px) 560px, (min-width: 768px) 46vw, 100vw" />
-                  <h3 className="mk-sans-heading mt-6 text-[1.12rem]">{f.title}</h3>
-                  <p className="mt-2 max-w-[34rem] text-[0.98rem] text-[var(--mk-soft)]">{f.body}</p>
-                </article>
-              ))}
-            </div>
-            <p className="mt-14 max-w-[680px] text-[0.98rem] text-[var(--mk-soft)]">
-              Also included: brands and projects, CSV import and export for inventory, and rule-based automations for
-              follow-ups. Which modules you see depends on your plan.
-            </p>
           </div>
         </section>
 
         {/* Integrations */}
-        <section id="integrations" className="mk-paper py-20 md:py-28" aria-labelledby="integrations-title">
-          <div className="mx-auto max-w-[1200px] px-5 md:px-8">
-            <div className="grid gap-10 lg:grid-cols-12">
-              <div className="lg:col-span-4">
-                <p className="mk-eyebrow">WhatsApp, Meta and portals</p>
-                <h2 id="integrations-title" className="mk-h2 mt-3">
-                  Where each connection stands today
-                </h2>
-                <p className="mt-4 text-[var(--mk-soft)]">
-                  These connections depend on your plan, your own accounts with Meta and the portals, and their approval. We
-                  would rather tell you plainly what is ready.
-                </p>
-                <dl className="mt-8 space-y-3 text-[0.92rem]">
-                  <div className="flex items-start gap-3">
-                    <dt className="shrink-0">
-                      <StatusPill status="available" />
-                    </dt>
-                    <dd className="text-[var(--mk-soft)]">Works in Sambhal today.</dd>
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <dt className="shrink-0">
-                      <StatusPill status="setup" />
-                    </dt>
-                    <dd className="text-[var(--mk-soft)]">Built. Needs your account connected and, in some cases, Meta&apos;s approval.</dd>
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <dt className="shrink-0">
-                      <StatusPill status="progress" />
-                    </dt>
-                    <dd className="text-[var(--mk-soft)]">Partly built. Waiting on partner APIs, approval or live testing.</dd>
-                  </div>
-                </dl>
-              </div>
-
-              <div className="lg:col-span-8">
-                <ul className="divide-y divide-[var(--mk-line)] rounded-xl border border-[var(--mk-line)] bg-white">
-                  {INTEGRATIONS.map((it) => (
-                    <li key={it.name} className="grid gap-3 p-5 sm:grid-cols-[1fr_auto] sm:gap-6 md:p-6">
-                      <div>
-                        <h3 className="mk-sans-heading text-[1.02rem]">{it.name}</h3>
-                        <p className="mt-1.5 text-[0.94rem] text-[var(--mk-soft)]">{it.body}</p>
-                        <p className="mt-2 text-[0.82rem] text-[var(--mk-soft)]">Plan: {it.plan}</p>
-                      </div>
-                      <div className="sm:pt-0.5">
-                        <StatusPill status={it.status} />
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-5 rounded-lg border border-[#fde68a] bg-[#fffbeb] px-4 py-3 text-[0.92rem] text-[#78350f]">
-                  In the demo workspace, WhatsApp, Meta, portal and payment actions are simulated. Nothing is sent,
-                  published or charged.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Trust and privacy */}
-        <section id="trust" className="py-20 md:py-28" aria-labelledby="trust-title">
-          <div className="mx-auto max-w-[1200px] px-5 md:px-8">
-            <SectionIntro eyebrow="Trust and privacy" title="Your buyers' details are your business">
-              <p>Here is what Sambhal does with the data you put into it today.</p>
-            </SectionIntro>
-            <div className="mt-12 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
-              {TRUST_POINTS.map((t) => (
-                <div key={t.title}>
-                  <h3 className="mk-sans-heading text-[1rem]">{t.title}</h3>
-                  <p className="mt-2 text-[0.95rem] text-[var(--mk-soft)]">{t.body}</p>
-                </div>
+        <section id="integrations" className="py-20 md:py-28" aria-labelledby="integrations-title">
+          <div className="mx-auto max-w-[1120px] px-5">
+            <SectionHead
+              id="integrations-title"
+              tag="Connections"
+              title={<>Where your <span className="mk-accent">buyers already are</span></>}
+              sub="Honest status, today. Some need your own Meta or portal account."
+            />
+            <ul className="mx-auto mt-12 flex max-w-[940px] flex-wrap justify-center gap-3">
+              {INTEGRATIONS.map((it) => (
+                <li key={it.name} className="mk-card flex w-full items-center gap-3 rounded-2xl px-4 py-3.5 sm:w-[300px]">
+                  <span
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[12px] font-bold text-white"
+                    style={{ background: it.color }}
+                    aria-hidden="true"
+                  >
+                    {it.mark}
+                  </span>
+                  <span className="min-w-0 flex-1 text-[0.95rem] font-medium leading-tight">{it.name}</span>
+                  <span className={`mk-status mk-status-${it.status}`}>{STATUS_LABEL[it.status]}</span>
+                </li>
               ))}
-            </div>
-            <p className="mt-12 max-w-[720px] text-[0.95rem] text-[var(--mk-soft)]">
-              A full data protection review and formal certifications are not complete yet. We will list them here when
-              they are. Read our{" "}
-              <Link href="/privacy" className="mk-link">
-                privacy policy
-              </Link>{" "}
-              and{" "}
-              <Link href="/terms" className="mk-link">
-                terms of service
-              </Link>
-              .
+            </ul>
+            <p className="mt-6 text-center text-[0.85rem] text-[var(--mk-faint)]">
+              In demos, WhatsApp, Meta and portal actions are simulated. Nothing is sent or charged.
             </p>
           </div>
         </section>
 
         {/* Pricing */}
-        <section id="pricing" className="mk-paper py-20 md:py-28" aria-labelledby="pricing-title">
-          <div className="mx-auto max-w-[1200px] px-5 md:px-8">
-            <div className="flex flex-wrap items-end justify-between gap-6">
-              <div className="max-w-[640px]">
-                <p className="mk-eyebrow">Pricing</p>
-                <h2 id="pricing-title" className="mk-h2 mt-3">
-                  Plans that grow with your desk
-                </h2>
-                <p className="mt-4 text-[var(--mk-soft)]">
-                  Start with the basics and add WhatsApp, Meta and portal work when you need it. Current prices and limits
-                  are on the pricing page.
-                </p>
+        <section id="pricing" className="px-3 md:px-5" aria-labelledby="pricing-title">
+          <div className="mx-auto grid max-w-[1120px] gap-10 overflow-hidden rounded-[28px] bg-[var(--mk-blue)] p-8 text-white md:p-14 lg:grid-cols-[1fr_1.05fr] lg:items-center">
+            <div>
+              <span className="inline-block rounded-full bg-white/15 px-3 py-1 text-[0.76rem] font-medium">Pricing</span>
+              <h2 id="pricing-title" className="mk-h2 mt-4 max-w-[12ch] text-white">
+                Start small. Grow when you&apos;re ready.
+              </h2>
+              <p className="mt-4 max-w-[24rem] text-white/75">Four plans, from one desk to a full agency. Pay by UPI, bank or cash.</p>
+              <div className="mt-8 flex flex-wrap gap-3">
+                <a href={DEMO_BOOKING_URL} className="mk-btn bg-white text-[var(--mk-ink)] hover:bg-white/90">
+                  Book a demo
+                </a>
+                <Link href="/pricing" className="mk-btn border border-white/30 text-white hover:border-white/60">
+                  See prices
+                </Link>
               </div>
-              <Link href="/pricing" className="mk-btn mk-btn-quiet">
-                See current prices
-              </Link>
             </div>
-
-            <div className="mt-12 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-              {PLANS.map((p) => (
-                <article key={p.name} className="flex flex-col rounded-xl border border-[var(--mk-line)] bg-white p-6">
-                  <h3 className="text-[1.6rem] leading-none">{p.name}</h3>
-                  <p className="mt-2 text-[0.92rem] text-[var(--mk-soft)]">{p.for}</p>
-                  <ul className="mt-6 flex-1 space-y-2 text-[0.94rem]">
-                    {p.items.map((it) => (
-                      <li key={it} className="flex gap-2.5">
-                        <Check />
-                        <span>{it}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  {p.name === "Enterprise" ? (
-                    <a href={DEMO_BOOKING_URL} className="mk-btn mk-btn-quiet mt-8 w-full">
-                      Talk to us
-                    </a>
-                  ) : (
-                    <Link href="/pricing" className="mk-btn mk-btn-quiet mt-8 w-full">
-                      See price
-                    </Link>
-                  )}
-                </article>
+            <ul className="rounded-2xl bg-white p-2 text-[var(--mk-ink)] shadow-[0_30px_60px_-30px_rgba(0,0,0,0.5)]">
+              {PLANS.map((p, i) => (
+                <li key={p.name} className={`flex items-center justify-between gap-4 rounded-xl px-5 py-4 ${i === 1 ? "bg-[var(--mk-blue-soft)]" : ""}`}>
+                  <div>
+                    <p className="mk-display-font text-[1.15rem] font-semibold tracking-[-0.02em]">{p.name}</p>
+                    <p className="text-[0.88rem] text-[var(--mk-soft)]">{p.line}</p>
+                  </div>
+                  {i === 1 && <span className="mk-status mk-status-setup">Most teams</span>}
+                </li>
               ))}
-            </div>
-
-            <div className="mt-10 grid gap-6 text-[0.94rem] text-[var(--mk-soft)] md:grid-cols-2">
-              <p>
-                <span className="font-medium text-[var(--mk-ink)]">How payment works.</span> Request a plan from Billing
-                inside Sambhal and pay by UPI, bank transfer or cash. Features switch on once the payment is verified.
-                Online card and UPI checkout is available where it has been set up.
-              </p>
-              <p>
-                <span className="font-medium text-[var(--mk-ink)]">What you pay others directly.</span> Meta bills ad
-                spend to your own ad account, and WhatsApp messaging is billed by your provider. Sambhal does not collect
-                your ad budget.
-              </p>
-            </div>
+            </ul>
           </div>
         </section>
 
         {/* Customers */}
-        <section id="customers" className="py-20 md:py-28" aria-labelledby="customers-title">
-          <div className="mx-auto max-w-[1200px] px-5 md:px-8">
-            <div className="grid gap-10 lg:grid-cols-12">
-              <div className="lg:col-span-5">
-                <p className="mk-eyebrow">Customers</p>
-                <h2 id="customers-title" className="mk-h2 mt-3">
-                  Dealer stories, when they are ready
-                </h2>
-                <p className="mt-4 text-[var(--mk-soft)]">
-                  We will share stories from dealers using Sambhal once they have agreed to it. Until then, look around the
-                  demo microsites. The agencies, people and listings in them are made up for the demo.
-                </p>
-              </div>
-              <ul className="grid gap-3 lg:col-span-7">
-                {DEMO_MICROSITES.map((m) => (
-                  <li key={m.slug}>
-                    <Link
-                      href={`/site/${m.slug}`}
-                      className="group flex items-center justify-between gap-4 rounded-xl border border-[var(--mk-line)] px-5 py-4 transition-colors hover:border-[#c4c4cc]"
-                    >
-                      <span>
-                        <span className="mk-serif block text-[1.3rem] leading-tight">{m.name}</span>
-                        <span className="text-[0.88rem] text-[var(--mk-soft)]">
-                          {m.city} · {m.template} · Demo microsite
-                        </span>
-                      </span>
-                      <span className="shrink-0 whitespace-nowrap text-[0.9rem] text-[var(--primary)]">
-                        Open<span className="sr-only"> {m.name} demo microsite</span>
-                        <span aria-hidden="true" className="ml-1 inline-block transition-transform group-hover:translate-x-0.5">
-                          →
-                        </span>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
+        <section id="customers" className="py-20 md:py-24" aria-labelledby="customers-title">
+          <div className="mx-auto max-w-[1120px] px-5 text-center">
+            <span className="mk-eyebrow">Customers</span>
+            <h2 id="customers-title" className="mk-h2 mx-auto mt-4 max-w-[18ch]">
+              Your story could be the <span className="mk-accent">first one here.</span>
+            </h2>
+            <p className="mx-auto mt-4 max-w-[28rem] text-[var(--mk-soft)]">We are onboarding our first dealers now. Stories go up once they say yes.</p>
           </div>
         </section>
 
-        {/* Resources */}
-        <section id="resources" className="border-t border-[var(--mk-line)] py-20 md:py-24" aria-labelledby="resources-title">
-          <div className="mx-auto max-w-[1200px] px-5 md:px-8">
-            <SectionIntro eyebrow="Resources" title="See it for yourself" />
-            <div className="mt-10 grid gap-5 md:grid-cols-3">
-              <div className="flex flex-col rounded-xl border border-[var(--mk-line)] p-6">
-                <h3 className="mk-sans-heading text-[1.02rem]">Product tour</h3>
-                <p className="mt-2 flex-1 text-[0.94rem] text-[var(--mk-soft)]">
-                  A {PRODUCT_TOUR.duration} walk through the dashboard, leads, follow-ups, visits, inventory and microsite.
-                </p>
-                <TourVideoButton className="mk-link mt-5 self-start text-[0.94rem]">Watch the tour</TourVideoButton>
+        {/* Resources: tour + FAQ */}
+        <section id="resources" className="pb-20 md:pb-28" aria-labelledby="resources-title">
+          <div className="mx-auto grid max-w-[1120px] gap-10 px-5 lg:grid-cols-[0.8fr_1.2fr]">
+            <div>
+              <span className="mk-eyebrow">Resources</span>
+              <h2 id="resources-title" className="mk-h2 mt-4 max-w-[10ch]">
+                Questions, answered.
+              </h2>
+              <div className="mk-card mt-8 p-5">
+                <p className="font-medium">See it in {PRODUCT_TOUR.duration}</p>
+                <p className="mt-1 text-[0.9rem] text-[var(--mk-soft)]">The core of Sambhal, start to finish.</p>
+                <TourVideoButton className="mk-btn mk-btn-quiet mk-btn-sm mt-4">Watch the tour</TourVideoButton>
               </div>
-              <div className="flex flex-col rounded-xl border border-[var(--mk-line)] p-6">
-                <h3 className="mk-sans-heading text-[1.02rem]">Demo workspace</h3>
-                <p className="mt-2 flex-1 text-[0.94rem] text-[var(--mk-soft)]">
-                  Sign in with the demo dealer details shown on the login page and try it with sample data.
-                </p>
-                <Link href="/login" className="mk-link mt-5 self-start text-[0.94rem]">
-                  Open the demo login
-                </Link>
-              </div>
-              <div className="flex flex-col rounded-xl border border-dashed border-[#d4d4d8] p-6">
-                <h3 className="mk-sans-heading text-[1.02rem]">Guides for dealers</h3>
-                <p className="mt-2 flex-1 text-[0.94rem] text-[var(--mk-soft)]">
-                  Setup guides for microsites, WhatsApp and Meta are being written. Until they are published, ask us and
-                  we will walk you through it.
-                </p>
-                <a href={`mailto:${CONTACT_EMAIL}`} className="mk-link mt-5 self-start text-[0.94rem]">
-                  {CONTACT_EMAIL}
-                </a>
-              </div>
+            </div>
+            <div className="mk-card divide-y divide-[var(--mk-line)] px-6">
+              {FAQS.map((f) => (
+                <details key={f.q} className="mk-faq group py-1">
+                  <summary className="flex items-center justify-between gap-4 py-4 text-[1.02rem] font-medium">
+                    {f.q}
+                    <span className="mk-faq-plus grid h-7 w-7 shrink-0 place-items-center rounded-full border border-[var(--mk-line)] text-[var(--mk-soft)]" aria-hidden="true">
+                      <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="1.6">
+                        <path d="M6 1v10M1 6h10" />
+                      </svg>
+                    </span>
+                  </summary>
+                  <p className="pb-5 pr-10 text-[0.95rem] text-[var(--mk-soft)]">{f.a}</p>
+                </details>
+              ))}
             </div>
           </div>
         </section>
 
         {/* Closing CTA */}
-        <section className="relative overflow-hidden bg-[#0f1115] text-white" aria-labelledby="cta-title">
-          <div className="mx-auto grid max-w-[1200px] gap-8 px-5 py-20 md:px-8 md:py-24 lg:grid-cols-[1.3fr_1fr] lg:items-end">
-            <div>
-              <h2 id="cta-title" className="mk-h2 max-w-[24ch] text-white">
-                See Sambhal with the kind of properties you sell.
-              </h2>
-              <p className="mt-4 max-w-[34rem] text-[1.04rem] text-[#c4c4cc]">
-                Tell us a little about your business and we will show you how your listings, enquiries and visits would
-                look in Sambhal.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-3 lg:justify-end">
-              <a href={DEMO_BOOKING_URL} className="mk-btn mk-btn-primary">
-                Book a demo
-              </a>
-              <Link href="/register" className="mk-btn border border-[#3f3f46] text-white hover:border-[#71717a]">
-                Create account
-              </Link>
-            </div>
+        <section id="book-demo" className="px-3 pb-6 md:px-5" aria-labelledby="cta-title">
+          <div className="relative mx-auto max-w-[1120px] overflow-hidden rounded-[28px] bg-[var(--mk-ink)] px-8 py-16 text-center text-white md:py-24">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute left-1/2 top-0 h-[360px] w-[760px] -translate-x-1/2 -translate-y-1/2 rounded-[50%] bg-[radial-gradient(closest-side,rgba(31,79,209,0.55),transparent)]"
+            />
+            <h2 id="cta-title" className="mk-h2 relative mx-auto max-w-[16ch] text-white">
+              See Sambhal with your own listings.
+            </h2>
+            <p className="relative mx-auto mt-4 max-w-[26rem] text-white/70">A short call. We set up your account after.</p>
+            <a href={DEMO_BOOKING_URL} className="mk-btn mk-btn-blue relative mt-8">
+              Book a demo
+              <Icon d="M5 12h14m-5-5l5 5-5 5" className="h-4 w-4" />
+            </a>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-[var(--mk-line)] bg-white">
-        <div className="mx-auto grid max-w-[1200px] gap-10 px-5 py-14 md:grid-cols-[1.4fr_1fr_1fr_1fr] md:px-8">
+      <footer className="overflow-hidden">
+        <div className="mx-auto flex max-w-[1120px] flex-col gap-8 px-5 pb-6 pt-14 md:flex-row md:items-start md:justify-between">
           <div>
             <Wordmark />
-            <p className="mt-3 max-w-[22rem] text-[0.92rem] text-[var(--mk-soft)]">
-              Listings, enquiries, follow-ups and site visits for property dealers in India.
-            </p>
-            <p className="mt-4 text-[0.92rem]">
-              <a href={`mailto:${CONTACT_EMAIL}`} className="mk-link">
-                {CONTACT_EMAIL}
-              </a>
-            </p>
+            <p className="mt-3 max-w-[18rem] text-[0.9rem] text-[var(--mk-soft)]">Every property, every next step.</p>
+            <a href={`mailto:${CONTACT_EMAIL}`} className="mk-link mt-3 inline-block text-[0.9rem]">
+              {CONTACT_EMAIL}
+            </a>
           </div>
-          <nav aria-label="Product links">
-            <h2 className="mk-sans-heading text-[0.85rem] font-semibold">Product</h2>
-            <ul className="mt-3 space-y-2 text-[0.92rem] text-[var(--mk-soft)]">
-              <li><a href="#product" className="hover:text-[var(--mk-ink)]">How it works</a></li>
-              <li><a href="#solutions" className="hover:text-[var(--mk-ink)]">Who it&apos;s for</a></li>
-              <li><a href="#integrations" className="hover:text-[var(--mk-ink)]">Integrations</a></li>
-              <li><Link href="/pricing" className="hover:text-[var(--mk-ink)]">Pricing</Link></li>
-            </ul>
-          </nav>
-          <nav aria-label="Account links">
-            <h2 className="mk-sans-heading text-[0.85rem] font-semibold">Account</h2>
-            <ul className="mt-3 space-y-2 text-[0.92rem] text-[var(--mk-soft)]">
-              <li><Link href="/login" className="hover:text-[var(--mk-ink)]">Login</Link></li>
-              <li><Link href="/register" className="hover:text-[var(--mk-ink)]">Create account</Link></li>
-              <li><a href={DEMO_BOOKING_URL} className="hover:text-[var(--mk-ink)]">Book a demo</a></li>
-            </ul>
-          </nav>
-          <nav aria-label="Legal links">
-            <h2 className="mk-sans-heading text-[0.85rem] font-semibold">Legal</h2>
-            <ul className="mt-3 space-y-2 text-[0.92rem] text-[var(--mk-soft)]">
-              <li><Link href="/privacy" className="hover:text-[var(--mk-ink)]">Privacy policy</Link></li>
-              <li><Link href="/terms" className="hover:text-[var(--mk-ink)]">Terms of service</Link></li>
-            </ul>
+          <nav aria-label="Footer" className="grid grid-cols-2 gap-x-14 gap-y-2 text-[0.9rem] text-[var(--mk-soft)] sm:grid-cols-3">
+            <a href="#product" className="hover:text-[var(--mk-ink)]">Product</a>
+            <a href="#pricing" className="hover:text-[var(--mk-ink)]">Pricing</a>
+            <Link href="/privacy" className="hover:text-[var(--mk-ink)]">Privacy policy</Link>
+            <a href="#solutions" className="hover:text-[var(--mk-ink)]">Solutions</a>
+            <Link href="/login" className="hover:text-[var(--mk-ink)]">Login</Link>
+            <Link href="/terms" className="hover:text-[var(--mk-ink)]">Terms of service</Link>
+            <a href="#resources" className="hover:text-[var(--mk-ink)]">FAQ</a>
+            <a href={DEMO_BOOKING_URL} className="hover:text-[var(--mk-ink)]">Book a demo</a>
           </nav>
         </div>
-        <div className="border-t border-[var(--mk-line)]">
-          <p className="mx-auto max-w-[1200px] px-5 py-5 text-[0.82rem] text-[var(--mk-soft)] md:px-8">
-            © {new Date().getFullYear()} Sambhal
+        <div className="mx-auto max-w-[1120px] px-5">
+          <p
+            aria-hidden="true"
+            className="mk-display-font select-none bg-gradient-to-b from-[#dfe3ea] to-transparent bg-clip-text text-center text-[24vw] font-bold leading-[0.8] tracking-[-0.06em] text-transparent lg:text-[270px]"
+          >
+            Sambhal
           </p>
+          <p className="border-t border-[var(--mk-line)] py-5 text-[0.8rem] text-[var(--mk-faint)]">© {new Date().getFullYear()} Sambhal</p>
         </div>
       </footer>
 

@@ -42,11 +42,11 @@ export function TourVideoButton({ className, children }: Props) {
       >
         <div className="flex items-center justify-between gap-4 border-b border-[#eeeef0] px-5 py-3">
           <div>
-            <h2 id={titleId} className="text-[1.15rem] leading-tight">
+            <h2 id={titleId} className="text-[1.2rem] leading-tight">
               Sambhal product tour
             </h2>
             <p className="text-[0.82rem] text-[var(--mk-soft)]">
-              Recorded in the demo workspace with sample data. No sound. {PRODUCT_TOUR.duration}.
+              How Sambhal works, in {PRODUCT_TOUR.duration}.
             </p>
           </div>
           <button
@@ -60,7 +60,7 @@ export function TourVideoButton({ className, children }: Props) {
         </div>
         {open && (
           <video
-            className="block aspect-[8/5] w-full bg-[#f4f4f5]"
+            className="block aspect-video w-full bg-[#f4f4f5]"
             src={PRODUCT_TOUR.src}
             poster={PRODUCT_TOUR.poster}
             controls

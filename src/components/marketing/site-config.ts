@@ -18,12 +18,5 @@ export const DEMO_BOOKING_URL = process.env.NEXT_PUBLIC_DEMO_BOOKING_URL || demo
 export const PRODUCT_TOUR = {
   src: "/marketing/product-tour.mp4",
   poster: "/marketing/product-tour-poster.webp",
-  duration: "42 sec",
+  duration: "35 sec",
 };
-
-/** Demo tenants seeded in src/lib/seed.ts. Their agencies, listings and people are fictional. */
-export const DEMO_MICROSITES = [
-  { slug: "aura-estates", name: "Aura Estates", city: "Mumbai", template: "Luxury template" },
-  { slug: "nestfind", name: "NestFind Realty", city: "Pune", template: "Marketplace template" },
-  { slug: "sharma-properties", name: "Sharma Properties", city: "Delhi", template: "Professional template" },
-];

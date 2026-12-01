@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { RegisterForm } from "./register-form";
+import { DEMO_BOOKING_URL } from "@/components/marketing/site-config";
 
+// Accounts are set up after a demo, so the public sign-up form is not shown here.
 export default function RegisterPage() {
   return (
     <div className="min-h-screen bg-[var(--background)]">
@@ -13,12 +14,24 @@ export default function RegisterPage() {
         </Link>
       </header>
       <main className="mx-auto max-w-lg px-5 pb-16">
-        <h1 className="font-display text-3xl">Create your agency account</h1>
-        <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-          Each dealer gets a unique account. Demo dealers are unchanged.
-        </p>
-        <div className="mt-6 rounded-2xl border border-[var(--border)] bg-white p-5">
-          <RegisterForm />
+        <div className="mt-6 rounded-2xl border border-[var(--border)] bg-card p-6">
+          <h1 className="text-2xl font-semibold tracking-tight">Accounts start with a demo</h1>
+          <p className="mt-2 text-sm text-[var(--muted-foreground)]">
+            We set up each agency after a short call, so your listings and team are ready from day one.
+          </p>
+          <a
+            href={DEMO_BOOKING_URL}
+            className="mt-6 inline-flex h-10 items-center rounded-md bg-[var(--primary)] px-4 text-sm font-medium text-white"
+          >
+            Book a demo
+          </a>
+          <p className="mt-4 text-xs text-[var(--muted-foreground)]">
+            Already have an account?{" "}
+            <Link href="/login" className="underline">
+              Sign in
+            </Link>
+            .
+          </p>
         </div>
       </main>
     </div>

@@ -1,13 +1,12 @@
-import { IBM_Plex_Sans, Newsreader } from "next/font/google";
+import { Bricolage_Grotesque, IBM_Plex_Sans } from "next/font/google";
 import "./marketing.css";
 
 // Fonts are downloaded at build time and served from this app, so the page
 // makes no runtime requests to a font service.
-const newsreader = Newsreader({
+const bricolage = Bricolage_Grotesque({
   subsets: ["latin"],
-  style: ["normal", "italic"],
   axes: ["opsz"],
-  variable: "--font-newsreader",
+  variable: "--font-bricolage",
   display: "swap",
 });
 
@@ -19,5 +18,5 @@ const plex = IBM_Plex_Sans({
 });
 
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {
-  return <div className={`mk ${newsreader.variable} ${plex.variable}`}>{children}</div>;
+  return <div className={`mk ${bricolage.variable} ${plex.variable}`}>{children}</div>;
 }
