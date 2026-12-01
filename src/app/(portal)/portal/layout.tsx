@@ -74,17 +74,6 @@ export default async function PortalLayout({ children }: { children: React.React
           </div>
         </header>
         <main className="flex-1 px-4 py-6 md:px-6">
-          {account.is_demo ? (
-            <div
-              role="status"
-              className="mb-4 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-foreground"
-            >
-              <strong className="font-semibold">Demo tenant</strong>
-              {" — "}
-              Sample inventory and contacts are fictional. WhatsApp, Meta, portal publish, and
-              payments stay simulated. Do not use real customer data here.
-            </div>
-          ) : null}
           <Suspense fallback={<PortalLoading />}>{children}</Suspense>
         </main>
       </div>
