@@ -15,7 +15,9 @@ export type PortalConnectionStatus =
   | "not_connected"
   | "awaiting_credentials"
   | "pending_approval"
+  | "testing"
   | "connected"
+  | "partially_connected"
   | "error";
 
 export type PortalPublishStatus =
@@ -167,13 +169,17 @@ export function portalDisplayStatus(status: PortalConnectionStatus, mode: Portal
     case "demo_mode":
       return "Demo Mode";
     case "not_connected":
-      return "Not Connected";
+      return "Not Configured";
     case "awaiting_credentials":
-      return "Awaiting Credentials";
+      return "Credentials Required";
     case "pending_approval":
-      return "Pending Approval";
+      return "Awaiting Approval";
+    case "testing":
+      return "Testing";
     case "connected":
       return "Connected";
+    case "partially_connected":
+      return "Partially Connected";
     case "error":
       return "Failed";
     default:

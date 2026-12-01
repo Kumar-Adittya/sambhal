@@ -55,6 +55,11 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { href: "/portal/properties", label: "Properties", icon: Building2 },
       { href: "/portal/integrations", label: "Integrations", icon: Plug },
+      {
+        href: "/portal/integrations/onboarding",
+        label: "Portal onboarding",
+        icon: ClipboardList,
+      },
       { href: "/portal/distribution", label: "Distribution", icon: Share2 },
       { href: "/portal/quotations", label: "Quotations", icon: FileText },
       { href: "/portal/compare", label: "Comparisons", icon: GitCompare },

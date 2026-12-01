@@ -106,6 +106,7 @@ See [Database — Prisma & legacy SQL](#database--prisma--legacy-sql) and [`pris
 | Lead ingest fallback | `/api/portal/leads/ingest` | Authorized email/API/poll channel when portals lack webhooks |
 | Portal analytics | `/portal/portal-analytics` | Phase 4: KPIs, ranked portal comparison, charts. See `docs/PHASE4_PORTAL_ANALYTICS.md` |
 | Sync monitor | `/portal/sync-monitor` | Phase 4: connection health, job retry, webhook status |
+| Portal onboarding | `/portal/integrations/onboarding` | Phase 5: credentials, capability review, feeds, activate (never fake Connected). See `docs/PRODUCTION_READINESS.md` |
 | Leads CRM | `/portal/leads` | Pipeline, scoring, portal source filters, external IDs, duplicates |
 | WhatsApp Inbox | `/portal/inbox` | Conversations + reply UI |
 | Automations | `/portal/automations` | Standard rule catalog, explained executions |

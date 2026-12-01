@@ -80,10 +80,22 @@ See [`docs/PHASE4_PORTAL_ANALYTICS.md`](./PHASE4_PORTAL_ANALYTICS.md).
 - Report exports: portal performance, lead source, publication history, integration errors
 - Accuracy: no fabricated metrics; DEMO vs LIVE separated; published = confirmed only
 
-### Later slices (not Phase 4 exit criteria)
+### Phase 5 — production readiness & official integrations (complete)
 
-- Phase 5 and later partnership workflows
-- Live partner-specific signature schemes beyond shared secret / HMAC
+See [`docs/PRODUCTION_READINESS.md`](./PRODUCTION_READINESS.md), [`docs/PORTAL_INTEGRATION_GUIDE.md`](./PORTAL_INTEGRATION_GUIDE.md), [`docs/PORTAL_CAPABILITY_MATRIX.md`](./PORTAL_CAPABILITY_MATRIX.md).
+
+- Capability registry (Supported / Unsupported / Unknown) — **no portal marked production-ready**
+- Encrypted credential management, rotation, connection test, audit
+- Onboarding wizard `/portal/integrations/onboarding`
+- Authorized XML/CSV feed generation + history (export ≠ published)
+- Dead-letter jobs, token expiry alerts, env validation, PII masking helpers
+- Migration `011_portal_production_readiness.sql`
+- Placeholder adapters retained; Demo Mode preserved
+
+### Later slices (not Phase 5 exit criteria)
+
+- Live partner API adapters after official docs + credentials + authorized testing
+- Partner-specific signature schemes beyond shared secret / HMAC
 
 ### Pre-merge verification gates
 
@@ -92,3 +104,4 @@ See [`docs/PHASE4_PORTAL_ANALYTICS.md`](./PHASE4_PORTAL_ANALYTICS.md).
 3. Existing `/site/[slug]` microsites, QR links, and enquiry forms continue working.
 4. Portal leads resolve only to a verified tenant; duplicates keep enquiry history without cross-tenant merge.
 5. Portal analytics and sync monitor remain account-scoped for dealers; only `/admin` shows cross-tenant aggregates.
+6. No portal reports Connected/production-ready without verified live API testing.

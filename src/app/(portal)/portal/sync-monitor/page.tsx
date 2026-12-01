@@ -3,6 +3,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
+import {
+  getOperationalHealth,
+  lifecycleLabel,
+  sweepDeadLetterJobs,
+} from "@/lib/integrations/portals/production-ops";
 import { getSyncMonitorSnapshot } from "@/lib/integrations/portals/sync-monitor";
 import { PORTAL_CODES } from "@/lib/integrations/portals/types";
 import { parsePage, spGet } from "@/lib/list-query";
@@ -34,6 +39,8 @@ export default async function SyncMonitorPage({
     page,
     pageSize,
   });
+  await sweepDeadLetterJobs(account.id);
+  const health = await getOperationalHealth(account.id);
 
   return (
     <div className="space-y-6 animate-rise">
@@ -88,12 +95,14 @@ export default async function SyncMonitorPage({
                         tone={
                           c.connection_status === "error"
                             ? "danger"
-                            : c.mode === "demo"
+                            : c.mode === "demo" || c.connection_status === "partially_connected"
                               ? "warning"
-                              : "success"
+                              : c.connection_status === "connected"
+                                ? "success"
+                                : "outline"
                         }
                       >
-                        {c.connection_status.replaceAll("_", " ")}
+                        {lifecycleLabel(c.connection_status, c.mode)}
                       </Badge>
                     </div>
                     <p className="mt-2 text-xs text-muted-foreground">
@@ -121,6 +130,44 @@ export default async function SyncMonitorPage({
           )}
         </CardContent>
       </Card>
+
+      {(health.token_expiry_alerts.length > 0 || health.dead_letters.length > 0) && (
+        <div className="grid gap-3 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Token expiry alerts</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              {health.token_expiry_alerts.length === 0 ? (
+                <p className="text-muted-foreground">No tokens expiring within 7 days.</p>
+              ) : (
+                health.token_expiry_alerts.map((t) => (
+                  <p key={t.portal_code}>
+                    {sourceLabel(t.portal_code)} · expires {relativeTime(t.token_expires_at)}
+                  </p>
+                ))
+              )}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Dead-letter jobs</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              {health.dead_letters.length === 0 ? (
+                <p className="text-muted-foreground">No open dead-letter jobs.</p>
+              ) : (
+                health.dead_letters.map((d) => (
+                  <p key={d.id} className="truncate" title={d.last_error || ""}>
+                    {d.job_kind} · {sourceLabel(d.portal_code)} · {d.attempts} attempts
+                    {d.last_error ? ` · ${d.last_error}` : ""}
+                  </p>
+                ))
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       <ListFilters
         action="/portal/sync-monitor"
