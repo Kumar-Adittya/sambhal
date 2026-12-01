@@ -6,8 +6,10 @@ export type PlanFeatureMap = {
   max_listings: number;
   max_agents: number;
   max_microsite_templates: number;
+  max_brands: number;
   whatsapp_inbox: boolean;
   whatsapp_campaigns: boolean;
+  whatsapp_bot: boolean;
   automations: boolean;
   portal_integrations: boolean;
   lead_assignment: boolean;
@@ -17,8 +19,15 @@ export type PlanFeatureMap = {
   advanced_reports: boolean;
   report_export: boolean;
   campaign_analytics: boolean;
+  ad_manager: boolean;
+  multi_brand: boolean;
+  csv_import: boolean;
+  microsite: boolean;
+  inventory: boolean;
+  lead_crm: boolean;
   max_messages_per_month: number;
   max_campaigns_per_month: number;
+  ai_bot_tokens_per_month: number;
   priority_support: boolean;
   custom_integrations: boolean;
 };
@@ -28,8 +37,10 @@ export const DEFAULT_PLAN_FEATURES: Record<PlanCode, PlanFeatureMap> = {
     max_listings: 25,
     max_agents: 1,
     max_microsite_templates: 1,
+    max_brands: 1,
     whatsapp_inbox: false,
     whatsapp_campaigns: false,
+    whatsapp_bot: false,
     automations: false,
     portal_integrations: false,
     lead_assignment: false,
@@ -39,8 +50,15 @@ export const DEFAULT_PLAN_FEATURES: Record<PlanCode, PlanFeatureMap> = {
     advanced_reports: false,
     report_export: false,
     campaign_analytics: false,
+    ad_manager: false,
+    multi_brand: false,
+    csv_import: false,
+    microsite: true,
+    inventory: true,
+    lead_crm: true,
     max_messages_per_month: 200,
     max_campaigns_per_month: 0,
+    ai_bot_tokens_per_month: 0,
     priority_support: false,
     custom_integrations: false,
   },
@@ -48,8 +66,10 @@ export const DEFAULT_PLAN_FEATURES: Record<PlanCode, PlanFeatureMap> = {
     max_listings: 150,
     max_agents: 3,
     max_microsite_templates: 3,
+    max_brands: 2,
     whatsapp_inbox: true,
     whatsapp_campaigns: true,
+    whatsapp_bot: true,
     automations: true,
     portal_integrations: false,
     lead_assignment: true,
@@ -59,8 +79,15 @@ export const DEFAULT_PLAN_FEATURES: Record<PlanCode, PlanFeatureMap> = {
     advanced_reports: true,
     report_export: true,
     campaign_analytics: false,
+    ad_manager: true,
+    multi_brand: true,
+    csv_import: true,
+    microsite: true,
+    inventory: true,
+    lead_crm: true,
     max_messages_per_month: 2000,
     max_campaigns_per_month: 10,
+    ai_bot_tokens_per_month: 100000,
     priority_support: false,
     custom_integrations: false,
   },
@@ -68,8 +95,10 @@ export const DEFAULT_PLAN_FEATURES: Record<PlanCode, PlanFeatureMap> = {
     max_listings: 500,
     max_agents: 10,
     max_microsite_templates: 3,
+    max_brands: 5,
     whatsapp_inbox: true,
     whatsapp_campaigns: true,
+    whatsapp_bot: true,
     automations: true,
     portal_integrations: true,
     lead_assignment: true,
@@ -79,8 +108,15 @@ export const DEFAULT_PLAN_FEATURES: Record<PlanCode, PlanFeatureMap> = {
     advanced_reports: true,
     report_export: true,
     campaign_analytics: true,
+    ad_manager: true,
+    multi_brand: true,
+    csv_import: true,
+    microsite: true,
+    inventory: true,
+    lead_crm: true,
     max_messages_per_month: 10000,
     max_campaigns_per_month: 50,
+    ai_bot_tokens_per_month: 500000,
     priority_support: false,
     custom_integrations: false,
   },
@@ -88,8 +124,10 @@ export const DEFAULT_PLAN_FEATURES: Record<PlanCode, PlanFeatureMap> = {
     max_listings: 5000,
     max_agents: 50,
     max_microsite_templates: 3,
+    max_brands: 25,
     whatsapp_inbox: true,
     whatsapp_campaigns: true,
+    whatsapp_bot: true,
     automations: true,
     portal_integrations: true,
     lead_assignment: true,
@@ -99,8 +137,15 @@ export const DEFAULT_PLAN_FEATURES: Record<PlanCode, PlanFeatureMap> = {
     advanced_reports: true,
     report_export: true,
     campaign_analytics: true,
+    ad_manager: true,
+    multi_brand: true,
+    csv_import: true,
+    microsite: true,
+    inventory: true,
+    lead_crm: true,
     max_messages_per_month: 100000,
     max_campaigns_per_month: 500,
+    ai_bot_tokens_per_month: 2000000,
     priority_support: true,
     custom_integrations: true,
   },

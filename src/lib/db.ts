@@ -70,6 +70,14 @@ export async function ensureSeeded() {
       for (const d of demos) {
         await ensureDemoSubscription(d.id, "growth");
       }
+      // Phase 8: ensure Tenant → default Brand for every dealer account
+      const { ensureDefaultBrand } = await import("@/lib/brands");
+      const dealers = await sql<{ id: string }>(
+        `select id from accounts where slug <> 'sambhal-admin'`,
+      );
+      for (const d of dealers) {
+        await ensureDefaultBrand(d.id);
+      }
     })().catch((error: unknown) => {
       g.__sambhalSeed = undefined;
       throw error;

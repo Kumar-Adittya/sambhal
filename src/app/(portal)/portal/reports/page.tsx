@@ -47,7 +47,7 @@ export default async function ReportsPage({
     ? [
         ["Conversion rate", `${kpis.conversion_rate}%`],
         ["Total leads", kpis.total_leads],
-        ["Hot leads", kpis.hot_leads],
+        ["Follow-up required", kpis.follow_up_required ?? 0],
         ["Qualified leads", kpis.qualified_leads],
         ["Converted", kpis.converted_leads],
         ["Active listings", kpis.active_listings],

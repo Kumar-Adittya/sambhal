@@ -4,7 +4,7 @@ export type FollowUpBucket =
   | "pending"
   | "overdue"
   | "todays_callbacks"
-  | "hot_inactive"
+  | "follow_up_required"
   | "awaiting_customer"
   | "upcoming_visits"
   | "uncontacted";
@@ -23,21 +23,13 @@ export type FollowUpRecommendation = {
   last_activity_at: string | null;
 };
 
-/**
- * Priority from real CRM signals only — not fabricated AI scores.
- * Uses stored lead.score when present; otherwise activity/recency heuristics.
- */
+/** Priority from operational CRM signals only — no lead scoring. */
 function computePriority(input: {
-  score: number | null;
-  score_label: string | null;
   bucket: FollowUpBucket;
   hoursOverdue: number;
   hoursSinceActivity: number | null;
 }): number {
   let p = 0;
-  if (input.score != null) p += Math.min(40, Math.max(0, input.score) * 0.4);
-  if (input.score_label === "hot") p += 25;
-  else if (input.score_label === "warm") p += 12;
 
   switch (input.bucket) {
     case "overdue":
@@ -49,7 +41,7 @@ function computePriority(input: {
     case "uncontacted":
       p += 26;
       break;
-    case "hot_inactive":
+    case "follow_up_required":
       p += 24;
       break;
     case "awaiting_customer":
@@ -79,17 +71,14 @@ export async function getFollowUpRecommendations(accountId: string) {
     name: string | null;
     mobile: string;
     status: string;
-    score: number | null;
-    score_label: string | null;
     follow_up_at: string | null;
     created_at: string;
     updated_at: string;
   }>(
-    `select id, name, mobile, status, score, score_label, follow_up_at,
-            created_at, updated_at
+    `select id, name, mobile, status, follow_up_at, created_at, updated_at
      from leads
      where account_id=$1
-       and status not in ('converted','lost','opted_out')
+       and status not in ('converted','lost','opted_out','not_interested')
      order by updated_at desc
      limit 400`,
     [accountId],
@@ -148,12 +137,10 @@ export async function getFollowUpRecommendations(accountId: string) {
       name: lead.name,
       mobile: lead.mobile,
       status: lead.status,
-      score: lead.score,
-      score_label: lead.score_label,
+      score: null,
+      score_label: null,
       bucket,
       priority: computePriority({
-        score: lead.score,
-        score_label: lead.score_label,
         bucket,
         hoursOverdue,
         hoursSinceActivity: hoursSince,
@@ -185,14 +172,14 @@ export async function getFollowUpRecommendations(accountId: string) {
       }
     }
 
-    if (lead.score_label === "hot") {
+    if (lead.status === "follow_up_required" || lead.status === "interested") {
       const lastHot = lastAct.get(lead.id);
       if (!lastHot || now - new Date(lastHot).getTime() > 24 * 3_600_000) {
-        push(lead, "hot_inactive", "Hot lead with no recent contact activity");
+        push(lead, "follow_up_required", "Interested / follow-up lead with no recent contact");
       }
     }
 
-    if (lead.status === "awaiting_reply" || lead.status === "contacted") {
+    if (lead.status === "contacted") {
       const last = lastAct.get(lead.id);
       if (last && now - new Date(last).getTime() > 12 * 3_600_000) {
         push(lead, "awaiting_customer", "Awaiting customer response");
@@ -243,13 +230,13 @@ export function groupFollowUps(items: FollowUpRecommendation[]) {
     overdue: [],
     todays_callbacks: [],
     uncontacted: [],
-    hot_inactive: [],
+    follow_up_required: [],
     awaiting_customer: [],
     upcoming_visits: [],
     pending: [],
   };
   for (const item of items) {
-    groups[item.bucket].push(item);
+    groups[item.bucket]?.push(item);
   }
   return groups;
 }

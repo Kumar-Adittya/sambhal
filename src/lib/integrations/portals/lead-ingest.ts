@@ -1,7 +1,9 @@
 import { fireAutomationTrigger, processAutomationJobs } from "@/lib/automations/engine";
 import { isWelcomeEligibleSource } from "@/lib/automations/welcome";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
-import { computeLeadScore } from "@/lib/scoring";
+import { getDefaultBrand } from "@/lib/brands";
+import { normalizeLeadSource } from "@/lib/crm/lead-statuses";
+import { recordConsent } from "@/lib/privacy/consent";
 import { assignLeadOwner } from "./lead-assignment";
 import { getPortalAdapter } from "./registry";
 import type { PortalCode } from "./types";
@@ -359,22 +361,18 @@ export async function ingestPortalLead(input: IngestPortalLeadInput) {
   const repeatEnquiry = Boolean(prior?.id);
 
   const listing = listingId
-    ? await sqlOne<{ id: string; price: number; locality: string; city: string }>(
-        `select id, price, locality, city from listings where id=$1 and account_id=$2`,
+    ? await sqlOne<{
+        id: string;
+        price: number;
+        locality: string;
+        city: string;
+        brand_id: string | null;
+        project_id: string | null;
+      }>(
+        `select id, price, locality, city, brand_id, project_id from listings where id=$1 and account_id=$2`,
         [listingId, accountId],
       )
     : null;
-
-  const scored = computeLeadScore({
-    lead: {
-      budget_min: null,
-      budget_max: normalized.budgetMax ?? null,
-      preferred_location: normalized.preferredLocation ?? null,
-      intent: normalized.intent ?? null,
-    },
-    listing,
-    flags: { repeatEnquiry },
-  });
 
   const assignment = await assignLeadOwner({
     accountId,
@@ -418,13 +416,16 @@ export async function ingestPortalLead(input: IngestPortalLeadInput) {
     input.payload.consent === "true" ||
     demoLabel;
 
+  const brandId = listing?.brand_id || (await getDefaultBrand(accountId))?.id || null;
+  const source = normalizeLeadSource(crm.source);
+
   const lead = await sqlOne<{ id: string }>(
     `insert into leads (
       account_id, name, mobile, whatsapp_number, email, preferred_location, budget_max,
-      intent, message, listing_id, source, status, priority, score, score_label,
-      score_explanation, consent, whatsapp_consent, duplicate_of, external_lead_id, portal_listing_id,
-      assigned_to_user_id, follow_up_at
-    ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'new',$12,$13,$14,$15,$16,$16,$17,$18,$19,$20,$21)
+      intent, message, listing_id, source, source_channel, status, priority,
+      consent, whatsapp_consent, duplicate_of, external_lead_id, portal_listing_id,
+      assigned_to_user_id, follow_up_at, brand_id, project_id
+    ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,'new','medium',$12,$12,$13,$14,$15,$16,$17,$18,$19)
     returning id`,
     [
       crm.account_id,
@@ -437,17 +438,15 @@ export async function ingestPortalLead(input: IngestPortalLeadInput) {
       crm.intent,
       crm.message,
       crm.listing_id,
-      crm.source,
-      scored.score_label === "hot" ? "high" : scored.score_label === "warm" ? "medium" : "low",
-      scored.score,
-      scored.score_label,
-      scored.score_explanation,
+      source,
       waConsent,
       prior?.id ?? null,
       crm.external_lead_id,
       crm.portal_listing_id,
       assignment.userId,
       followUpAt,
+      brandId,
+      listing?.project_id ?? null,
     ],
   );
 
@@ -473,6 +472,18 @@ export async function ingestPortalLead(input: IngestPortalLeadInput) {
         }),
       ],
     );
+
+    await recordConsent({
+      accountId,
+      leadId: lead.id,
+      mobile: crm.phone,
+      email: crm.email,
+      purpose: "property_enquiry",
+      channel: "portal",
+      granted: Boolean(waConsent),
+      source: input.portalCode,
+      meta: { demo: demoLabel, channel },
+    });
 
     if (assignment.userId) {
       const agent = await sqlOne<{ name: string }>(

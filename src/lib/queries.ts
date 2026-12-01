@@ -18,42 +18,50 @@ export async function getDashboardKpis(accountId: string): Promise<DashboardKpis
     total_leads: number;
     new_leads_today: number;
     qualified_leads: number;
-    hot_leads: number;
     visits_scheduled: number;
     visits_completed: number;
     pending_callbacks: number;
     quotations_sent: number;
     converted_leads: number;
+    follow_up_required: number;
   }>(
     `select
       (select count(*)::int from listings where account_id=$1) as total_properties,
       (select count(*)::int from listings where account_id=$1 and active and availability not in ('sold','rented','unpublished')) as active_listings,
       (select count(*)::int from leads where account_id=$1) as total_leads,
       (select count(*)::int from leads where account_id=$1 and created_at::date = current_date) as new_leads_today,
-      (select count(*)::int from leads where account_id=$1 and status in ('qualified','site_visit_scheduled','site_visit_completed','negotiation','quotation_sent')) as qualified_leads,
-      (select count(*)::int from leads where account_id=$1 and score_label='hot') as hot_leads,
+      (select count(*)::int from leads where account_id=$1 and status in ('interested','site_visit_scheduled','follow_up_required','qualified','negotiation')) as qualified_leads,
       (select count(*)::int from visits where account_id=$1 and status='scheduled') as visits_scheduled,
       (select count(*)::int from visits where account_id=$1 and status='completed') as visits_completed,
       (select count(*)::int from callback_requests where account_id=$1 and status='pending') as pending_callbacks,
       (select count(*)::int from quotations where account_id=$1 and status in ('sent','viewed','accepted')) as quotations_sent,
-      (select count(*)::int from leads where account_id=$1 and status='converted') as converted_leads`,
+      (select count(*)::int from leads where account_id=$1 and status='converted') as converted_leads,
+      (select count(*)::int from leads where account_id=$1 and status='follow_up_required') as follow_up_required`,
     [accountId],
   );
   const total = row?.total_leads || 0;
   const converted = row?.converted_leads || 0;
+  const sources = await sql<{ source: string; count: number }>(
+    `select coalesce(source_channel, source, 'unknown') as source, count(*)::int as count
+     from leads where account_id=$1
+     group by 1 order by count desc limit 12`,
+    [accountId],
+  );
   return {
     total_properties: row?.total_properties || 0,
     active_listings: row?.active_listings || 0,
     total_leads: total,
     new_leads_today: row?.new_leads_today || 0,
     qualified_leads: row?.qualified_leads || 0,
-    hot_leads: row?.hot_leads || 0,
+    hot_leads: 0, // deprecated Phase 8 — kept for type compat; UI should not display
     visits_scheduled: row?.visits_scheduled || 0,
     visits_completed: row?.visits_completed || 0,
     pending_callbacks: row?.pending_callbacks || 0,
     quotations_sent: row?.quotations_sent || 0,
     converted_leads: converted,
     conversion_rate: total ? Math.round((converted / total) * 1000) / 10 : 0,
+    follow_up_required: row?.follow_up_required || 0,
+    lead_sources: sources,
   };
 }
 
@@ -79,7 +87,7 @@ export async function getListing(accountId: string, id: string) {
 
 export async function getLeads(
   accountId: string,
-  opts?: { status?: string; score?: string; q?: string; source?: string },
+  opts?: { status?: string; score?: string; q?: string; source?: string; brandId?: string },
 ) {
   await ensureSeeded();
   const params: unknown[] = [accountId];
@@ -88,13 +96,14 @@ export async function getLeads(
     params.push(opts.status);
     where += ` and l.status = $${params.length}`;
   }
-  if (opts?.score) {
-    params.push(opts.score);
-    where += ` and l.score_label = $${params.length}`;
-  }
+  // score filter intentionally ignored (Phase 8 — scoring removed)
   if (opts?.source) {
     params.push(opts.source);
-    where += ` and l.source = $${params.length}`;
+    where += ` and (l.source = $${params.length} or l.source_channel = $${params.length})`;
+  }
+  if (opts?.brandId) {
+    params.push(opts.brandId);
+    where += ` and l.brand_id = $${params.length}`;
   }
   if (opts?.q) {
     params.push(`%${opts.q}%`);
@@ -105,9 +114,7 @@ export async function getLeads(
      from leads l
      left join portal_users u on u.id = l.assigned_to_user_id
      where ${where}
-     order by
-      case l.score_label when 'hot' then 0 when 'warm' then 1 else 2 end,
-      l.created_at desc`,
+     order by l.created_at desc`,
     params,
   );
 }
@@ -458,12 +465,11 @@ export async function getCampaignAudienceContacts(accountId: string) {
     score_label: string;
     source: string;
   }>(
-    `select id, name, mobile, whatsapp_number, email, consent, status, score_label, source
+    `select id, name, mobile, whatsapp_number, email, consent, status,
+            coalesce(score_label,'') as score_label, source
      from leads
      where account_id=$1
-     order by
-       case score_label when 'hot' then 0 when 'warm' then 1 else 2 end,
-       created_at desc`,
+     order by created_at desc`,
     [accountId],
   );
 }

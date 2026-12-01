@@ -28,6 +28,8 @@ model Account {
   usageCaps           UsageCaps?
   microsite           MicrositeSettings?
   notificationPrefs   NotificationPreference?
+  brands              Brand[]
+  projects            Project[]
   listings            Listing[]
   leads               Lead[]
   visits              Visit[]
@@ -162,9 +164,73 @@ model MicrositeSettings {
   @@map("microsite_settings")
 }
 
+model Brand {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId        String   @map("account_id") @db.Uuid
+  name             String
+  slug             String
+  logoUrl          String?  @map("logo_url")
+  primaryColor     String?  @default("#0F3D2E") @map("primary_color")
+  accentColor      String?  @default("#C4A35A") @map("accent_color")
+  theme            Json     @default("{}")
+  contactPhone     String?  @map("contact_phone")
+  contactEmail     String?  @map("contact_email")
+  contactWhatsapp  String?  @map("contact_whatsapp")
+  description      String?
+  seoTitle         String?  @map("seo_title")
+  seoDescription   String?  @map("seo_description")
+  isDefault        Boolean  @default(false) @map("is_default")
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  account  Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  projects Project[]
+
+  @@unique([accountId, slug])
+  @@index([accountId, active])
+  @@map("brands")
+}
+
+model Project {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId           String   @map("account_id") @db.Uuid
+  brandId             String   @map("brand_id") @db.Uuid
+  name                String
+  slug                String
+  projectType         String?  @default("residential") @map("project_type")
+  status              String   @default("active")
+  city                String?
+  locality            String?
+  state               String?
+  pincode             String?
+  address             String?
+  priceMin            Decimal? @map("price_min") @db.Decimal(14, 2)
+  priceMax            Decimal? @map("price_max") @db.Decimal(14, 2)
+  amenities           String[] @default([])
+  gallery             String[] @default([])
+  description         String?
+  locationHighlights  String?  @map("location_highlights")
+  seoTitle            String?  @map("seo_title")
+  seoDescription      String?  @map("seo_description")
+  micrositePath       String?  @map("microsite_path")
+  published           Boolean  @default(false)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  brand   Brand   @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@unique([brandId, slug])
+  @@index([accountId, brandId])
+  @@map("projects")
+}
+
 model Listing {
   id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   accountId     String    @map("account_id") @db.Uuid
+  brandId       String?   @map("brand_id") @db.Uuid
+  projectId     String?   @map("project_id") @db.Uuid
   propertyCode  String    @map("property_code")
   title         String
   propertyType  String    @map("property_type")
@@ -172,6 +238,8 @@ model Listing {
   category      String    @default("residential")
   city          String
   locality      String
+  state         String?
+  pincode       String?
   address       String?
   lat           Decimal?  @db.Decimal(10, 7)
   lng           Decimal?  @db.Decimal(10, 7)
@@ -230,11 +298,19 @@ model Lead {
   campaignId        String?   @map("campaign_id") @db.Uuid
   status            String    @default("new")
   priority          String    @default("medium")
+  /// @deprecated Phase 8 historical only — do not compute in V1
   score             Int       @default(0)
+  /// @deprecated Phase 8 historical only
   scoreLabel        String    @default("cold") @map("score_label")
+  /// @deprecated Phase 8 historical only
   scoreExplanation  String?   @map("score_explanation")
   followUpAt        DateTime? @map("follow_up_at") @db.Timestamptz(6)
   consent           Boolean   @default(false)
+  whatsappConsent   Boolean   @default(false) @map("whatsapp_consent")
+  brandId           String?   @map("brand_id") @db.Uuid
+  projectId         String?   @map("project_id") @db.Uuid
+  sourceChannel     String?   @map("source_channel")
+  sourceDetail      String?   @map("source_detail")
   externalLeadId    String?   @map("external_lead_id")
   portalListingId   String?   @map("portal_listing_id") @db.Uuid
   assignedToUserId  String?   @map("assigned_to_user_id") @db.Uuid
@@ -249,9 +325,10 @@ model Lead {
   callbacks     CallbackRequest[]
   webhookEvents PortalWebhookEvent[]
 
-  @@index([accountId, status, scoreLabel])
+  @@index([accountId, status])
   @@index([accountId, source])
   @@index([accountId, assignedToUserId])
+  @@index([accountId, brandId])
   @@map("leads")
 }
 

@@ -3,11 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
-import {
-  PersonCell,
-  ScoreBar,
-  TemperatureBadge,
-} from "@/components/portal/lead-cells";
+import { PersonCell } from "@/components/portal/lead-cells";
 import { ensurePortalDemoLeads } from "@/lib/integrations/portals/demo-leads";
 import { getPortalLeadAnalytics } from "@/lib/integrations/portals/lead-analytics";
 import { ensureAssignmentRule } from "@/lib/integrations/portals/lead-assignment";
@@ -41,7 +37,6 @@ export default async function LeadsPage({
 }) {
   const sp = await searchParams;
   const status = spGet(sp, "status", "all");
-  const score = spGet(sp, "score", "all");
   const source = spGet(sp, "source", "all");
   const q = spGet(sp, "q");
   const { page, pageSize } = parsePage(sp);
@@ -58,7 +53,6 @@ export default async function LeadsPage({
   const filtered = all
     .filter((l) => {
       if (status !== "all" && l.status !== status) return false;
-      if (score !== "all" && l.score_label !== score) return false;
       if (source !== "all" && l.source !== source) return false;
       return matchesQuery(
         [l.name, l.mobile, l.preferred_location, l.email, l.external_lead_id],
@@ -68,7 +62,8 @@ export default async function LeadsPage({
     .sort((a, b) => {
       const closed =
         Number(CLOSED.has(a.status)) - Number(CLOSED.has(b.status));
-      return closed !== 0 ? closed : b.score - a.score;
+      if (closed !== 0) return closed;
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
   const pageData = paginate(filtered, page, pageSize);
   const sources = Array.from(
@@ -79,38 +74,40 @@ export default async function LeadsPage({
   ).sort();
 
   const open = all.filter((l) => !CLOSED.has(l.status));
-  const hot = all.filter((l) => l.score_label === "hot");
   const fresh = all.filter((l) => l.status === "new");
+  const followUp = all.filter((l) => l.status === "follow_up_required");
   const pipelineValue = open.reduce((s, l) => s + Number(l.budget_max || 0), 0);
 
   const views = [
-    { label: "All", count: all.length, patch: { status: null, score: null } },
-    { label: "Hot", count: hot.length, patch: { status: null, score: "hot" } },
+    { label: "All", count: all.length, patch: { status: null } },
     {
       label: "New",
       count: fresh.length,
-      patch: { status: "new", score: null },
+      patch: { status: "new" },
     },
     {
-      label: "Visit booked",
+      label: "Follow-up Required",
+      count: followUp.length,
+      patch: { status: "follow_up_required" },
+    },
+    {
+      label: "Site Visit Scheduled",
       count: all.filter((l) => l.status === "site_visit_scheduled").length,
-      patch: { status: "site_visit_scheduled", score: null },
+      patch: { status: "site_visit_scheduled" },
     },
     {
-      label: "Negotiation",
-      count: all.filter((l) => l.status === "negotiation").length,
-      patch: { status: "negotiation", score: null },
+      label: "Interested",
+      count: all.filter((l) => l.status === "interested").length,
+      patch: { status: "interested" },
     },
     {
       label: "Converted",
       count: all.filter((l) => l.status === "converted").length,
-      patch: { status: "converted", score: null },
+      patch: { status: "converted" },
     },
   ];
-  const isActiveView = (patch: {
-    status: string | null;
-    score: string | null;
-  }) => (patch.status ?? "all") === status && (patch.score ?? "all") === score;
+  const isActiveView = (patch: { status: string | null }) =>
+    (patch.status ?? "all") === status;
 
   return (
     <div className="space-y-6">
@@ -121,7 +118,8 @@ export default async function LeadsPage({
           </h1>
           <p className="mt-1 text-muted-foreground">
             {plural(open.length, "open lead", "open leads")} worth{" "}
-            {inrCompact(pipelineValue)} · {hot.length} hot ·{" "}
+            {inrCompact(pipelineValue)} ·{" "}
+            {plural(followUp.length, "follow-up required", "follow-ups required")} ·{" "}
             {plural(
               fresh.length,
               "waiting for first contact",
@@ -273,16 +271,6 @@ export default async function LeadsPage({
               ],
             },
             {
-              name: "score",
-              label: "Temperature",
-              options: [
-                { value: "all", label: "Any temperature" },
-                { value: "hot", label: "Hot" },
-                { value: "warm", label: "Warm" },
-                { value: "cold", label: "Cold" },
-              ],
-            },
-            {
               name: "source",
               label: "Source",
               options: [
@@ -300,8 +288,6 @@ export default async function LeadsPage({
             <thead>
               <tr>
                 <th>Lead</th>
-                <th>Temperature</th>
-                <th>Score</th>
                 <th>Requirement</th>
                 <th>Stage</th>
                 <th>Source</th>
@@ -329,12 +315,6 @@ export default async function LeadsPage({
                         Duplicate enquiry
                       </Badge>
                     ) : null}
-                  </td>
-                  <td>
-                    <TemperatureBadge label={l.score_label} />
-                  </td>
-                  <td>
-                    <ScoreBar score={l.score} label={l.score_label} />
                   </td>
                   <td className="min-w-[160px]">
                     <span className="block capitalize">

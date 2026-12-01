@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { getAccountBySlug, getDealerContext } from "@/lib/session";
-import { computeLeadScore } from "@/lib/scoring";
 import { getLeads } from "@/lib/queries";
+import { getDefaultBrand } from "@/lib/brands";
+import { normalizeLeadSource, normalizeLeadStatus } from "@/lib/crm/lead-statuses";
+import { recordConsent } from "@/lib/privacy/consent";
 
 export async function GET(request: Request) {
   await ensureSeeded();
@@ -11,8 +13,9 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const leads = await getLeads(account.id, {
     status: url.searchParams.get("status") || undefined,
-    score: url.searchParams.get("score") || undefined,
     q: url.searchParams.get("q") || undefined,
+    source: url.searchParams.get("source") || undefined,
+    brandId: url.searchParams.get("brand_id") || undefined,
   });
   return NextResponse.json({ leads });
 }
@@ -22,7 +25,6 @@ export async function POST(request: Request) {
   const body = (await request.json()) as Record<string, unknown>;
 
   let accountId: string | undefined;
-  // Prefer slug resolution so public microsite posts work across isolated demo DB instances
   if (body.slug) {
     const acct = await getAccountBySlug(String(body.slug));
     accountId = acct?.id;
@@ -56,51 +58,41 @@ export async function POST(request: Request) {
     callback?: boolean;
     quotation?: boolean;
   };
-  const source = String(body.source || "website");
+  const source = normalizeLeadSource(String(body.source || "website"));
   const isSiteVisit = Boolean(body.site_visit) || Boolean(flags.siteVisit) || source === "site_visit";
   const isCallback = Boolean(body.callback) || Boolean(flags.callback) || source === "callback";
   const isQuotation = Boolean(body.quotation) || Boolean(flags.quotation) || source === "quotation";
 
   const listing = body.listing_id
-    ? await sqlOne<{ id: string; price: number; locality: string; city: string }>(
-        `select id, price, locality, city from listings where id=$1 and account_id=$2`,
-        [body.listing_id, accountId],
-      )
+    ? await sqlOne<{
+        id: string;
+        brand_id: string | null;
+        project_id: string | null;
+      }>(`select id, brand_id, project_id from listings where id=$1 and account_id=$2`, [
+        body.listing_id,
+        accountId,
+      ])
     : null;
 
-  const prior = await sqlOne<{ c: number }>(
-    `select count(*)::int as c from leads where account_id=$1 and mobile=$2`,
-    [accountId, mobile],
-  );
-
-  const scored = computeLeadScore({
-    lead: {
-      budget_min: body.budget_min != null && body.budget_min !== "" ? Number(body.budget_min) : null,
-      budget_max: body.budget_max != null && body.budget_max !== "" ? Number(body.budget_max) : null,
-      preferred_location: body.preferred_location ? String(body.preferred_location) : null,
-      intent: body.intent ? String(body.intent) : null,
-    },
-    listing,
-    flags: {
-      siteVisit: isSiteVisit,
-      callback: isCallback,
-      quotation: isQuotation,
-      repeatEnquiry: (prior?.c ?? 0) > 0,
-    },
-  });
-
-  let status = String(body.status || "new");
+  let status = normalizeLeadStatus(String(body.status || "new"));
   if (isSiteVisit) status = "site_visit_scheduled";
-  else if (isQuotation) status = "quotation_sent";
+  else if (isQuotation) status = "follow_up_required";
   else if (isCallback) status = "contacted";
 
   const intent = body.intent ? String(body.intent) : null;
+  const brand =
+    (body.brand_id ? String(body.brand_id) : null) ||
+    listing?.brand_id ||
+    (await getDefaultBrand(accountId))?.id ||
+    null;
+
   const lead = await sqlOne<{ id: string }>(
     `insert into leads (
       account_id, name, mobile, whatsapp_number, email, interested_type,
       preferred_location, budget_min, budget_max, intent, message, listing_id,
-      source, status, priority, score, score_label, score_explanation, consent
-    ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,true)
+      source, source_channel, source_detail, status, priority, consent, whatsapp_consent,
+      brand_id, project_id
+    ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'medium',true,$17,$18,$19)
     returning id`,
     [
       accountId,
@@ -116,11 +108,12 @@ export async function POST(request: Request) {
       body.message ?? null,
       listing?.id ?? null,
       source,
+      source,
+      body.source_detail ? String(body.source_detail) : null,
       status,
-      scored.score_label === "hot" ? "high" : scored.score_label === "warm" ? "medium" : "low",
-      scored.score,
-      scored.score_label,
-      scored.score_explanation,
+      Boolean(body.whatsapp_consent),
+      brand,
+      body.project_id ? String(body.project_id) : listing?.project_id ?? null,
     ],
   );
 
@@ -130,6 +123,17 @@ export async function POST(request: Request) {
        values ($1,$2,'created',$3)`,
       [accountId, lead.id, `Lead captured from ${source}`],
     );
+
+    await recordConsent({
+      accountId,
+      leadId: lead.id,
+      mobile,
+      email: body.email ? String(body.email) : null,
+      purpose: "property_enquiry",
+      channel: source === "whatsapp" ? "whatsapp" : source === "meta_ads" ? "meta_ads" : "website",
+      granted: true,
+      source,
+    });
 
     if (isCallback) {
       await sql(
@@ -163,6 +167,11 @@ export async function POST(request: Request) {
           body.visitors_count != null ? Number(body.visitors_count) : 1,
         ],
       );
+      await sql(
+        `insert into lead_activities (account_id, lead_id, activity_type, body)
+         values ($1,$2,'site_visit_scheduled','Site visit requested at enquiry')`,
+        [accountId, lead.id],
+      );
     }
 
     await sql(
@@ -180,8 +189,5 @@ export async function POST(request: Request) {
 
   revalidatePath("/portal/leads");
   revalidatePath("/portal");
-  return NextResponse.json(
-    { ok: true, lead, score: scored.score, score_label: scored.score_label },
-    { status: 201 },
-  );
+  return NextResponse.json({ ok: true, lead }, { status: 201 });
 }

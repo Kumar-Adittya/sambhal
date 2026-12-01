@@ -4,17 +4,20 @@ export const LEAD_STATUS_LABEL: Record<string, string> = {
   new: "New",
   contacted: "Contacted",
   interested: "Interested",
+  site_visit_scheduled: "Site Visit Scheduled",
+  follow_up_required: "Follow-up Required",
+  converted: "Converted",
+  lost: "Lost",
+  // legacy statuses still readable from historical rows
   qualified: "Qualified",
-  site_visit_scheduled: "Visit booked",
   site_visit_completed: "Visited",
   negotiation: "Negotiation",
   quotation_sent: "Quotation sent",
-  converted: "Converted",
-  lost: "Lost",
 };
 
 export const LEAD_STATUS_TONE: Record<string, string> = {
   interested: "brand",
+  follow_up_required: "warning",
   qualified: "brand",
   site_visit_scheduled: "brand",
   site_visit_completed: "brand",

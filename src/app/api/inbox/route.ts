@@ -3,6 +3,8 @@ import { revalidatePath } from "next/cache";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { getDealerContext } from "@/lib/session";
 import { sendWhatsAppText } from "@/lib/whatsapp/cloud-api";
+import { releaseToBot, takeOverConversation } from "@/lib/whatsapp/handover";
+import { assignConversation } from "@/lib/whatsapp/agent-routing";
 
 export async function GET(request: Request) {
   await ensureSeeded();
@@ -87,9 +89,11 @@ export async function PATCH(request: Request) {
       | "note"
       | "retry"
       | "mark_read"
-      | "follow_up";
+      | "follow_up"
+      | "route";
     body?: string;
     pause_minutes?: number;
+    reason?: string;
     assigned_to_user_id?: string | null;
     inbox_status?: string;
     labels?: string[];
@@ -114,25 +118,28 @@ export async function PATCH(request: Request) {
   if (!conv) return NextResponse.json({ error: "not found" }, { status: 404 });
 
   if (body.action === "takeover") {
-    const minutes = Number(body.pause_minutes || 60);
-    await sql(
-      `update conversations set
-        status='human',
-        inbox_status='assigned',
-        assigned_to_user_id=coalesce(assigned_to_user_id, $4::uuid),
-        human_takeover_until = now() + ($3::int || ' minutes')::interval
-       where account_id=$1 and id=$2`,
-      [account.id, body.conversation_id, minutes, user.id],
-    );
+    await takeOverConversation({
+      accountId: account.id,
+      conversationId: body.conversation_id,
+      agentUserId: user.id,
+      reason: body.reason || "agent_takeover",
+      pauseMinutes: Number(body.pause_minutes || 60),
+    });
   } else if (body.action === "release") {
-    await sql(
-      `update conversations set
-         status='bot',
-         inbox_status='open',
-         human_takeover_until=null
-       where account_id=$1 and id=$2`,
-      [account.id, body.conversation_id],
-    );
+    await releaseToBot({
+      accountId: account.id,
+      conversationId: body.conversation_id,
+      agentUserId: user.id,
+      reason: body.reason || "release_to_bot",
+    });
+  } else if (body.action === "route") {
+    const result = await assignConversation({
+      accountId: account.id,
+      conversationId: body.conversation_id,
+      agentUserId: body.assigned_to_user_id,
+    });
+    revalidatePath("/portal/inbox");
+    return NextResponse.json(result);
   } else if (body.action === "assign") {
     await sql(
       `update conversations set
@@ -243,13 +250,17 @@ export async function PATCH(request: Request) {
         body.attachment_type || null,
       ],
     );
+    await takeOverConversation({
+      accountId: account.id,
+      conversationId: body.conversation_id,
+      agentUserId: user.id,
+      reason: "agent_reply",
+      pauseMinutes: Number(body.pause_minutes || 60),
+    });
     await sql(
-      `update conversations set
-         last_message_at=now(), unread_count=0,
-         status='human', inbox_status=coalesce(inbox_status,'assigned'),
-         assigned_to_user_id=coalesce(assigned_to_user_id, $3::uuid)
+      `update conversations set last_message_at=now(), unread_count=0
        where account_id=$1 and id=$2`,
-      [account.id, body.conversation_id, user.id],
+      [account.id, body.conversation_id],
     );
 
     revalidatePath("/portal/inbox");

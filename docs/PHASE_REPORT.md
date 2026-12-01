@@ -6,13 +6,13 @@
 - Marketing site sambhalhub.in is live; property dealers marked “Coming soon”.
 - Built a compatible greenfield platform with demo seed data and importable n8n JSON.
 
-## Features completed (Phases 1–7 slice)
+## Features completed (Phases 1–8 slice)
 
 - Architecture docs + SQL migrations (core + CRM + growth + compat RPCs)
 - Dealer onboarding wizard with resume
 - Portal dashboard KPIs + charts + widgets
 - Inventory CRUD with source tracking (manual/sheet/csv)
-- Lead CRM + scoring engine
+- Lead CRM (V1 operational statuses; scoring deprecated in Phase 8)
 - WhatsApp inbox + human takeover + quick replies
 - Automations list + n8n webhook stubs + versioned workflows
 - Site visits + callbacks + quotations
@@ -31,8 +31,8 @@
 
 - Live Supabase / Meta WhatsApp / n8n Cloud credentials not available here — demo/PGlite mode with simulated sends.
 - PDF quotation/brochure printing uses browser print / public HTML views; server PDF polish can deepen later.
-- Meta Ads API intentionally not wired (future-ready).
-- Dealer multi-user RBAC inside one agency is still out of scope (Phase 0). Login auth ships as one `dealer_admin` per account + one `super_admin` (see `migrations/006_auth_sessions.sql`).
+- Meta Ad Manager foundations exist (demo connection + CRM lead ingest); live OAuth / Marketing API publish not production-ready.
+- Dealer multi-user RBAC inside one agency is still out of scope (Phase 0). Login auth ships as one `dealer_admin` per account + one `super_admin` (see `migrations/006_auth_sessions.sql`). Agent routing availability fields are additive on `portal_users`.
 
 ## Multi-portal module (additive)
 
@@ -119,11 +119,45 @@ See [`docs/SAAS_SUBSCRIPTIONS.md`](./SAAS_SUBSCRIPTIONS.md), [`docs/BILLING_INTE
 - Migration `013_saas_subscriptions_billing.sql`
 - Tests: `npm run test:billing`
 
-### Later slices (not Phase 7 exit criteria)
+### Phase 8 — Real-estate vertical alignment (complete)
+
+See:
+
+- [`PRODUCT_V1_SCOPE.md`](./PRODUCT_V1_SCOPE.md)
+- [`MULTI_BRAND_ARCHITECTURE.md`](./MULTI_BRAND_ARCHITECTURE.md)
+- [`LEAD_CRM_WORKFLOW.md`](./LEAD_CRM_WORKFLOW.md)
+- [`WHATSAPP_BOT_ARCHITECTURE.md`](./WHATSAPP_BOT_ARCHITECTURE.md)
+- [`AGENT_ROUTING.md`](./AGENT_ROUTING.md)
+- [`AD_MANAGER_INTEGRATION.md`](./AD_MANAGER_INTEGRATION.md)
+- [`DPDP_PRIVACY_READINESS.md`](./DPDP_PRIVACY_READINESS.md)
+
+**Deliverables**
+
+- V1 product scope locked to property dealers; EdTech, fitness, events-as-vertical, and lead scoring explicitly out of scope
+- Multi-brand data model: Tenant → Brands → Projects → Properties; `brand_id` / `project_id` on listings and leads; `brand_microsite_settings` without breaking `/site/[slug]` URLs
+- Operational lead statuses + timeline/source fields; scoring stubbed (historical score columns unused)
+- WhatsApp bot control (`BOT_ACTIVE` / `HUMAN_TAKEOVER`), tenant prompts, inventory-truth replies, optional OpenAI, token/rate limits, Hindi/English/Hinglish
+- Agent availability + round-robin / workload / weighted / manual routing with queue fallback and `agent_assignment_events`
+- Meta Ad Manager foundations: server-side tokens, demo/live modes, campaign drafts, lead ingest into CRM with consent (no fabricated spend)
+- Inventory CSV import preview/confirm jobs; feature governance overrides (`account_feature_overrides`, `feature_access_history`)
+- DPDP scaffolding: `consent_records`, `communication_preferences`, opt-out, `data_retention_policies`, `privacy_audit_logs` — no profiling
+- Migration: `migrations/014_phase8_real_estate_vertical.sql`
+- Tests: `npm run test:phase8` (`src/lib/__tests__/phase8.integration.test.ts`)
+
+**UI note:** Portal visual redesign is owned by **Naman Rampal / Claude**; Phase 8 completion refers to backend/schema/API behavior documented above.
+
+**Remaining production blockers (honest)**
+
+- Meta OAuth / live Marketing API publish and insights sync not production-ready
+- OpenAI replies require a configured `OPENAI_API_KEY` (heuristic fallback otherwise)
+- Custom domain DNS/TLS for microsites not automated/production-complete
+
+### Later slices (not Phase 8 exit criteria)
 
 - Live partner API adapters after official docs + credentials + authorized testing
 - Partner-specific signature schemes beyond shared secret / HMAC
-- Phase 8+ modules (not started)
+- Live Meta Ads OAuth cutover and Marketing API campaign publish
+- Automated retention purge workers (policies exist; `auto_delete_enabled` defaults false)
 
 ### Pre-merge verification gates
 

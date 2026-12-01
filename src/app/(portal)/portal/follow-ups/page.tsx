@@ -13,7 +13,7 @@ const LABELS: Record<FollowUpBucket, string> = {
   overdue: "Overdue follow-ups",
   todays_callbacks: "Today's callbacks",
   uncontacted: "Uncontacted enquiries",
-  hot_inactive: "Hot leads without activity",
+  follow_up_required: "Follow-up Required",
   awaiting_customer: "Awaiting customer response",
   upcoming_visits: "Upcoming site visits",
   pending: "Pending follow-ups",
@@ -58,10 +58,9 @@ export default async function FollowUpsPage() {
                         >
                           {r.name || r.mobile || r.lead_id}
                         </Link>
-                        {r.score_label ? (
+                        {r.status ? (
                           <span className="ml-2 text-xs capitalize text-[var(--muted-foreground)]">
-                            {r.score_label}
-                            {r.score != null ? ` · ${r.score}` : ""}
+                            {r.status.replaceAll("_", " ")}
                           </span>
                         ) : null}
                       </p>

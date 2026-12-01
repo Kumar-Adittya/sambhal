@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getAccountAgents, getLead, getLeadActivities } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
+import { LEAD_STATUS_LABEL, LEAD_STATUS_TONE } from "@/lib/ui-format";
 import { formatDateTime, formatInr, whatsappLink } from "@/lib/utils";
 import { LeadActions } from "./lead-actions";
 import { PropertyMatches } from "./property-matches";
@@ -30,10 +31,9 @@ export default async function LeadDetailPage({
         </Link>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold leading-8 tracking-tight text-foreground">{lead.name}</h1>
-          <Badge tone={lead.score_label}>
-            {lead.score_label} · {lead.score}
+          <Badge tone={LEAD_STATUS_TONE[lead.status] ?? "default"}>
+            {LEAD_STATUS_LABEL[lead.status] ?? lead.status.replaceAll("_", " ")}
           </Badge>
-          <Badge>{lead.status.replaceAll("_", " ")}</Badge>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
           {lead.mobile}
@@ -110,10 +110,6 @@ export default async function LeadDetailPage({
             <div className="md:col-span-2">
               <p className="text-muted-foreground">Message</p>
               <p className="font-medium">{lead.message || "—"}</p>
-            </div>
-            <div className="md:col-span-2 rounded-lg bg-brand-soft p-3">
-              <p className="text-xs font-medium text-primary">Score explanation</p>
-              <p className="mt-1 text-sm">{lead.score_explanation || "No signals yet"}</p>
             </div>
             {lead.whatsapp_number || lead.mobile ? (
               <a

@@ -3,15 +3,19 @@ export type LeadStatus =
   | "new"
   | "contacted"
   | "interested"
-  | "qualified"
   | "site_visit_scheduled"
+  | "follow_up_required"
+  | "converted"
+  | "lost"
+  // legacy (readable only)
+  | "qualified"
   | "site_visit_completed"
   | "negotiation"
   | "quotation_sent"
-  | "converted"
-  | "lost"
-  | "not_interested";
+  | "not_interested"
+  | "opted_out";
 
+/** @deprecated Phase 8 — scoring removed from V1 */
 export type ScoreLabel = "hot" | "warm" | "cold";
 export type TemplateId = "luxury" | "marketplace" | "professional";
 
@@ -92,11 +96,19 @@ export interface Lead {
   source: string;
   status: LeadStatus;
   priority: string;
-  score: number;
-  score_label: ScoreLabel;
-  score_explanation: string | null;
+  /** @deprecated historical only */
+  score?: number;
+  /** @deprecated historical only */
+  score_label?: ScoreLabel;
+  /** @deprecated historical only */
+  score_explanation?: string | null;
   follow_up_at: string | null;
   consent: boolean;
+  whatsapp_consent?: boolean;
+  brand_id?: string | null;
+  project_id?: string | null;
+  source_channel?: string | null;
+  source_detail?: string | null;
   duplicate_of?: string | null;
   external_lead_id?: string | null;
   portal_listing_id?: string | null;
@@ -221,6 +233,7 @@ export interface DashboardKpis {
   total_leads: number;
   new_leads_today: number;
   qualified_leads: number;
+  /** @deprecated always 0 in Phase 8 */
   hot_leads: number;
   visits_scheduled: number;
   visits_completed: number;
@@ -228,4 +241,6 @@ export interface DashboardKpis {
   quotations_sent: number;
   converted_leads: number;
   conversion_rate: number;
+  follow_up_required?: number;
+  lead_sources?: { source: string; count: number }[];
 }
