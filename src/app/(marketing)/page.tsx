@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { HeroFlow } from "@/components/marketing/hero-flow";
+import { EnquiryIcon, PropertyIcon } from "@/components/marketing/hero-icons";
 import { SiteHeader, Wordmark } from "@/components/marketing/site-header";
 import { TourVideoButton } from "@/components/marketing/tour-video";
 import {
@@ -145,16 +146,6 @@ const ICONS = {
   bolt: "M13 2L4 14h7l-1 8 9-12h-7z",
 };
 
-function InlineIcon({ d }: { d: string }) {
-  return (
-    <span className="mk-inline-icon" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-        <path d={d} />
-      </svg>
-    </span>
-  );
-}
-
 /* ------------------------------------------------------------------- page */
 
 export default function HomePage() {
@@ -186,7 +177,7 @@ export default function HomePage() {
             </span>
             <h1 id="hero-title" className="mk-hero-title mx-auto mt-6 max-w-[16ch] lg:max-w-none">
               <span className="lg:whitespace-nowrap">
-                Every <InlineIcon d={ICONS.home} /> property and <InlineIcon d={ICONS.chat} /> enquiry,
+                Every <PropertyIcon /> property and <EnquiryIcon /> enquiry,
               </span>{" "}
               <br className="hidden sm:block" />
               <span className="mk-accent">close at hand.</span>
