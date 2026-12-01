@@ -28,6 +28,7 @@ export function isCsrfExemptPath(pathname: string): boolean {
   if (pathname === "/api/leads") return true; // POST public; GET still needs session (auth middleware)
   // Dual-auth portal ingest (session OR shared secret)
   if (pathname === "/api/portal/leads/ingest") return true;
+  if (pathname === "/api/ads/oauth/callback") return true;
   return false;
 }
 

@@ -8,6 +8,7 @@ describe("CSRF origin checks", () => {
     assert.equal(isCsrfExemptPath("/api/billing/webhook"), true);
     assert.equal(isCsrfExemptPath("/api/cta"), true);
     assert.equal(isCsrfExemptPath("/api/leads"), true);
+    assert.equal(isCsrfExemptPath("/api/ads/oauth/callback"), true);
     assert.equal(isCsrfExemptPath("/api/listings"), false);
   });
 

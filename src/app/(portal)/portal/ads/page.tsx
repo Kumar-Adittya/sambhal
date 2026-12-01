@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -6,17 +7,28 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { getMetaConnection, listMetaCampaigns } from "@/lib/ads/meta";
+import { listMetaCampaigns } from "@/lib/ads/meta";
+import { getMetaIntegrationSnapshot } from "@/lib/ads/health";
+import { metaOAuthConfigured } from "@/lib/ads/graph";
 import { getDealerContext } from "@/lib/session";
 import { Target } from "lucide-react";
 import { AdsConnectForm } from "./ads-connect-form";
 
 export default async function AdsManagerPage() {
   const { account } = await getDealerContext();
-  const [connection, campaigns] = await Promise.all([
-    getMetaConnection(account.id),
+  const [campaigns, snapshot] = await Promise.all([
     listMetaCampaigns(account.id),
+    getMetaIntegrationSnapshot(account.id),
   ]);
+  const { health, assets } = snapshot;
+  const connection = health;
+
+  const badgeTone =
+    health.state === "connected"
+      ? "success"
+      : health.state === "not_connected" || health.state === "disconnected"
+        ? "warning"
+        : "danger";
 
   return (
     <div className="space-y-6">
@@ -28,8 +40,9 @@ export default async function AdsManagerPage() {
             only appear after an authorized sync — never invented.
           </p>
         </div>
-        <Badge tone={connection ? "success" : "warning"}>
-          {connection ? `${connection.mode} connected` : "Not connected"}
+        <Badge tone={badgeTone as "success" | "warning" | "danger"}>
+          {health.displayLabel}
+          {health.isDemo ? " · demo" : health.mode === "live" ? " · live" : ""}
         </Badge>
       </div>
 
@@ -41,29 +54,31 @@ export default async function AdsManagerPage() {
           <div className="min-w-0 space-y-1">
             <CardTitle>Meta Lead Ads</CardTitle>
             <CardDescription>
-              Link your Facebook Page so webhook leads resolve to this dealer account. Demo mode
-              accepts test payloads without a live token.
+              Authorize Facebook and Instagram assets with official Meta OAuth. Demo lead ingest stays
+              separate and never pretends to be a live Meta connection.
             </CardDescription>
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          {connection ? (
+          {connection.state !== "not_connected" ? (
             <dl className="grid gap-2 text-sm sm:grid-cols-2">
               <div>
                 <dt className="text-muted-foreground">Page</dt>
                 <dd className="font-medium">
-                  {connection.facebook_page_name || connection.facebook_page_id || "—"}
+                  {connection.facebookPage?.name ||
+                    connection.facebookPage?.id ||
+                    "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Instagram</dt>
+                <dd className="font-medium">
+                  {connection.instagram?.name || connection.instagram?.id || "—"}
                 </dd>
               </div>
               <div>
                 <dt className="text-muted-foreground">Ad account</dt>
-                <dd className="font-medium">{connection.meta_ad_account_id || "—"}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Status</dt>
-                <dd className="font-medium capitalize">
-                  {connection.connection_status || connection.mode}
-                </dd>
+                <dd className="font-medium">{connection.adAccountId || "—"}</dd>
               </div>
               <div>
                 <dt className="text-muted-foreground">Campaigns</dt>
@@ -71,14 +86,19 @@ export default async function AdsManagerPage() {
               </div>
             </dl>
           ) : null}
-          <AdsConnectForm
-            initial={{
-              mode: connection?.mode || "demo",
-              facebook_page_id: connection?.facebook_page_id || "",
-              facebook_page_name: connection?.facebook_page_name || "",
-              meta_ad_account_id: connection?.meta_ad_account_id || "",
-            }}
-          />
+          <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
+            <AdsConnectForm
+              initial={{
+                mode: health.mode === "live" ? "live" : "demo",
+                facebook_page_id: health.facebookPage?.id || "",
+                facebook_page_name: health.facebookPage?.name || "",
+                meta_ad_account_id: health.adAccountId || "",
+              }}
+              health={health}
+              assets={assets}
+              oauthConfigured={metaOAuthConfigured()}
+            />
+          </Suspense>
           {campaigns.length > 0 ? (
             <ul className="divide-y divide-border rounded-lg border border-border">
               {campaigns.slice(0, 8).map((c) => (
@@ -86,6 +106,7 @@ export default async function AdsManagerPage() {
                   <span>{c.name}</span>
                   <span className="text-muted-foreground">
                     {c.leads_count ?? 0} leads · {c.status}
+                    {c.demo ? " · demo" : ""}
                   </span>
                 </li>
               ))}

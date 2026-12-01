@@ -2,45 +2,54 @@ import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { normalizeLeadSource, normalizeLeadStatus } from "@/lib/crm/lead-statuses";
 import { recordConsent } from "@/lib/privacy/consent";
 import { getDefaultBrand } from "@/lib/brands";
+import { encryptMetaToken, decryptMetaToken, hintMetaToken } from "@/lib/ads/token-crypto";
+import { graphApiVersion, graphGet } from "@/lib/ads/graph";
+import { writeMetaAudit } from "@/lib/ads/audit";
 
-/** Encrypt-at-rest placeholder — tokens never returned to frontend. */
-function encryptSecret(value: string) {
-  return Buffer.from(value, "utf8").toString("base64");
-}
+export type MetaConnectionPublic = {
+  id: string;
+  account_id: string;
+  brand_id: string | null;
+  mode: string;
+  connection_status: string;
+  meta_business_id: string | null;
+  meta_ad_account_id: string | null;
+  facebook_page_id: string | null;
+  facebook_page_name: string | null;
+  instagram_account_id: string | null;
+  instagram_account_name: string | null;
+  credentials_hint: string | null;
+  token_expires_at: string | null;
+  last_connection_test_at: string | null;
+  last_connection_test_ok: boolean | null;
+  last_error: string | null;
+  oauth_user_id: string | null;
+  granted_scopes: unknown;
+  webhook_status: string;
+  last_synced_at: string | null;
+  has_credentials: boolean;
+};
 
-function hintSecret(value: string) {
-  if (value.length < 8) return "****";
-  return `${value.slice(0, 4)}…${value.slice(-4)}`;
-}
-
+/** Public connection row — never includes raw access tokens. */
 export async function getMetaConnection(accountId: string) {
   await ensureSeeded();
-  const row = await sqlOne<{
-    id: string;
-    account_id: string;
-    brand_id: string | null;
-    mode: string;
-    connection_status: string;
-    meta_business_id: string | null;
-    meta_ad_account_id: string | null;
-    facebook_page_id: string | null;
-    facebook_page_name: string | null;
-    instagram_account_id: string | null;
-    instagram_account_name: string | null;
-    credentials_hint: string | null;
-    token_expires_at: string | null;
-    last_connection_test_at: string | null;
-    last_connection_test_ok: boolean | null;
-    last_error: string | null;
-  }>(
+  const row = await sqlOne<MetaConnectionPublic & { credentials_encrypted?: string | null }>(
     `select id, account_id, brand_id, mode, connection_status, meta_business_id,
             meta_ad_account_id, facebook_page_id, facebook_page_name,
             instagram_account_id, instagram_account_name, credentials_hint,
-            token_expires_at, last_connection_test_at, last_connection_test_ok, last_error
+            token_expires_at, last_connection_test_at, last_connection_test_ok, last_error,
+            oauth_user_id, granted_scopes, webhook_status, last_synced_at,
+            (credentials_encrypted is not null) as has_credentials
      from meta_ad_connections where account_id=$1`,
     [accountId],
   );
-  return row;
+  if (!row) return null;
+  // Strip any accidental ciphertext fields before API/UI use
+  const { credentials_encrypted: _drop, ...safe } = row as MetaConnectionPublic & {
+    credentials_encrypted?: string | null;
+  };
+  void _drop;
+  return safe;
 }
 
 export async function upsertMetaConnection(
@@ -56,12 +65,21 @@ export async function upsertMetaConnection(
     instagram_account_name?: string | null;
     access_token?: string | null;
     token_expires_at?: string | null;
+    oauth_user_id?: string | null;
+    granted_scopes?: string[] | null;
+    connection_status?: string | null;
+    token_type?: string | null;
+    page_access_token?: string | null;
   },
 ) {
   await ensureSeeded();
   const existing = await getMetaConnection(accountId);
-  const enc = input.access_token ? encryptSecret(input.access_token) : null;
-  const hint = input.access_token ? hintSecret(input.access_token) : null;
+  const enc = input.access_token ? encryptMetaToken(input.access_token) : null;
+  const hint = input.access_token ? hintMetaToken(input.access_token) : null;
+  const pageEnc = input.page_access_token ? encryptMetaToken(input.page_access_token) : null;
+  const scopesJson =
+    input.granted_scopes != null ? JSON.stringify(input.granted_scopes) : null;
+  const statusOverride = input.connection_status || "";
 
   if (existing) {
     return sqlOne(
@@ -77,10 +95,17 @@ export async function upsertMetaConnection(
          credentials_encrypted=coalesce(nullif($10,''), credentials_encrypted),
          credentials_hint=coalesce(nullif($11,''), credentials_hint),
          token_expires_at=coalesce(nullif($12,'')::timestamptz, token_expires_at),
+         oauth_user_id=coalesce(nullif($13,''), oauth_user_id),
+         granted_scopes=coalesce($14::jsonb, granted_scopes),
+         token_type=coalesce(nullif($15,''), token_type),
+         page_access_token_encrypted=coalesce(nullif($16,''), page_access_token_encrypted),
          connection_status=case
-           when nullif($10,'') is not null or facebook_page_id is not null then 'connected'
+           when nullif($17,'') is not null then $17
+           when nullif($10,'') is not null then 'connected'
+           when facebook_page_id is not null and mode='demo' then 'connected'
            else connection_status
          end,
+         last_error=case when nullif($17,'') in ('connected','permission_required') then null else last_error end,
          updated_at=now()
        where account_id=$1::uuid
        returning id, connection_status, mode, facebook_page_name, instagram_account_name, credentials_hint`,
@@ -97,6 +122,11 @@ export async function upsertMetaConnection(
         enc || "",
         hint || "",
         input.token_expires_at || "",
+        input.oauth_user_id || "",
+        scopesJson,
+        input.token_type || "",
+        pageEnc || "",
+        statusOverride,
       ],
     );
   }
@@ -105,12 +135,14 @@ export async function upsertMetaConnection(
     `insert into meta_ad_connections (
        account_id, brand_id, mode, meta_business_id, meta_ad_account_id,
        facebook_page_id, facebook_page_name, instagram_account_id, instagram_account_name,
-       credentials_encrypted, credentials_hint, token_expires_at, connection_status
+       credentials_encrypted, credentials_hint, token_expires_at, connection_status,
+       oauth_user_id, granted_scopes, token_type, page_access_token_encrypted
      ) values (
        $1::uuid, nullif($2,'')::uuid, $3, nullif($4,''), nullif($5,''),
        nullif($6,''), nullif($7,''), nullif($8,''), nullif($9,''),
        nullif($10,''), nullif($11,''), nullif($12,'')::timestamptz,
-       case when nullif($10,'') is not null then 'connected' else 'pending' end)
+       coalesce(nullif($13,''), case when nullif($10,'') is not null then 'connected' else 'pending' end),
+       nullif($14,''), coalesce($15::jsonb, '[]'::jsonb), nullif($16,''), nullif($17,''))
      returning id, connection_status, mode, facebook_page_name, instagram_account_name, credentials_hint`,
     [
       accountId,
@@ -125,8 +157,55 @@ export async function upsertMetaConnection(
       enc || "",
       hint || "",
       input.token_expires_at || "",
+      statusOverride,
+      input.oauth_user_id || "",
+      scopesJson || "[]",
+      input.token_type || "",
+      pageEnc || "",
     ],
   );
+}
+
+export async function disconnectMetaConnection(
+  accountId: string,
+  actorUserId?: string | null,
+) {
+  await ensureSeeded();
+  const conn = await getMetaConnection(accountId);
+  if (!conn) return { ok: false as const, error: "not_connected" };
+
+  await sql(
+    `update meta_ad_connections set
+       credentials_encrypted=null,
+       page_access_token_encrypted=null,
+       credentials_hint=null,
+       oauth_user_id=null,
+       granted_scopes='[]'::jsonb,
+       token_expires_at=null,
+       connection_status='disconnected',
+       webhook_status='unsubscribed',
+       last_error=null,
+       updated_at=now()
+     where account_id=$1`,
+    [accountId],
+  );
+  await sql(
+    `update meta_ad_assets set
+       access_token_encrypted=null,
+       selected=false,
+       webhook_status='unsubscribed',
+       updated_at=now()
+     where account_id=$1`,
+    [accountId],
+  );
+  await writeMetaAudit({
+    accountId,
+    actorUserId,
+    action: "oauth_disconnected",
+    entityType: "meta_ad_connection",
+    entityId: conn.id,
+  });
+  return { ok: true as const };
 }
 
 export async function testMetaConnection(accountId: string) {
@@ -136,31 +215,62 @@ export async function testMetaConnection(accountId: string) {
     mode: string;
     credentials_encrypted: string | null;
     facebook_page_id: string | null;
+    token_expires_at: string | null;
   }>(
-    `select id, mode, credentials_encrypted, facebook_page_id from meta_ad_connections where account_id=$1`,
+    `select id, mode, credentials_encrypted, facebook_page_id, token_expires_at
+     from meta_ad_connections where account_id=$1`,
     [accountId],
   );
   if (!conn) {
     return { ok: false, error: "not_connected" };
   }
 
-  // Live Graph verification only when token present and mode=live; otherwise honest demo test.
   if (conn.mode === "live" && conn.credentials_encrypted && process.env.META_APP_ID) {
     try {
-      const token = Buffer.from(conn.credentials_encrypted, "base64").toString("utf8");
-      const res = await fetch(
-        `https://graph.facebook.com/v21.0/me?access_token=${encodeURIComponent(token)}`,
+      if (conn.token_expires_at && new Date(conn.token_expires_at).getTime() < Date.now()) {
+        await sql(
+          `update meta_ad_connections set
+             last_connection_test_at=now(), last_connection_test_ok=false,
+             connection_status='expired', last_error='token_expired', updated_at=now()
+           where id=$1`,
+          [conn.id],
+        );
+        return { ok: false, error: "token_expired", mode: "live" as const };
+      }
+
+      const token = decryptMetaToken(conn.credentials_encrypted);
+      if (!token) {
+        await sql(
+          `update meta_ad_connections set
+             last_connection_test_at=now(), last_connection_test_ok=false,
+             connection_status='error', last_error='token_decrypt_failed', updated_at=now()
+           where id=$1`,
+          [conn.id],
+        );
+        return { ok: false, error: "token_decrypt_failed", mode: "live" as const };
+      }
+
+      const me = await graphGet<{ id?: string; name?: string }>(
+        "/me",
+        token,
+        { fields: "id,name" },
       );
-      const ok = res.ok;
+      const ok = me.ok;
       await sql(
         `update meta_ad_connections set
            last_connection_test_at=now(), last_connection_test_ok=$2,
            connection_status=case when $2 then 'connected' else 'error' end,
            last_error=$3, updated_at=now()
          where id=$1`,
-        [conn.id, ok, ok ? null : `graph_http_${res.status}`],
+        [conn.id, ok, ok ? null : me.ok ? null : me.error.message],
       );
-      return { ok, mode: "live" as const };
+      return {
+        ok,
+        mode: "live" as const,
+        graph_version: graphApiVersion(),
+        // never return token; id only
+        user_id: ok ? me.data.id || null : null,
+      };
     } catch (err) {
       await sql(
         `update meta_ad_connections set
@@ -185,7 +295,7 @@ export async function testMetaConnection(accountId: string) {
   return {
     ok,
     mode: "demo" as const,
-    note: "Demo connection test — Meta Graph not called without live credentials.",
+    note: "Demo connection test — Meta Graph not called. Demo is not live Meta authorization.",
   };
 }
 

@@ -27,6 +27,8 @@ function isPublicApi(pathname: string, method: string): boolean {
   if (pathname.startsWith("/api/webhooks/")) return true;
   if (pathname === "/api/billing/webhook" && m === "POST") return true;
   if (pathname === "/api/portal/leads/ingest" && m === "POST") return true;
+  // Meta OAuth redirect (browser returns from facebook.com; session cookie usually present)
+  if (pathname === "/api/ads/oauth/callback" && m === "GET") return true;
   return false;
 }
 

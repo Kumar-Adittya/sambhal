@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { ingestMetaAdLead } from "@/lib/ads/meta";
+import { verifyMetaWebhookSignature } from "@/lib/ads/oauth";
+import { enforceRateLimit } from "@/lib/security/enforce-rate-limit";
+import { clientIp } from "@/lib/security/rate-limit";
 
 export const runtime = "nodejs";
 
 /**
  * Public Meta Lead Ads webhook.
- * Resolves tenant from page_id → meta_ad_connections.facebook_page_id.
- * Never trusts payload account_id.
+ * Resolves tenant from page_id → meta_ad_assets (selected pages) or
+ * meta_ad_connections.facebook_page_id. Never trusts payload account_id.
+ * Verifies X-Hub-Signature-256 when META_APP_SECRET is configured.
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -45,11 +49,49 @@ type MetaLeadWebhook = {
   }[];
 };
 
+async function resolveConnectionByPage(pageId: string) {
+  const fromAsset = await sqlOne<{ connection_id: string; account_id: string }>(
+    `select a.connection_id, a.account_id
+     from meta_ad_assets a
+     where a.asset_type='page' and a.external_id=$1 and a.selected=true
+     limit 1`,
+    [pageId],
+  );
+  if (fromAsset) {
+    return { id: fromAsset.connection_id, account_id: fromAsset.account_id };
+  }
+  return sqlOne<{ id: string; account_id: string }>(
+    `select id, account_id from meta_ad_connections where facebook_page_id=$1`,
+    [pageId],
+  );
+}
+
 export async function POST(request: Request) {
   await ensureSeeded();
+  const limited = enforceRateLimit(
+    request,
+    "webhook",
+    `meta-leads:${clientIp(request)}`,
+  );
+  if (limited) return limited;
+
+  const rawBody = await request.text();
+  const signature = request.headers.get("x-hub-signature-256");
+  const secretConfigured = Boolean(
+    process.env.META_APP_SECRET?.trim() || process.env.FACEBOOK_APP_SECRET?.trim(),
+  );
+
+  // When app secret is present, require a valid signature (production hardening).
+  // Local/demo without secret still accepts payloads so demo CRM attribution keeps working.
+  if (secretConfigured) {
+    if (!verifyMetaWebhookSignature(rawBody, signature)) {
+      return NextResponse.json({ error: "invalid_signature" }, { status: 401 });
+    }
+  }
+
   let body: MetaLeadWebhook;
   try {
-    body = (await request.json()) as MetaLeadWebhook;
+    body = JSON.parse(rawBody) as MetaLeadWebhook;
   } catch {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 });
   }
@@ -63,12 +105,7 @@ export async function POST(request: Request) {
       if (!value?.page_id && !value?.leadgen_id) continue;
 
       const pageId = value.page_id || entry.id;
-      const conn = pageId
-        ? await sqlOne<{ id: string; account_id: string }>(
-            `select id, account_id from meta_ad_connections where facebook_page_id=$1`,
-            [pageId],
-          )
-        : null;
+      const conn = pageId ? await resolveConnectionByPage(pageId) : null;
 
       if (!conn) {
         results.push({ skipped: true, reason: "unknown_page", page_id: pageId });
