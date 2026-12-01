@@ -573,6 +573,9 @@ See `docs/ARCHITECTURE.md` §8 for the fuller assessment.
 | [`docs/PLAN_ENTITLEMENTS.md`](docs/PLAN_ENTITLEMENTS.md) | Feature limits & upgrade gates |
 | [`docs/PHASE9_PRODUCTION_READINESS.md`](docs/PHASE9_PRODUCTION_READINESS.md) | Phase 9 / 9B / 9C readiness checklist |
 | [`docs/PHASE9_FINAL_READINESS_REPORT.md`](docs/PHASE9_FINAL_READINESS_REPORT.md) | Phase 9C certification classifications & evidence |
+| [`docs/DEALER_DEMO_GUIDE.md`](docs/DEALER_DEMO_GUIDE.md) | Pilot dealer walkthrough (Demo Realty) |
+| [`docs/DEALER_PILOT_FEEDBACK.md`](docs/DEALER_PILOT_FEEDBACK.md) | Dealer feedback capture form |
+| [`docs/PHASE9D_DEMO_READINESS_REPORT.md`](docs/PHASE9D_DEMO_READINESS_REPORT.md) | Phase 9D demo readiness evidence |
 | [`docs/PHASE9B_SECURITY_AUDIT.md`](docs/PHASE9B_SECURITY_AUDIT.md) | Authz audit matrix & residual risks |
 | [`docs/CSRF_PROTECTION.md`](docs/CSRF_PROTECTION.md) | CSRF Origin/Referer approach |
 | [`docs/POSTGRES_RLS_ASSESSMENT.md`](docs/POSTGRES_RLS_ASSESSMENT.md) | RLS deferred — plan & risks |

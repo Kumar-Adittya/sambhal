@@ -538,10 +538,11 @@ export async function getWebsiteEventStats(accountId: string) {
 
 export async function getPublicDealer(slug: string) {
   await ensureSeeded();
-  return sqlOne<PublicDealer>(
+  return sqlOne<PublicDealer & { is_demo?: boolean }>(
     `select
        a.id as account_id,
        a.slug,
+       a.is_demo,
        p.business_name,
        p.owner_name,
        p.mobile,

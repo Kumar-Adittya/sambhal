@@ -149,6 +149,7 @@ export interface MicrositeSettings {
 export interface PublicDealer {
   account_id: string;
   slug: string;
+  is_demo?: boolean;
   business_name: string;
   owner_name: string;
   mobile: string;
