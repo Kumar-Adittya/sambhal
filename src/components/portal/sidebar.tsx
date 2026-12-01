@@ -269,9 +269,6 @@ export function PortalSidebar({
           );
         })}
       </nav>
-      <div className="border-t border-sidebar-border px-5 py-3 text-xs text-sidebar-muted">
-        Demo mode
-      </div>
     </aside>
   );
 }
