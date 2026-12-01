@@ -46,6 +46,7 @@ export function PropertyIcon() {
           </radialGradient>
         </defs>
 
+        <g transform="translate(32 38) scale(1.2) translate(-32 -38)">
         <ellipse cx="32" cy="55" rx="27" ry="8" fill="url(#mk-pi-shadow)" />
 
         {/* base plate */}
@@ -80,6 +81,7 @@ export function PropertyIcon() {
           {/* gloss sweep */}
           <polygon className="mk-pi-shine" points={quad(LEFT, 0.1, 0.24, 0.14, 0.42)} fill="#ffffff" opacity="0.75" />
         </g>
+        </g>
       </svg>
     </span>
   );
@@ -90,27 +92,28 @@ export function EnquiryIcon() {
     <span className="mk-hero-icon mk-hero-icon-enquiry" aria-hidden="true">
       <svg viewBox="0 0 64 64" focusable="false">
         <defs>
-          <radialGradient id="mk-ei-back" cx="0.62" cy="0.45" r="0.7">
-            <stop offset="0" stopColor="#0b63e8" />
-            <stop offset="1" stopColor="#5aaaf5" />
-          </radialGradient>
+          <linearGradient id="mk-ei-back" x1="0.1" y1="0" x2="0.9" y2="1">
+            <stop offset="0" stopColor="#ffffff" />
+            <stop offset="1" stopColor="#c6d3f5" />
+          </linearGradient>
           <linearGradient id="mk-ei-front" x1="0.2" y1="0" x2="0.8" y2="1">
-            <stop offset="0" stopColor="#bfe9ff" stopOpacity="0.6" />
-            <stop offset="1" stopColor="#7fd6f7" stopOpacity="0.92" />
+            <stop offset="0" stopColor="#6f97ff" stopOpacity="0.88" />
+            <stop offset="1" stopColor="#1f4fd1" stopOpacity="0.96" />
           </linearGradient>
           <radialGradient id="mk-ei-halo" cx="0.5" cy="0.5" r="0.5">
-            <stop offset="0" stopColor="#3b8ff0" stopOpacity="0.22" />
-            <stop offset="1" stopColor="#3b8ff0" stopOpacity="0" />
+            <stop offset="0" stopColor="#1f4fd1" stopOpacity="0.24" />
+            <stop offset="1" stopColor="#1f4fd1" stopOpacity="0" />
           </radialGradient>
         </defs>
 
         <ellipse cx="34" cy="44" rx="30" ry="16" fill="url(#mk-ei-halo)" />
 
         <g className="mk-ei-back">
-          <path d="M11.26 33.89A18 15.5 0 1 1 18.39 39.05L8 46Z" fill="url(#mk-ei-back)" stroke="#8fcaf9" strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M11.26 33.89A18 15.5 0 1 1 18.39 39.05L8 46Z" fill="url(#mk-ei-back)" stroke="#a9bcf0" strokeWidth="1.2" strokeLinejoin="round" />
         </g>
         <g className="mk-ei-front">
-          <path d="M46.03 49.5A19 16 0 1 1 53.56 44.18L56 57Z" fill="url(#mk-ei-front)" stroke="#a9defb" strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M46.03 49.5A19 16 0 1 1 53.56 44.18L56 57Z" fill="url(#mk-ei-front)" stroke="#9db6fb" strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M26 27a15 11 0 0 1 18-6" fill="none" stroke="#ffffff" strokeOpacity="0.55" strokeWidth="1.6" strokeLinecap="round" />
           <g fill="#ffffff">
             <circle className="mk-ei-dot" cx="31" cy="35" r="2.4" />
             <circle className="mk-ei-dot" cx="38" cy="35" r="2.4" style={{ animationDelay: "0.18s" }} />
