@@ -10,5 +10,5 @@ const PUBLIC_PAGES = [
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  return PUBLIC_PAGES.map((p) => ({ url: `${SITE_URL}${p.path}`, priority: p.priority }));
+  return PUBLIC_PAGES.map((p) => ({ url: `${SITE_URL}${p.path}`, lastModified: new Date(), priority: p.priority }));
 }

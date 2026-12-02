@@ -1,4 +1,11 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "Terms of service · Sambhal",
+  description: "The terms for using Sambhal, the property dealer software.",
+  alternates: { canonical: "/terms" },
+};
 
 export default function TermsPage() {
   return (

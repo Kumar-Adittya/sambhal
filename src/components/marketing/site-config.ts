@@ -6,7 +6,7 @@
  * /admin/demo-requests). The form only shows success on a 2xx response.
  * Set NEXT_PUBLIC_DEMO_REQUEST_ENDPOINT=off to fall back to DEMO_BOOKING_URL.
  */
-export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://sambhal-nu.vercel.app").replace(/\/$/, "");
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.sambhalhub.in").replace(/\/$/, "");
 
 export const CONTACT_EMAIL = "hello@sambhalhub.in";
 
