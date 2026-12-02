@@ -539,6 +539,13 @@ export async function ensurePortalUsers() {
       password: "demo1234",
     },
     {
+      // Sambhal team login for showing the product in demos (same demo tenant).
+      slug: "aura-estates",
+      email: "naman.rampal@sambhal.in",
+      name: "Naman Rampal",
+      password: "demo1234",
+    },
+    {
       slug: "nestfind",
       email: "arjun@nestfind.in",
       name: "Arjun Patel",

@@ -24,6 +24,7 @@ function isPublicApi(pathname: string, method: string): boolean {
   if (pathname === "/api/register" && (m === "GET" || m === "POST")) return true;
   if (pathname === "/api/cta" && m === "POST") return true;
   if (pathname === "/api/leads" && m === "POST") return true;
+  if (pathname === "/api/demo-requests" && m === "POST") return true;
   if (pathname.startsWith("/api/webhooks/")) return true;
   if (pathname === "/api/billing/webhook" && m === "POST") return true;
   if (pathname === "/api/portal/leads/ingest" && m === "POST") return true;
