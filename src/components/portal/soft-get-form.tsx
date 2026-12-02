@@ -8,7 +8,7 @@ import { signalNavStart } from "@/components/portal/nav-progress";
  * A GET form that navigates client-side instead of reloading the whole page.
  * Same action, same field names, same resulting URL as a native GET form, so it
  * still works without JavaScript. Soft navigation keeps the shell on screen and
- * lets the top progress bar and the Sambhal loader show while the page loads.
+ * lets the top progress bar and the Sambhaal loader show while the page loads.
  */
 export function SoftGetForm({
   action,

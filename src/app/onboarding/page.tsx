@@ -22,7 +22,7 @@ export default async function PublicOnboardingPage() {
     <div className="min-h-screen bg-[var(--background)]">
       <header className="mx-auto flex max-w-3xl items-center justify-between px-5 py-5">
         <Link href="/" className="text-xl font-semibold">
-          Sambhal
+          Sambhaal
         </Link>
         <Link href="/portal" className="text-sm text-[var(--primary)]">
           Skip to portal

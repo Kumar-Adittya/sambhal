@@ -54,7 +54,7 @@ export async function POST(request: Request) {
       accountId,
       waId: body.wa_id,
       templateName: body.template || "welcome_qualify",
-      body: "Welcome to Sambhal",
+      body: "Welcome to Sambhaal",
     });
   }
 

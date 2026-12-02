@@ -374,7 +374,7 @@ export function buildWhatsAppQuotationMessage(q: QuotationExportInput) {
       ? "\n📅 Happy to schedule a site visit at your convenience — reply with a preferred slot."
       : null,
     "",
-    q.dealer_name ? `— ${q.dealer_name}` : "— Sambhal dealer",
+    q.dealer_name ? `— ${q.dealer_name}` : "— Sambhaal dealer",
     q.dealer_phone ? `Call / WhatsApp: ${q.dealer_phone}` : null,
   ].filter((line) => line != null) as string[];
 

@@ -206,7 +206,7 @@ export function DemoRequestDialog({ scopeClassName = "" }: { scopeClassName?: st
               Thanks{firstName ? `, ${firstName}` : ""}. You&apos;re on our list.
             </h2>
             <p id={id("desc")} className="mx-auto mt-2 max-w-[22rem] text-[var(--mk-soft)]">
-              Someone from the Sambhal team will contact you{reachOn ? ` on ${reachOn}` : ""} to set up a time that suits you.
+              Someone from the Sambhaal team will contact you{reachOn ? ` on ${reachOn}` : ""} to set up a time that suits you.
             </p>
             <button type="button" onClick={close} className="mk-btn mk-btn-primary mt-7">
               Done
@@ -317,7 +317,7 @@ export function DemoRequestDialog({ scopeClassName = "" }: { scopeClassName?: st
                 )}
               </button>
               <p className="text-[0.8rem] leading-relaxed text-[var(--mk-faint)]">
-                We&apos;ll only use these details to contact you about a Sambhal demo. See our{" "}
+                We&apos;ll only use these details to contact you about a Sambhaal demo. See our{" "}
                 <Link href="/privacy" className="mk-link" target="_blank">
                   privacy policy
                 </Link>

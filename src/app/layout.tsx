@@ -10,7 +10,7 @@ const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono"
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: "Sambhal — Property Dealer Operating System",
+  title: "Sambhaal — Property Dealer Operating System",
   description:
     "Microsites, inventory, WhatsApp CRM, site visits, quotations, and automations for property dealers.",
 };

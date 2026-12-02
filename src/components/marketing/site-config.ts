@@ -11,7 +11,7 @@ export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.sambha
 export const CONTACT_EMAIL = "hello@sambhalhub.in";
 
 const demoMailto =
-  `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("Sambhal demo request")}` +
+  `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("Sambhaal demo request")}` +
   `&body=${encodeURIComponent("Name:\nAgency:\nCity:\nTeam size:\nWhat you sell (resale, rentals, new projects):\n")}`;
 
 export const DEMO_BOOKING_URL = process.env.NEXT_PUBLIC_DEMO_BOOKING_URL || demoMailto;
