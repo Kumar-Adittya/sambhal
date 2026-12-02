@@ -43,6 +43,18 @@ export function slugify(input: string) {
     .slice(0, 48);
 }
 
+/**
+ * Demo data uses fictional numbers: +91 followed by a national number that
+ * starts with 0 (e.g. 910000010001). No Indian subscriber number starts with
+ * 0, so these can't reach anyone; the UI hides call/WhatsApp actions for them.
+ */
+export function isFictionalPhone(phone: string | null | undefined) {
+  const digits = String(phone ?? "").replace(/\D/g, "");
+  const national =
+    digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits.length === 10 ? digits : null;
+  return national !== null && national.startsWith("0");
+}
+
 export function whatsappLink(phone: string, message: string) {
   const digits = phone.replace(/\D/g, "");
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;

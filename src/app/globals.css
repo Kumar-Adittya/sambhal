@@ -264,3 +264,56 @@ select:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* Route loader: animated Ghar bubble shown when a portal page takes longer than ~500ms.
+   Quicker loads only show the thin top progress bar. */
+.route-loader-delayed {
+  animation: route-loader-in 0.2s ease-out 0.5s both;
+}
+.route-loader-overlay.is-visible {
+  animation: route-loader-in 0.2s ease-out both;
+}
+/* The page-level fallback already shows the logo; don't stack the overlay on top of it. */
+main:has(.route-loader-page) .route-loader-overlay {
+  display: none;
+}
+.route-loader .sl-body,
+.route-loader .sl-dots circle {
+  transform-box: fill-box;
+}
+.route-loader .sl-body {
+  transform-origin: 20% 95%;
+  animation: route-loader-bob 1.4s ease-in-out infinite;
+}
+.route-loader .sl-dots circle {
+  transform-origin: center;
+  animation: route-loader-typing 1.4s ease-in-out infinite;
+}
+.route-loader .sl-dots circle:nth-child(2) {
+  animation-delay: 0.18s;
+}
+.route-loader .sl-dots circle:nth-child(3) {
+  animation-delay: 0.36s;
+}
+@keyframes route-loader-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes route-loader-bob {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-3px) scale(1.03); }
+}
+@keyframes route-loader-typing {
+  0%, 60%, 100% { transform: translateY(0); opacity: 1; }
+  30% { transform: translateY(-6px); opacity: 0.85; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .route-loader .sl-body,
+  .route-loader .sl-dots circle {
+    animation: none;
+  }
+  .route-loader-delayed,
+  .route-loader-overlay.is-visible {
+    animation-duration: 0.01s;
+  }
+}

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CalendarDays, FileText, MessageCircle, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { whatsappLink } from "@/lib/utils";
+import { isFictionalPhone, whatsappLink } from "@/lib/utils";
 import { CallbackForm, EnquiryForm, SiteVisitForm } from "./lead-forms";
 
 type CtaSource =
@@ -66,6 +66,8 @@ export function CtaBar({
         <Button
           type="button"
           className="h-11 bg-[#25D366] text-white hover:opacity-90"
+          disabled={isFictionalPhone(phone)}
+          title={isFictionalPhone(phone) ? "WhatsApp is off on this demo site" : undefined}
           onClick={async () => {
             await trackCta({ accountId, slug, source: "cta_whatsapp", listingId, path });
             window.open(whatsappLink(phone, waMessage), "_blank", "noopener,noreferrer");

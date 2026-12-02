@@ -1,7 +1,7 @@
 "use client";
 
 import { MessageCircle } from "lucide-react";
-import { whatsappLink } from "@/lib/utils";
+import { isFictionalPhone, whatsappLink } from "@/lib/utils";
 
 export function WhatsAppFab({
   phone,
@@ -15,6 +15,9 @@ export function WhatsAppFab({
   const message = listingTitle
     ? `Hi ${businessName}, I'm interested in ${listingTitle}. Please share more details.`
     : `Hi ${businessName}, I'd like to enquire about your properties.`;
+
+  // Demo microsites use fictional numbers; never send visitors to wa.me.
+  if (isFictionalPhone(phone)) return null;
 
   return (
     <a
