@@ -25,7 +25,7 @@ export async function ensurePortalDemoLeads(accountSlug = "aura-estates") {
       payload: {
         enquiryId: "DEMO-99A-1001",
         name: "Rahul Kumar",
-        mobile: "+919876543210",
+        mobile: "+910000050001",
         email: "rahul.demo@example.com",
         locality: "Worli",
         budget: 185000000,
@@ -41,7 +41,7 @@ export async function ensurePortalDemoLeads(accountSlug = "aura-estates") {
       payload: {
         lead_id: "DEMO-HSG-2001",
         lead_name: "Priya Nair",
-        phone_number: "9123456780",
+        phone_number: "0000050002",
         email: "priya.demo@example.com",
         locality: "Bandra",
         budget: 90000000,
@@ -55,7 +55,7 @@ export async function ensurePortalDemoLeads(accountSlug = "aura-estates") {
       payload: {
         mbLeadId: "DEMO-MB-3001",
         userName: "Vikram Singh",
-        userMobile: "9988776655",
+        userMobile: "0000050003",
         userEmail: "vikram.demo@example.com",
         city: "Mumbai",
         budget: 50000000,
@@ -69,7 +69,7 @@ export async function ensurePortalDemoLeads(accountSlug = "aura-estates") {
       payload: {
         jd_lead_id: "DEMO-JD-4001",
         cname: "Sneha Joshi",
-        mobile: "9876501234",
+        mobile: "0000050004",
         area: "Powai",
         enquiry: "Need callback for 2BHK rent",
         _demo: true,
@@ -81,7 +81,7 @@ export async function ensurePortalDemoLeads(accountSlug = "aura-estates") {
       payload: {
         nbLeadId: "DEMO-NB-5001",
         customerName: "Aman Verma",
-        customerPhone: "9012345678",
+        customerPhone: "0000050005",
         customerEmail: "aman.demo@example.com",
         locality: "Lower Parel",
         message: "Office lease enquiry",

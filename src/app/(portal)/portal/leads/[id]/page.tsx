@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getAccountAgents, getLead, getLeadActivities } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
 import { LEAD_STATUS_LABEL, LEAD_STATUS_TONE } from "@/lib/ui-format";
-import { formatDateTime, formatInr, whatsappLink } from "@/lib/utils";
+import { formatDateTime, formatInr, isFictionalPhone, whatsappLink } from "@/lib/utils";
 import { LeadActions } from "./lead-actions";
 import { PropertyMatches } from "./property-matches";
 
@@ -111,7 +111,9 @@ export default async function LeadDetailPage({
               <p className="text-muted-foreground">Message</p>
               <p className="font-medium">{lead.message || "—"}</p>
             </div>
-            {lead.whatsapp_number || lead.mobile ? (
+            {(lead.whatsapp_number || lead.mobile) && isFictionalPhone(lead.whatsapp_number || lead.mobile) ? (
+              <p className="text-muted-foreground">Demo contact, WhatsApp is off for sample numbers</p>
+            ) : lead.whatsapp_number || lead.mobile ? (
               <a
                 className="text-primary underline"
                 href={whatsappLink(lead.whatsapp_number || lead.mobile, `Hi ${lead.name}, following up on your property enquiry.`)}
