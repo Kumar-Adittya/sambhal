@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { SambhalLogo } from "@/components/brand/sambhal-logo";
 import { ensureSeeded } from "@/lib/db";
@@ -7,6 +8,12 @@ import "@/app/(marketing)/marketing.css";
 import { BookDemoButton, DemoRequestDialog } from "@/components/marketing/demo-request";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Pricing · Sambhal",
+  description: "Plans and prices for Sambhal, the operating system for property dealers.",
+  alternates: { canonical: "/pricing" },
+};
 
 export default async function PricingPage() {
   await ensureSeeded();
