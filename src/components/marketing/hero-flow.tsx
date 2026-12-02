@@ -4,15 +4,17 @@
  * Names and properties are illustrative, not product data.
  */
 
-type Source = { label: string; mark: string; color: string; x: number; y: number };
+import { BRAND_GLYPHS, type BrandName } from "./brand-icons";
+
+type Source = { label: string; mark: string; color: string; brand?: BrandName; x: number; y: number };
 type Lead = { x: number; y: number; initials: string; color: string; name: string; detail: string; tag: string; tone: "blue" | "amber" | "green" };
 type Layout = { w: number; h: number; hub: [number, number]; sources: Source[]; leads: Lead[]; leadW: number };
 
 const SOURCES = [
   { label: "99acres", mark: "99", color: "#1e6fd9" },
   { label: "Housing.com", mark: "H", color: "#6c3fd1" },
-  { label: "WhatsApp", mark: "W", color: "#1fa855" },
-  { label: "Meta lead form", mark: "f", color: "#1877f2" },
+  { label: "WhatsApp", mark: "W", color: BRAND_GLYPHS.whatsapp.color, brand: "whatsapp" as const },
+  { label: "Meta lead form", mark: "f", color: BRAND_GLYPHS.facebook.color, brand: "facebook" as const },
   { label: "Your microsite", mark: "S", color: "#0b0d12" },
   { label: "QR on a board", mark: "QR", color: "#d97706" },
 ];
@@ -140,10 +142,26 @@ function Flow({ layout, className }: { layout: Layout; className?: string }) {
           <g key={s.label} transform={`translate(${s.x - cw / 2} ${s.y - 17})`}>
             <g className={["mk-float", "mk-float-2", "mk-float-3"][i % 3]}>
               <rect width={cw} height="34" rx="17" fill="#fff" stroke="#e3e7ee" />
-              <circle cx="17" cy="17" r="11" fill={s.color} />
-              <text x="17" y="20.5" textAnchor="middle" fontSize={s.mark.length > 1 ? 8.5 : 10.5} fontWeight="700" fill="#fff" fontFamily="var(--mk-sans)">
-                {s.mark}
-              </text>
+              {s.brand === "facebook" ? (
+                // The Facebook mark is already a filled circle.
+                <svg x="6" y="6" width="22" height="22" viewBox="0 0 24 24">
+                  <path d={BRAND_GLYPHS.facebook.path} fill={s.color} />
+                </svg>
+              ) : s.brand ? (
+                <>
+                  <circle cx="17" cy="17" r="11" fill={s.color} />
+                  <svg x="10" y="10" width="14" height="14" viewBox="0 0 24 24">
+                    <path d={BRAND_GLYPHS[s.brand].path} fill="#fff" />
+                  </svg>
+                </>
+              ) : (
+                <>
+                <circle cx="17" cy="17" r="11" fill={s.color} />
+                <text x="17" y="20.5" textAnchor="middle" fontSize={s.mark.length > 1 ? 8.5 : 10.5} fontWeight="700" fill="#fff" fontFamily="var(--mk-sans)">
+                  {s.mark}
+                </text>
+                </>
+              )}
               <text x="35" y="21.5" fontSize="12.5" fontWeight="500" fill="#2a2f3a" fontFamily="var(--mk-sans)">
                 {s.label}
               </text>

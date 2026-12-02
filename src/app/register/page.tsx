@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { SambhalLogo } from "@/components/brand/sambhal-logo";
-import { DEMO_BOOKING_URL } from "@/components/marketing/site-config";
+import "@/app/(marketing)/marketing.css";
+import { BookDemoButton, DemoRequestDialog } from "@/components/marketing/demo-request";
 
 // Accounts are set up after a demo, so the public sign-up form is not shown here.
 export default function RegisterPage() {
@@ -20,12 +21,11 @@ export default function RegisterPage() {
           <p className="mt-2 text-sm text-[var(--muted-foreground)]">
             We set up each agency after a short call, so your listings and team are ready from day one.
           </p>
-          <a
-            href={DEMO_BOOKING_URL}
-            className="mt-6 inline-flex h-10 items-center rounded-md bg-[var(--primary)] px-4 text-sm font-medium text-white"
+          <BookDemoButton
+            className="mt-6 inline-flex h-10 items-center rounded-md bg-[var(--primary)] px-4 text-sm font-medium text-white" placement="register"
           >
             Book a demo
-          </a>
+          </BookDemoButton>
           <p className="mt-4 text-xs text-[var(--muted-foreground)]">
             Already have an account?{" "}
             <Link href="/login" className="underline">
@@ -35,6 +35,7 @@ export default function RegisterPage() {
           </p>
         </div>
       </main>
+      <DemoRequestDialog scopeClassName="mk" />
     </div>
   );
 }

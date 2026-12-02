@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BrandIcon, type BrandName } from "@/components/marketing/brand-icons";
+import { CitySkyline } from "@/components/marketing/city-skyline";
+import { BookDemoButton, DemoRequestDialog } from "@/components/marketing/demo-request";
+import { HandoffVignette } from "@/components/marketing/handoff-vignette";
 import { HeroFlow } from "@/components/marketing/hero-flow";
 import { EnquiryIcon, PropertyIcon } from "@/components/marketing/hero-icons";
 import { SiteHeader, Wordmark } from "@/components/marketing/site-header";
@@ -9,10 +13,9 @@ import {
   InventoryVignette,
   NextCallVignette,
   ShareVignette,
-  TeamVignette,
   VisitsVignette,
 } from "@/components/marketing/vignettes";
-import { CONTACT_EMAIL, DEMO_BOOKING_URL, PRODUCT_TOUR, SITE_URL } from "@/components/marketing/site-config";
+import { CONTACT_EMAIL, PRODUCT_TOUR, SITE_URL } from "@/components/marketing/site-config";
 
 const TITLE = "Sambhal: listings, enquiries and site visits for property dealers";
 const DESCRIPTION =
@@ -43,7 +46,7 @@ const FEATURES = [
   { n: "03", title: "Know who to call", body: "Callbacks and new leads, in order, every morning.", Ill: NextCallVignette, wide: true },
   { n: "04", title: "Book the visit", body: "Slots, reminders and how it went.", Ill: VisitsVignette, wide: false },
   { n: "05", title: "Share in a tap", body: "Your microsite, brochures, quotes and QR posters.", Ill: ShareVignette, wide: false },
-  { n: "06", title: "Hand off cleanly", body: "Give each buyer to the right agent.", Ill: TeamVignette, wide: true },
+  { n: "06", title: "Hand off cleanly", body: "Give each buyer to the right agent.", Ill: HandoffVignette, wide: true },
 ];
 
 const AUDIENCES = [
@@ -52,22 +55,59 @@ const AUDIENCES = [
   { title: "Multi-project agencies", body: "Brands and projects kept apart, under one login.", icon: "M4 20V8l6-4v16M10 20V10l10-3v13M3 20h18M14 12h2m-2 4h2" },
 ];
 
-const COMPARE = [
-  "Every enquiry in one list",
-  "Today's calls, in order",
-  "Visit outcomes on record",
-  "Branded microsite and brochures",
-  "Buyers assigned to agents",
+/** Why switch: what a busy day does to enquiries, and what Sambhal keeps in one place. */
+const PRESSURES = [
+  {
+    when: "Enquiries land in different apps",
+    then: "One list, each enquiry tagged with where it came from and the property it was about.",
+    icon: "M4 6h16M4 12h16M4 18h10",
+  },
+  {
+    when: "The details live in someone's memory",
+    then: "Budget, area and what they asked for, saved on the buyer for whoever calls next.",
+    icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8a7 7 0 0 1 14 0",
+  },
+  {
+    when: "Follow-ups slip on a full day",
+    then: "Every buyer has a status and a next step, and today's calls come up in order.",
+    icon: "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
+  },
+  {
+    when: "Two people call the same buyer",
+    then: "Each buyer has one owner, and the whole team can see who it is.",
+    icon: "M16 11l2 2 4-4M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 9a7 7 0 0 1 14 0",
+  },
 ];
 
-type Status = "available" | "setup" | "progress";
-const STATUS_LABEL: Record<Status, string> = { available: "Available", setup: "Requires setup", progress: "In progress" };
-const INTEGRATIONS: { name: string; mark: string; color: string; status: Status }[] = [
-  { name: "Microsite & QR", mark: "S", color: "#0b0d12", status: "available" },
-  { name: "WhatsApp inbox", mark: "W", color: "#1fa855", status: "setup" },
-  { name: "Meta lead forms", mark: "f", color: "#1877f2", status: "setup" },
-  { name: "Meta ad campaigns", mark: "f", color: "#1877f2", status: "progress" },
-  { name: "99acres, Housing.com & more", mark: "99", color: "#1e6fd9", status: "progress" },
+/**
+ * Where enquiries come from. Copy describes the workflow Sambhal supports for
+ * each source, not a live connection: WhatsApp, Meta and portal connections
+ * depend on the dealer's own accounts and partner approvals.
+ */
+type Channel = { name: string; body: string; brands?: BrandName[]; mark?: { d: string; bg: string } };
+const CHANNELS: Channel[] = [
+  { name: "WhatsApp", body: "Keep buyer chats next to their requirement and the next follow-up.", brands: ["whatsapp"] },
+  { name: "Facebook & Instagram lead forms", body: "Ad enquiries join the same list as everything else, with the form they came from.", brands: ["facebook", "instagram"] },
+  {
+    name: "Property portals",
+    body: "99acres, Housing.com and more: each portal enquiry kept with the listing it was about.",
+    mark: { d: "M4 20V9l8-5 8 5v11M9 20v-6h6v6M3 20h18", bg: "#1e6fd9" },
+  },
+  {
+    name: "Your microsite",
+    body: "Buyers enquire on your own listing pages, and it goes straight to your list.",
+    mark: { d: "M4 5h16v14H4zM4 9h16M8 7h.01M11 7h.01", bg: "#0b0d12" },
+  },
+  {
+    name: "QR boards",
+    body: "Scan-to-enquire posters for sites and hoardings, so you know which board worked.",
+    mark: { d: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2z", bg: "#d97706" },
+  },
+  {
+    name: "Calls and walk-ins",
+    body: "Add a phone or walk-in enquiry in a few taps, with what they asked for.",
+    mark: { d: "M5 4h3l2 5-2 1.5a11 11 0 0 0 5.5 5.5L15 14l5 2v3a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z", bg: "#15803d" },
+  },
 ];
 
 const PLANS = [
@@ -107,24 +147,6 @@ function Icon({ d, className = "" }: { d: string; className?: string }) {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
       <path d={d} />
     </svg>
-  );
-}
-
-function Tick({ on = true }: { on?: boolean }) {
-  return on ? (
-    <span className="inline-grid h-6 w-6 place-items-center rounded-full bg-[var(--mk-blue)] text-white">
-      <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-        <path d="M2.5 6.5l2.2 2L9.5 3.5" />
-      </svg>
-      <span className="sr-only">Yes</span>
-    </span>
-  ) : (
-    <span className="inline-grid h-6 w-6 place-items-center rounded-full bg-[#eceff4] text-[var(--mk-faint)]">
-      <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-        <path d="M3 6h6" />
-      </svg>
-      <span className="sr-only">No</span>
-    </span>
   );
 }
 
@@ -186,10 +208,10 @@ export default function HomePage() {
               Listings, leads, follow-ups and site visits for your desk, in one calm place.
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-              <a href={DEMO_BOOKING_URL} className="mk-btn mk-btn-primary">
+              <BookDemoButton className="mk-btn mk-btn-primary" placement="hero">
                 Book a demo
                 <Icon d="M5 12h14m-5-5l5 5-5 5" className="h-4 w-4" />
-              </a>
+              </BookDemoButton>
               <TourVideoButton className="mk-btn mk-btn-quiet">
                 <span className="grid h-6 w-6 place-items-center rounded-full bg-[var(--mk-blue-soft)] text-[var(--mk-blue)]">
                   <svg width="9" height="10" viewBox="0 0 9 10" aria-hidden="true">
@@ -259,86 +281,96 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Comparison */}
-        <section className="bg-white py-20 md:py-28" aria-labelledby="compare-title">
-          <div className="mx-auto grid max-w-[1120px] items-center gap-12 px-5 lg:grid-cols-[1fr_1.15fr]">
+        {/* Why switch: the day-to-day problem */}
+        <section className="bg-white py-20 md:py-28" aria-labelledby="why-title">
+          <div className="mx-auto grid max-w-[1120px] items-center gap-12 px-5 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
             <div>
               <span className="mk-eyebrow">Why switch</span>
-              <h2 id="compare-title" className="mk-h2 mt-4 max-w-[13ch]">
-                The notebook did its best.
+              <h2 id="why-title" className="mk-h2 mt-4 max-w-[14ch]">
+                Enquiries don&apos;t wait for <span className="mk-accent">a quiet moment.</span>
               </h2>
-              <p className="mt-4 max-w-[26rem] text-[1.05rem] text-[var(--mk-soft)]">
-                Diaries, chat threads and spreadsheets lose buyers between them. Sambhal keeps the thread.
-              </p>
-              <a href={DEMO_BOOKING_URL} className="mk-btn mk-btn-primary mt-8">
+              <div className="mt-5 max-w-[30rem] space-y-4 text-[1.05rem] text-[var(--mk-soft)]">
+                <p>
+                  A buyer asks about a 2BHK on a portal while you&apos;re showing a flat across town. Two more message on WhatsApp,
+                  someone fills your Instagram form, and a call comes in from the board outside the site.
+                </p>
+                <p>
+                  By evening, who wanted what, who was promised a callback and who is taking Saturday&apos;s visit is spread across
+                  phones, apps and memory. The busier the team, the easier it is for a buyer to slip through.
+                </p>
+                <p className="text-[var(--mk-ink)]">
+                  Sambhal keeps every enquiry, what the buyer wants, where things stand and who does what next in one place your team
+                  shares. So a small team can take on more conversations, with confidence.
+                </p>
+              </div>
+              <BookDemoButton className="mk-btn mk-btn-primary mt-8" placement="why-switch">
                 Book a demo
-              </a>
+              </BookDemoButton>
             </div>
-            <div className="mk-card overflow-hidden p-2">
-              <table className="w-full text-left text-[0.95rem]">
-                <caption className="sr-only">Sambhal compared with notebooks, chat apps and spreadsheets</caption>
-                <thead>
-                  <tr className="text-[0.8rem] text-[var(--mk-soft)]">
-                    <th scope="col" className="px-4 py-3 font-medium">
-                      <span className="sr-only">Task</span>
-                    </th>
-                    <th scope="col" className="w-[26%] px-2 py-3 text-center font-medium">
-                      Notebook &amp; chats
-                    </th>
-                    <th scope="col" className="w-[24%] rounded-t-xl bg-[var(--mk-blue)] px-2 py-3 text-center font-semibold text-white">
-                      Sambhal
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {COMPARE.map((row, i) => (
-                    <tr key={row} className="border-t border-[var(--mk-line)]">
-                      <th scope="row" className="px-4 py-3.5 font-medium">
-                        {row}
-                      </th>
-                      <td className="px-2 text-center">
-                        <Tick on={false} />
-                      </td>
-                      <td className={`bg-[#f3f6ff] px-2 text-center ${i === COMPARE.length - 1 ? "rounded-b-xl" : ""}`}>
-                        <Tick />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+
+            <div className="mk-card overflow-hidden">
+              <div className="hidden grid-cols-[0.85fr_1.15fr] border-b border-[var(--mk-line)] bg-[var(--mk-canvas)] px-6 py-3 text-[0.78rem] font-medium text-[var(--mk-soft)] sm:grid">
+                <span>On a busy day</span>
+                <span className="text-[var(--mk-blue)]">With Sambhal</span>
+              </div>
+              <ul className="divide-y divide-[var(--mk-line)]">
+                {PRESSURES.map((p) => (
+                  <li key={p.when} className="grid gap-2 px-6 py-5 sm:grid-cols-[0.85fr_1.15fr] sm:gap-6">
+                    <p className="flex items-start gap-2.5 text-[0.95rem] text-[var(--mk-soft)]">
+                      <span className="mt-[0.55em] h-1.5 w-1.5 shrink-0 rounded-full bg-[#e0a04a]" aria-hidden="true" />
+                      <span>
+                        <span className="sr-only">On a busy day: </span>
+                        {p.when}
+                      </span>
+                    </p>
+                    <p className="flex items-start gap-3 text-[0.95rem] font-medium leading-snug">
+                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--mk-blue-soft)] text-[var(--mk-blue)]">
+                        <Icon d={p.icon} className="h-4 w-4" />
+                      </span>
+                      <span>
+                        <span className="sr-only">With Sambhal: </span>
+                        {p.then}
+                      </span>
+                    </p>
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
         </section>
 
-        {/* Integrations */}
+        {/* Where enquiries come from */}
         <section id="integrations" className="py-20 md:py-28" aria-labelledby="integrations-title">
           <div className="mx-auto max-w-[1120px] px-5">
             <SectionHead
               id="integrations-title"
               tag="Connections"
               title={<>Where your <span className="mk-accent">buyers already are</span></>}
-              sub="Honest status, today. Some need your own Meta or portal account."
+              sub="Bring enquiries from the places buyers reach you into one list, each with its source and the property it was about."
             />
-            <ul className="mx-auto mt-12 flex max-w-[940px] flex-wrap justify-center gap-3">
-              {INTEGRATIONS.map((it) => (
-                <li key={it.name} className="mk-card flex w-full items-center gap-3.5 rounded-2xl px-4 py-4 sm:w-[300px]">
-                  <span
-                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[12px] font-bold text-white"
-                    style={{ background: it.color }}
-                    aria-hidden="true"
-                  >
-                    {it.mark}
+            <ul className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {CHANNELS.map((c) => (
+                <li key={c.name} className="mk-card flex items-start gap-4 p-5">
+                  <span className="flex shrink-0 -space-x-1.5">
+                    {c.brands
+                      ? c.brands.map((b) => (
+                          <span key={b} className="grid h-10 w-10 place-items-center rounded-xl border border-[var(--mk-line)] bg-white">
+                            <BrandIcon name={b} size={22} />
+                          </span>
+                        ))
+                      : c.mark && (
+                          <span className="grid h-10 w-10 place-items-center rounded-xl text-white" style={{ background: c.mark.bg }} aria-hidden="true">
+                            <Icon d={c.mark.d} className="h-5 w-5" />
+                          </span>
+                        )}
                   </span>
-                  <span className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
-                    <span className="text-[0.95rem] font-medium leading-tight">{it.name}</span>
-                    <span className={`mk-status mk-status-${it.status}`}>{STATUS_LABEL[it.status]}</span>
+                  <span className="min-w-0">
+                    <h3 className="text-[1.08rem] leading-tight">{c.name}</h3>
+                    <p className="mt-1.5 text-[0.92rem] text-[var(--mk-soft)]">{c.body}</p>
                   </span>
                 </li>
               ))}
             </ul>
-            <p className="mt-6 text-center text-[0.85rem] text-[var(--mk-faint)]">
-              In demos, WhatsApp, Meta and portal actions are simulated. Nothing is sent or charged.
-            </p>
           </div>
         </section>
 
@@ -352,9 +384,9 @@ export default function HomePage() {
               </h2>
               <p className="mt-4 max-w-[24rem] text-white/75">Four plans, from one desk to a full agency. Pay by UPI, bank or cash.</p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <a href={DEMO_BOOKING_URL} className="mk-btn bg-white text-[var(--mk-ink)] hover:bg-white/90">
+                <BookDemoButton className="mk-btn bg-white text-[var(--mk-ink)] hover:bg-white/90" placement="pricing">
                   Book a demo
-                </a>
+                </BookDemoButton>
                 <Link href="/pricing" className="mk-btn border border-white/30 text-white hover:border-white/60">
                   See prices
                 </Link>
@@ -374,32 +406,50 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Customers */}
-        <section id="customers" className="py-20 md:py-28" aria-labelledby="customers-title">
-          <div className="mx-auto max-w-[1120px] px-5 text-center">
-            <span className="mk-eyebrow">Customers</span>
-            <h2 id="customers-title" className="mk-h2 mx-auto mt-4 max-w-[18ch]">
-              Your story could be the <span className="mk-accent">first one here.</span>
-            </h2>
-            <p className="mx-auto mt-4 max-w-[28rem] text-[var(--mk-soft)]">We are onboarding our first dealers now. Stories go up once they say yes.</p>
-          </div>
-        </section>
-
         {/* Resources: tour + FAQ */}
-        <section id="resources" className="pb-20 md:pb-28" aria-labelledby="resources-title">
+        <section id="resources" className="py-20 md:py-28" aria-labelledby="resources-title">
           <div className="mx-auto grid max-w-[1120px] gap-10 px-5 lg:grid-cols-[0.8fr_1.2fr]">
             <div>
               <span className="mk-eyebrow">Resources</span>
               <h2 id="resources-title" className="mk-h2 mt-4 max-w-[10ch]">
                 Questions, answered.
               </h2>
-              <div className="mk-card mt-8 p-6">
-                <p className="font-medium">See it in {PRODUCT_TOUR.duration}</p>
-                <p className="mt-1 text-[0.9rem] text-[var(--mk-soft)]">The core of Sambhal, start to finish.</p>
-                <TourVideoButton className="mk-btn mk-btn-quiet mk-btn-sm mt-4">Watch the tour</TourVideoButton>
-              </div>
+              <TourVideoButton className="mk-tour-thumb group mt-8 block w-full rounded-[18px] text-left" ariaLabel={`Play the Sambhal product tour, ${PRODUCT_TOUR.duration}`}>
+                <span className="relative block overflow-hidden rounded-[18px] border border-[var(--mk-line)] bg-white">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- static frame from the tour video */}
+                  <img
+                    src={PRODUCT_TOUR.thumbnail}
+                    alt=""
+                    width={960}
+                    height={540}
+                    loading="lazy"
+                    decoding="async"
+                    className="block aspect-video w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                  />
+                  <span className="absolute inset-0 bg-gradient-to-t from-[rgba(11,13,18,0.14)] via-transparent to-transparent" aria-hidden="true" />
+                  <span className="mk-play absolute left-1/2 top-1/2 grid h-16 w-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[var(--mk-blue)] text-white" aria-hidden="true">
+                    <svg width="18" height="20" viewBox="0 0 9 10" aria-hidden="true">
+                      <path d="M1 0.6l7.4 4.4L1 9.4z" fill="currentColor" />
+                    </svg>
+                  </span>
+                  <span className="absolute bottom-3 right-3 rounded-full bg-[rgba(11,13,18,0.72)] px-2.5 py-1 text-[0.75rem] font-medium tabular-nums text-white">
+                    0:40
+                  </span>
+                </span>
+                <span className="mt-4 flex items-center justify-between gap-3">
+                  <span>
+                    <span className="block font-medium">Watch the tour</span>
+                    <span className="block text-[0.9rem] text-[var(--mk-soft)]">The core of Sambhal, start to finish, in {PRODUCT_TOUR.duration}.</span>
+                  </span>
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[var(--mk-line)] bg-white text-[var(--mk-ink)] transition-colors group-hover:border-[var(--mk-ink)]" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M5 12h14m-5-5l5 5-5 5" />
+                    </svg>
+                  </span>
+                </span>
+              </TourVideoButton>
             </div>
-            <div className="mk-card divide-y divide-[var(--mk-line)] px-6">
+            <div className="mk-card divide-y divide-[var(--mk-line)] self-start px-6">
               {FAQS.map((f) => (
                 <details key={f.q} className="mk-faq group py-1">
                   <summary className="flex items-center justify-between gap-4 py-4 text-[1.02rem] font-medium">
@@ -428,10 +478,10 @@ export default function HomePage() {
               See Sambhal with your own listings.
             </h2>
             <p className="relative mx-auto mt-4 max-w-[26rem] text-white/70">A short call. We set up your account after.</p>
-            <a href={DEMO_BOOKING_URL} className="mk-btn mk-btn-blue relative mt-8">
+            <BookDemoButton className="mk-btn mk-btn-blue relative mt-8" placement="closing">
               Book a demo
               <Icon d="M5 12h14m-5-5l5 5-5 5" className="h-4 w-4" />
-            </a>
+            </BookDemoButton>
           </div>
         </section>
       </main>
@@ -453,20 +503,16 @@ export default function HomePage() {
             <Link href="/login" className="hover:text-[var(--mk-ink)]">Login</Link>
             <Link href="/terms" className="hover:text-[var(--mk-ink)]">Terms of service</Link>
             <a href="#resources" className="hover:text-[var(--mk-ink)]">FAQ</a>
-            <a href={DEMO_BOOKING_URL} className="hover:text-[var(--mk-ink)]">Book a demo</a>
+            <BookDemoButton className="text-left hover:text-[var(--mk-ink)]" placement="footer">Book a demo</BookDemoButton>
           </nav>
         </div>
         <div className="mx-auto max-w-[1120px] px-5">
-          <p
-            aria-hidden="true"
-            className="mk-display-font select-none bg-gradient-to-b from-[#dfe3ea] to-transparent bg-clip-text text-center text-[24vw] font-bold leading-[0.8] tracking-[-0.06em] text-transparent lg:text-[270px]"
-          >
-            sambhal
-          </p>
+          <CitySkyline className="mt-6 block h-[120px] w-full sm:h-[170px] lg:h-[210px]" />
           <p className="border-t border-[var(--mk-line)] py-5 text-[0.8rem] text-[var(--mk-faint)]">© {new Date().getFullYear()} Sambhal</p>
         </div>
       </footer>
 
+      <DemoRequestDialog />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
     </>
   );
