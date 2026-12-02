@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   return NextResponse.json(
     {
       error: "registration_disabled",
-      message: "Public registration is closed. Book a demo or sign in with credentials issued by Sambhal.",
+      message: "Public registration is closed. Book a demo or sign in with credentials issued by Sambhaal.",
     },
     { status: 403 },
   );
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
   return NextResponse.json(
     {
       error: "registration_disabled",
-      message: "Public registration is closed. Book a demo or sign in with credentials issued by Sambhal.",
+      message: "Public registration is closed. Book a demo or sign in with credentials issued by Sambhaal.",
     },
     { status: 403 },
   );

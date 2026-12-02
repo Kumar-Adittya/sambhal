@@ -39,7 +39,7 @@ export default async function PortalLayout({ children }: { children: React.React
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border bg-background/90 px-4 backdrop-blur md:px-6">
           <div className="flex min-w-0 items-center gap-2 text-sm">
             <Link href="/portal" prefetch className="font-semibold tracking-tight text-foreground md:hidden">
-              Sambhal
+              Sambhaal
             </Link>
             <span className="hidden truncate text-muted-foreground md:inline">
               {profile?.business_name || account.slug}

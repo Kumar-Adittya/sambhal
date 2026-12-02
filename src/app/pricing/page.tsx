@@ -10,8 +10,8 @@ import { BookDemoButton, DemoRequestDialog } from "@/components/marketing/demo-r
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Pricing · Sambhal",
-  description: "Plans and prices for Sambhal, the operating system for property dealers.",
+  title: "Pricing · Sambhaal",
+  description: "Plans and prices for Sambhaal, the operating system for property dealers.",
   alternates: { canonical: "/pricing" },
 };
 
@@ -25,7 +25,7 @@ export default async function PricingPage() {
   return (
     <div className="min-h-screen bg-[var(--background)]">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5">
-        <Link href="/" aria-label="Sambhal home" className="text-foreground">
+        <Link href="/" aria-label="Sambhaal home" className="text-foreground">
           <SambhalLogo uid="sl-pricing" className="h-7 w-auto" />
         </Link>
         <div className="flex gap-2">
@@ -41,7 +41,7 @@ export default async function PricingPage() {
       <main className="mx-auto max-w-6xl px-5 pb-20 pt-8">
         <h1 className="font-display text-4xl text-[var(--foreground)]">Plans for every dealer desk</h1>
         <p className="mt-3 max-w-2xl text-[var(--muted-foreground)]">
-          Prices are managed by Sambhal admin — shown live from the subscription catalog. Demo mode
+          Prices are managed by Sambhaal admin — shown live from the subscription catalog. Demo mode
           uses Razorpay test/demo checkout without activating on redirect alone.
         </p>
 

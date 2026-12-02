@@ -1,5 +1,5 @@
 /**
- * Footer illustration: a quiet Mumbai skyline, drawn for Sambhal. Left to
+ * Footer illustration: a quiet Mumbai skyline, drawn for Sambhaal. Left to
  * right: the Bandra–Worli Sea Link, a cluster of towers, the Rajabai Clock
  * Tower, the Taj Mahal Palace hotel, the Gateway of India and more towers,
  * over the harbour. Decorative only.

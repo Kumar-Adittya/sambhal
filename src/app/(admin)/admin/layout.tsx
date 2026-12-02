@@ -15,7 +15,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <header className="border-b border-border bg-sidebar text-foreground">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4">
           <div>
-            <p className="text-lg font-semibold tracking-tight">Sambhal admin</p>
+            <p className="text-lg font-semibold tracking-tight">Sambhaal admin</p>
             <p className="text-xs text-muted-foreground">
               {user.email} · platform overview
               {account ? ` · preview tenant ${account.slug}` : ""}

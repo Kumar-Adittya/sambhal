@@ -551,7 +551,7 @@ export function QuotationForm({
                   ? "\n📅 Happy to schedule a site visit — reply with a preferred slot."
                   : null,
                 "",
-                dealerName ? `— ${dealerName}` : "— Sambhal dealer",
+                dealerName ? `— ${dealerName}` : "— Sambhaal dealer",
                 dealerPhone ? `Call / WhatsApp: ${dealerPhone}` : null,
               ]
                 .filter(Boolean)

@@ -50,11 +50,11 @@ function LoginForm() {
         className="rounded-2xl border border-[var(--border)] bg-white p-6 shadow-sm md:p-8"
       >
         <p className="text-xs font-medium text-[var(--primary)]">
-          Sambhal access
+          Sambhaal access
         </p>
         <h1 className="mt-2 text-2xl font-semibold leading-8 tracking-tight text-foreground">Sign in</h1>
         <p className="mt-2 text-sm text-[var(--muted-foreground)]">
-          Use the email and password your Sambhal account was set up with.
+          Use the email and password your Sambhaal account was set up with.
         </p>
 
         <div className="mt-6 space-y-4">
@@ -87,7 +87,7 @@ function LoginForm() {
         </div>
 
         <p className="mt-4 text-center text-xs text-[var(--muted-foreground)]">
-          New to Sambhal?{" "}
+          New to Sambhaal?{" "}
           <Link href="/#book-demo" className="underline">
             Book a demo
           </Link>{" "}
@@ -103,7 +103,7 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen bg-[var(--background)] px-4 py-10 md:py-16">
       <div className="mb-8 text-center">
-        <Link href="/" aria-label="Sambhal home" className="inline-block text-foreground">
+        <Link href="/" aria-label="Sambhaal home" className="inline-block text-foreground">
           <SambhalLogo uid="sl-login" className="h-8 w-auto" />
         </Link>
       </div>

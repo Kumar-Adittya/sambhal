@@ -6,9 +6,9 @@
 @tailwind utilities;
 
 /*
- * Sambhal design system: "quiet precision".
+ * Sambhaal design system: "quiet precision".
  * shadcn/ui token names. Light is the default; add class="dark" on <html> for dark.
- * Source of truth: Sambhal design system artifact (tokens.json).
+ * Source of truth: Sambhaal design system artifact (tokens.json).
  */
 :root {
   --background: #ffffff;

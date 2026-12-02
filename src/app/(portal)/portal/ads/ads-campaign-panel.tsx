@@ -266,7 +266,7 @@ export function AdsCampaignPanel({
             inputMode="decimal"
           />
           <p className="text-xs text-muted-foreground">
-            Meta bills your Ad Account directly. Sambhal does not collect this budget.
+            Meta bills your Ad Account directly. Sambhaal does not collect this budget.
           </p>
         </div>
       </div>

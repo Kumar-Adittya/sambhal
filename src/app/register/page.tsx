@@ -8,7 +8,7 @@ export default function RegisterPage() {
   return (
     <div className="min-h-screen bg-[var(--background)]">
       <header className="mx-auto flex max-w-lg items-center justify-between px-5 py-5">
-        <Link href="/" aria-label="Sambhal home" className="text-foreground">
+        <Link href="/" aria-label="Sambhaal home" className="text-foreground">
           <SambhalLogo uid="sl-register" className="h-7 w-auto" />
         </Link>
         <Link href="/login" className="text-sm text-[var(--primary)]">

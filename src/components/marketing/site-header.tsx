@@ -12,7 +12,7 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 px-3 pt-3 md:px-5">
       <div className="mx-auto flex h-14 max-w-[1120px] items-center gap-6 rounded-full border border-[var(--mk-line)] bg-white/90 pl-4 pr-2 shadow-[0_10px_30px_-18px_rgba(16,24,40,0.25)] backdrop-blur supports-[backdrop-filter]:bg-white/80">
-        <Link href="/" aria-label="Sambhal home" className="shrink-0">
+        <Link href="/" aria-label="Sambhaal home" className="shrink-0">
           <Wordmark />
         </Link>
 

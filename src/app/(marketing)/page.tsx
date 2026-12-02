@@ -17,9 +17,9 @@ import {
 } from "@/components/marketing/vignettes";
 import { CONTACT_EMAIL, PRODUCT_TOUR, SITE_URL } from "@/components/marketing/site-config";
 
-const TITLE = "Sambhal: listings, enquiries and site visits for property dealers";
+const TITLE = "Sambhaal: listings, enquiries and site visits for property dealers";
 const DESCRIPTION =
-  "Sambhal helps property dealers and agents in India keep every listing, enquiry, callback and site visit in one place.";
+  "Sambhaal helps property dealers and agents in India keep every listing, enquiry, callback and site visit in one place.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -29,11 +29,11 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: "/",
-    siteName: "Sambhal",
+    siteName: "Sambhaal",
     title: TITLE,
     description: DESCRIPTION,
     locale: "en_IN",
-    images: [{ url: "/marketing/og.png", width: 1200, height: 630, alt: "Sambhal: keep every property and enquiry close at hand" }],
+    images: [{ url: "/marketing/og.png", width: 1200, height: 630, alt: "Sambhaal: keep every property and enquiry close at hand" }],
   },
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/marketing/og.png"] },
 };
@@ -55,7 +55,7 @@ const AUDIENCES = [
   { title: "Multi-project agencies", body: "Brands and projects kept apart, under one login.", icon: "M4 20V8l6-4v16M10 20V10l10-3v13M3 20h18M14 12h2m-2 4h2" },
 ];
 
-/** Why switch: what a busy day does to enquiries, and what Sambhal keeps in one place. */
+/** Why switch: what a busy day does to enquiries, and what Sambhaal keeps in one place. */
 const PRESSURES = [
   {
     when: "Enquiries land in different apps",
@@ -80,7 +80,7 @@ const PRESSURES = [
 ];
 
 /**
- * Where enquiries come from. Copy describes the workflow Sambhal supports for
+ * Where enquiries come from. Copy describes the workflow Sambhaal supports for
  * each source, not a live connection: WhatsApp, Meta and portal connections
  * depend on the dealer's own accounts and partner approvals.
  */
@@ -120,7 +120,7 @@ const PLANS = [
 const FAQS = [
   {
     q: "How do I get started?",
-    a: "Book a demo. We walk you through Sambhal with the kind of properties you sell, then set up your account.",
+    a: "Book a demo. We walk you through Sambhaal with the kind of properties you sell, then set up your account.",
   },
   {
     q: "Is my buyers' data private?",
@@ -171,7 +171,7 @@ const ICONS = {
 /* ------------------------------------------------------------------- page */
 
 export default function HomePage() {
-  const jsonLd = { "@context": "https://schema.org", "@type": "Organization", name: "Sambhal", url: SITE_URL, email: CONTACT_EMAIL, description: DESCRIPTION };
+  const jsonLd = { "@context": "https://schema.org", "@type": "Organization", name: "Sambhaal", url: SITE_URL, email: CONTACT_EMAIL, description: DESCRIPTION };
 
   return (
     <>
@@ -228,7 +228,7 @@ export default function HomePage() {
             <HeroFlow />
             <p className="sr-only">
               Illustration: enquiries from 99acres, Housing.com, WhatsApp, Meta lead forms, your microsite and QR boards flow
-              into Sambhal and come out as clear next steps, such as a new lead, a callback due today and a booked site visit.
+              into Sambhaal and come out as clear next steps, such as a new lead, a callback due today and a booked site visit.
             </p>
           </div>
         </section>
@@ -299,7 +299,7 @@ export default function HomePage() {
                   phones, apps and memory. The busier the team, the easier it is for a buyer to slip through.
                 </p>
                 <p className="text-[var(--mk-ink)]">
-                  Sambhal keeps every enquiry, what the buyer wants, where things stand and who does what next in one place your team
+                  Sambhaal keeps every enquiry, what the buyer wants, where things stand and who does what next in one place your team
                   shares. So a small team can take on more conversations, with confidence.
                 </p>
               </div>
@@ -311,7 +311,7 @@ export default function HomePage() {
             <div className="mk-card overflow-hidden">
               <div className="hidden grid-cols-[0.85fr_1.15fr] border-b border-[var(--mk-line)] bg-[var(--mk-canvas)] px-6 py-3 text-[0.78rem] font-medium text-[var(--mk-soft)] sm:grid">
                 <span>On a busy day</span>
-                <span className="text-[var(--mk-blue)]">With Sambhal</span>
+                <span className="text-[var(--mk-blue)]">With Sambhaal</span>
               </div>
               <ul className="divide-y divide-[var(--mk-line)]">
                 {PRESSURES.map((p) => (
@@ -328,7 +328,7 @@ export default function HomePage() {
                         <Icon d={p.icon} className="h-4 w-4" />
                       </span>
                       <span>
-                        <span className="sr-only">With Sambhal: </span>
+                        <span className="sr-only">With Sambhaal: </span>
                         {p.then}
                       </span>
                     </p>
@@ -414,7 +414,7 @@ export default function HomePage() {
               <h2 id="resources-title" className="mk-h2 mt-4 max-w-[10ch]">
                 Questions, answered.
               </h2>
-              <TourVideoButton className="mk-tour-thumb group mt-8 block w-full rounded-[18px] text-left" ariaLabel={`Play the Sambhal product tour, ${PRODUCT_TOUR.duration}`}>
+              <TourVideoButton className="mk-tour-thumb group mt-8 block w-full rounded-[18px] text-left" ariaLabel={`Play the Sambhaal product tour, ${PRODUCT_TOUR.duration}`}>
                 <span className="relative block overflow-hidden rounded-[18px] border border-[var(--mk-line)] bg-white">
                   {/* eslint-disable-next-line @next/next/no-img-element -- static frame from the tour video */}
                   <img
@@ -439,7 +439,7 @@ export default function HomePage() {
                 <span className="mt-4 flex items-center justify-between gap-3">
                   <span>
                     <span className="block font-medium">Watch the tour</span>
-                    <span className="block text-[0.9rem] text-[var(--mk-soft)]">The core of Sambhal, start to finish, in {PRODUCT_TOUR.duration}.</span>
+                    <span className="block text-[0.9rem] text-[var(--mk-soft)]">The core of Sambhaal, start to finish, in {PRODUCT_TOUR.duration}.</span>
                   </span>
                   <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[var(--mk-line)] bg-white text-[var(--mk-ink)] transition-colors group-hover:border-[var(--mk-ink)]" aria-hidden="true">
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -475,7 +475,7 @@ export default function HomePage() {
               className="pointer-events-none absolute left-1/2 top-0 h-[360px] w-[760px] -translate-x-1/2 -translate-y-1/2 rounded-[50%] bg-[radial-gradient(closest-side,rgba(31,79,209,0.55),transparent)]"
             />
             <h2 id="cta-title" className="mk-h2 relative mx-auto max-w-[16ch] text-white">
-              See Sambhal with your own listings.
+              See Sambhaal with your own listings.
             </h2>
             <p className="relative mx-auto mt-4 max-w-[26rem] text-white/70">A short call. We set up your account after.</p>
             <BookDemoButton className="mk-btn mk-btn-blue relative mt-8" placement="closing">
@@ -508,7 +508,7 @@ export default function HomePage() {
         </div>
         <div className="mx-auto max-w-[1120px] px-5">
           <CitySkyline className="mt-6 block h-[120px] w-full sm:h-[170px] lg:h-[210px]" />
-          <p className="border-t border-[var(--mk-line)] py-5 text-[0.8rem] text-[var(--mk-faint)]">© {new Date().getFullYear()} Sambhal</p>
+          <p className="border-t border-[var(--mk-line)] py-5 text-[0.8rem] text-[var(--mk-faint)]">© {new Date().getFullYear()} Sambhaal</p>
         </div>
       </footer>
 

@@ -161,7 +161,7 @@ export default async function BrochurePage({
             </div>
 
             <p className="text-center text-xs text-[var(--muted-foreground)]">
-              Open {propertyUrl} · Powered by Sambhal
+              Open {propertyUrl} · Powered by Sambhaal
             </p>
           </div>
         </article>
