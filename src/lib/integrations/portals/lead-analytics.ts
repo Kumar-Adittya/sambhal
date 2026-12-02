@@ -4,7 +4,7 @@ import { PORTAL_CODES } from "./types";
 export async function getPortalLeadAnalytics(accountId: string) {
   await ensureSeeded();
 
-  const bySource = await sql<{
+  const bySourceQ = sql<{
     source: string;
     count: number;
     converted: number;
@@ -25,7 +25,7 @@ export async function getPortalLeadAnalytics(accountId: string) {
     [accountId],
   );
 
-  const byProperty = await sql<{
+  const byPropertyQ = sql<{
     listing_id: string | null;
     property_code: string | null;
     title: string | null;
@@ -41,7 +41,7 @@ export async function getPortalLeadAnalytics(accountId: string) {
     [accountId, [...PORTAL_CODES]],
   );
 
-  const byAgent = await sql<{
+  const byAgentQ = sql<{
     user_id: string | null;
     name: string | null;
     count: number;
@@ -57,6 +57,9 @@ export async function getPortalLeadAnalytics(accountId: string) {
      order by count desc`,
     [accountId],
   );
+
+  // Independent queries: run them together rather than one after another.
+  const [bySource, byProperty, byAgent] = await Promise.all([bySourceQ, byPropertyQ, byAgentQ]);
 
   const portalOnly = bySource.filter((r) =>
     (PORTAL_CODES as readonly string[]).includes(r.source),
