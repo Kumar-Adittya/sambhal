@@ -72,6 +72,9 @@ export default async function AdminPage({
           <p className="text-[var(--muted-foreground)]">All dealer accounts on this Sambhal instance.</p>
         </div>
         <div className="flex flex-wrap gap-3 text-sm">
+          <Link href="/admin/demo-requests" className="text-[var(--primary)] underline">
+            Demo requests
+          </Link>
           <Link href="/admin/subscriptions" className="text-[var(--primary)] underline">
             Subscription requests
           </Link>
