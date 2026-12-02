@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { SambhalLogo } from "@/components/brand/sambhal-logo";
-import { DEMO_BOOKING_URL } from "./site-config";
+import { BookDemoButton } from "./demo-request";
 import { MobileMenu } from "./mobile-menu";
 import { NAV_LINKS } from "./nav-links";
 
@@ -32,15 +32,15 @@ export function SiteHeader() {
           <Link href="/login" className="rounded-full px-3 py-1.5 text-[0.9rem] text-[var(--mk-soft)] hover:text-[var(--mk-ink)]">
             Login
           </Link>
-          <a href={DEMO_BOOKING_URL} className="mk-btn mk-btn-primary mk-btn-sm">
+          <BookDemoButton className="mk-btn mk-btn-primary mk-btn-sm" placement="header">
             Book a demo
-          </a>
+          </BookDemoButton>
         </div>
 
         <div className="ml-auto flex items-center gap-2 lg:hidden">
-          <a href={DEMO_BOOKING_URL} className="mk-btn mk-btn-primary mk-btn-sm">
+          <BookDemoButton className="mk-btn mk-btn-primary mk-btn-sm" placement="header-mobile">
             Book a demo
-          </a>
+          </BookDemoButton>
           <MobileMenu />
         </div>
       </div>

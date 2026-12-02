@@ -5,6 +5,8 @@ import { PRODUCT_TOUR } from "./site-config";
 
 type Props = {
   className?: string;
+  /** Accessible name when the visible content isn't a good one on its own. */
+  ariaLabel?: string;
   children: React.ReactNode;
 };
 
@@ -13,7 +15,7 @@ type Props = {
  * once the dialog opens, so nothing is downloaded until someone asks for it.
  * Uses the native <dialog> for focus handling and Escape to close.
  */
-export function TourVideoButton({ className, children }: Props) {
+export function TourVideoButton({ className, children, ariaLabel }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const titleId = useId();
@@ -27,7 +29,7 @@ export function TourVideoButton({ className, children }: Props) {
 
   return (
     <>
-      <button type="button" className={className} onClick={() => setOpen(true)} aria-haspopup="dialog">
+      <button type="button" className={className} onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={ariaLabel}>
         {children}
       </button>
       <dialog

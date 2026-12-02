@@ -233,7 +233,7 @@
   color: var(--mk-soft);
 }
 
-/* Status pills for integrations */
+/* Small status pill (pricing "Most teams") */
 .mk-status {
   display: inline-flex;
   align-items: center;
@@ -253,19 +253,9 @@
   background: currentColor;
 }
 
-.mk-status-available {
-  color: var(--mk-green);
-  background: var(--mk-green-soft);
-}
-
 .mk-status-setup {
   color: var(--mk-blue);
   background: var(--mk-blue-soft);
-}
-
-.mk-status-progress {
-  color: var(--mk-amber);
-  background: var(--mk-amber-soft);
 }
 
 /* ---------------------------------------------------------- illustrations */
@@ -605,27 +595,6 @@
     }
   }
 
-  /* lead card handed to an agent */
-  .mk-handoff {
-    animation: mk-handoff 6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
-  }
-
-  @keyframes mk-handoff {
-    0%,
-    18% {
-      transform: translate(0, 0);
-    }
-    40%,
-    82% {
-      transform: translate(var(--mk-hx, 120px), var(--mk-hy, 0px));
-    }
-    92%,
-    100% {
-      transform: translate(0, 0);
-      opacity: 0;
-    }
-  }
-
   .mk-dialog[open] {
     animation: mk-dialog-in 0.18s ease-out;
   }
@@ -738,4 +707,176 @@
 @keyframes sl-typing {
   0%, 60%, 100% { transform: translateY(0); }
   30% { transform: translateY(-7px); }
+}
+
+/* ------------------------------------------------------ Book a demo form */
+.mk-demo-dialog {
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  border-radius: 22px;
+  font-family: var(--mk-sans);
+}
+
+.mk-input {
+  width: 100%;
+  height: 46px;
+  padding: 0 0.9rem;
+  border: 1px solid #d9dde4;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--mk-ink);
+  font-size: 1rem; /* 16px keeps iOS from zooming on focus */
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mk-input::placeholder {
+  color: #a3a8b2;
+}
+
+.mk-input:hover {
+  border-color: #b9bfca;
+}
+
+.mk-input:focus {
+  outline: none;
+  border-color: var(--mk-blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mk-blue) 18%, transparent);
+}
+
+.mk-input[aria-invalid="true"] {
+  border-color: #d92d20;
+}
+
+.mk-input[aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 3px rgba(217, 45, 32, 0.15);
+}
+
+.mk-btn:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.mk-spinner {
+  width: 15px;
+  height: 15px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  border-radius: 999px;
+  animation: mk-spin 0.8s linear infinite;
+}
+
+@keyframes mk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ------------------------------------------------- tour video thumbnail */
+.mk-play {
+  box-shadow:
+    0 0 0 8px rgba(255, 255, 255, 0.55),
+    0 16px 34px -10px rgba(31, 79, 209, 0.7);
+  transition: transform 0.2s ease;
+}
+
+.mk-tour-thumb:hover .mk-play,
+.mk-tour-thumb:focus-visible .mk-play {
+  transform: translate(-50%, -50%) scale(1.07);
+}
+
+/* ------------------------------------------------ hand-off motion graphic */
+/* Finished state is the default; JS adds data-play only when motion is allowed. */
+.mk-ho .mk-ho-unassigned {
+  opacity: 0;
+}
+
+.mk-ho .mk-ho-dot {
+  opacity: 0;
+}
+
+.mk-ho .mk-ho-link {
+  transform-origin: left center;
+}
+
+.mk-ho[data-play="pending"] .mk-ho-card {
+  opacity: 0;
+  transform: translateX(-14px);
+}
+.mk-ho[data-play="pending"] .mk-ho-link {
+  transform: scaleX(0);
+}
+.mk-ho[data-play="pending"] .mk-ho-rule,
+.mk-ho[data-play="pending"] .mk-ho-pick,
+.mk-ho[data-play="pending"] .mk-ho-owner,
+.mk-ho[data-play="pending"] .mk-ho-next {
+  opacity: 0;
+}
+.mk-ho[data-play="pending"] .mk-ho-unassigned {
+  opacity: 1;
+}
+
+.mk-ho[data-play="run"] .mk-ho-card {
+  animation: mk-ho-in 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.mk-ho[data-play="run"] .mk-ho-link {
+  animation: mk-ho-draw 0.55s cubic-bezier(0.65, 0, 0.35, 1) 0.45s both;
+}
+.mk-ho[data-play="run"] .mk-ho-dot {
+  animation: mk-ho-travel 0.6s cubic-bezier(0.65, 0, 0.35, 1) 0.5s both;
+}
+.mk-ho[data-play="run"] .mk-ho-rule {
+  animation: mk-ho-fade 0.35s ease-out 0.85s both;
+}
+.mk-ho[data-play="run"] .mk-ho-pick {
+  animation: mk-ho-fade 0.4s ease-out 1.15s both;
+}
+.mk-ho[data-play="run"] .mk-ho-unassigned {
+  animation: mk-ho-out 0.25s ease-in 1.55s both;
+}
+.mk-ho[data-play="run"] .mk-ho-owner {
+  animation: mk-ho-pop 0.4s cubic-bezier(0.34, 1.4, 0.64, 1) 1.7s both;
+}
+.mk-ho[data-play="run"] .mk-ho-next {
+  animation: mk-ho-up 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) 2.1s both;
+}
+
+@keyframes mk-ho-in {
+  from { opacity: 0; transform: translateX(-14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes mk-ho-draw {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes mk-ho-travel {
+  0% { opacity: 0; left: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { opacity: 0; left: calc(100% - 8px); }
+}
+@keyframes mk-ho-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes mk-ho-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes mk-ho-pop {
+  from { opacity: 0; transform: scale(0.85); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes mk-ho-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-ho[data-play] * {
+    animation: none !important;
+  }
+  .mk-tour-thumb img {
+    transition: none;
+  }
 }
