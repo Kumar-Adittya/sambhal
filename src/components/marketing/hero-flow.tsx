@@ -1,5 +1,5 @@
 /**
- * Hero illustration: enquiries from many places flow into Sambhal and come
+ * Hero illustration: enquiries from many places flow into Sambhaal and come
  * out as organised next steps. Pure SVG + CSS, decorative (aria-hidden).
  * Names and properties are illustrative, not product data.
  */

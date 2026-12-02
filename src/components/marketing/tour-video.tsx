@@ -45,10 +45,10 @@ export function TourVideoButton({ className, children, ariaLabel }: Props) {
         <div className="flex items-center justify-between gap-4 border-b border-[#eeeef0] px-5 py-3">
           <div>
             <h2 id={titleId} className="text-[1.2rem] leading-tight">
-              Sambhal product tour
+              Sambhaal product tour
             </h2>
             <p className="text-[0.82rem] text-[var(--mk-soft)]">
-              How Sambhal works, in {PRODUCT_TOUR.duration}.
+              How Sambhaal works, in {PRODUCT_TOUR.duration}.
             </p>
           </div>
           <button

@@ -206,7 +206,7 @@ export function PortalOnboardingWizard({
                       </a>
                     ) : (
                       <p className="mt-1 text-xs text-muted-foreground">
-                        No official API documentation URL verified in Sambhal.
+                        No official API documentation URL verified in Sambhaal.
                       </p>
                     )}
                   </li>
@@ -416,7 +416,7 @@ export function PortalOnboardingWizard({
           {step === 7 ? (
             <div className="space-y-3">
               <p className="text-sm">
-                Activation sets <strong>Partially Connected</strong> when credentials exist. Sambhal
+                Activation sets <strong>Partially Connected</strong> when credentials exist. Sambhaal
                 will not mark any portal <strong>Connected</strong> or production-ready without
                 verified partner API documentation and a successful authenticated API test.
               </p>

@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Sambhal — Property Dealer Operating System",
-    short_name: "Sambhal",
+    name: "Sambhaal — Property Dealer Operating System",
+    short_name: "Sambhaal",
     start_url: "/",
     display: "standalone",
     background_color: "#ffffff",

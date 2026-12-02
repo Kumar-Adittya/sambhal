@@ -75,7 +75,7 @@ export function QuotationTemplatePreviewSheet({ templateId }: { templateId: stri
       style={{ background: theme.paper, color: theme.ink, borderColor: theme.accentSoft }}
     >
       <div className="px-5 py-4" style={{ background: theme.accent, color: "#fff" }}>
-        <p className="text-xs uppercase tracking-[0.18em] opacity-80">Sambhal quotation</p>
+        <p className="text-xs uppercase tracking-[0.18em] opacity-80">Sambhaal quotation</p>
         <h3 className="mt-1 text-2xl" style={{ fontFamily: theme.headingFont }}>
           {template.name}
         </h3>

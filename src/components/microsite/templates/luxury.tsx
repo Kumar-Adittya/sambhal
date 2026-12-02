@@ -164,7 +164,7 @@ export function LuxuryTemplate({
       </section>
 
       <footer className="border-t border-white/10 px-5 py-8 text-center text-xs text-white/40 md:px-10">
-        © {new Date().getFullYear()} {dealer.business_name}. Powered by Sambhal.
+        © {new Date().getFullYear()} {dealer.business_name}. Powered by Sambhaal.
       </footer>
     </div>
   );

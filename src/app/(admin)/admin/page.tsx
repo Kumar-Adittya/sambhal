@@ -69,7 +69,7 @@ export default async function AdminPage({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl text-[var(--foreground)]">Super admin</h1>
-          <p className="text-[var(--muted-foreground)]">All dealer accounts on this Sambhal instance.</p>
+          <p className="text-[var(--muted-foreground)]">All dealer accounts on this Sambhaal instance.</p>
         </div>
         <div className="flex flex-wrap gap-3 text-sm">
           <Link href="/admin/demo-requests" className="text-[var(--primary)] underline">

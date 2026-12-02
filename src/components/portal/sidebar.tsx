@@ -215,7 +215,7 @@ export function PortalSidebar({
           <p className="truncate text-sm font-semibold leading-[18px] text-sidebar-accent-foreground">
             {businessName}
           </p>
-          <p className="text-xs leading-4 text-sidebar-muted">Sambhal · Dealer OS</p>
+          <p className="text-xs leading-4 text-sidebar-muted">Sambhaal · Dealer OS</p>
         </div>
       </div>
       <nav className="flex-1 overflow-y-auto px-3 pb-3" aria-label="Portal">
