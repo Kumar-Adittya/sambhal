@@ -317,3 +317,10 @@ main:has(.route-loader-page) .route-loader-overlay {
     animation-duration: 0.01s;
   }
 }
+
+/* Property page: lift the WhatsApp button above the mobile enquire bar. */
+@media (max-width: 1023px) {
+  .microsite:has(.ms-mobile-bar) a[aria-label="Chat on WhatsApp"] {
+    bottom: 5.75rem;
+  }
+}

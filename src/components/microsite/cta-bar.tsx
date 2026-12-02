@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CalendarDays, FileText, MessageCircle, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { isFictionalPhone, whatsappLink } from "@/lib/utils";
+import { cn, isFictionalPhone, whatsappLink } from "@/lib/utils";
 import { CallbackForm, EnquiryForm, SiteVisitForm } from "./lead-forms";
 
 type CtaSource =
@@ -44,6 +44,7 @@ export function CtaBar({
   listingId,
   listingTitle,
   className,
+  layout = "row",
 }: {
   accountId: string;
   slug: string;
@@ -52,9 +53,14 @@ export function CtaBar({
   listingId?: string | null;
   listingTitle?: string;
   className?: string;
+  /** "row" (default) is the wide 4-up bar; "stack" is a compact 2x2 grid for narrow sidebars. */
+  layout?: "row" | "stack";
 }) {
   const [open, setOpen] = useState<"visit" | "callback" | "quote" | null>(null);
   const path = typeof window !== "undefined" ? window.location.pathname : `/site/${slug}`;
+
+  const stack = layout === "stack";
+  const secondary = stack ? "h-10 px-2 text-[13px]" : "";
 
   const waMessage = listingTitle
     ? `Hi ${businessName}, I'm interested in ${listingTitle}. Can we chat?`
@@ -62,10 +68,10 @@ export function CtaBar({
 
   return (
     <div className={className}>
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <div className={stack ? "grid grid-cols-2 gap-2" : "grid gap-2 sm:grid-cols-2 lg:grid-cols-4"}>
         <Button
           type="button"
-          className="h-11 bg-[#25D366] text-white hover:opacity-90"
+          className={cn("h-11 bg-[#25D366] text-white hover:opacity-90", secondary)}
           disabled={isFictionalPhone(phone)}
           title={isFictionalPhone(phone) ? "WhatsApp is off on this demo site" : undefined}
           onClick={async () => {
@@ -79,7 +85,10 @@ export function CtaBar({
         <Button
           type="button"
           variant="outline"
-          className="h-11 border-[var(--ms-accent)] text-[var(--ms-ink)]"
+          className={cn(
+            "h-11 text-[var(--ms-ink)]",
+            stack ? secondary : "border-[var(--ms-accent)]",
+          )}
           onClick={async () => {
             await trackCta({ accountId, slug, source: "cta_site_visit", listingId, path });
             setOpen("visit");
@@ -91,7 +100,7 @@ export function CtaBar({
         <Button
           type="button"
           variant="outline"
-          className="h-11"
+          className={cn("h-11", secondary)}
           onClick={async () => {
             await trackCta({ accountId, slug, source: "cta_callback", listingId, path });
             setOpen("callback");
@@ -102,7 +111,11 @@ export function CtaBar({
         </Button>
         <Button
           type="button"
-          className="h-11 bg-[var(--ms-primary)] text-white hover:opacity-90"
+          variant={stack ? "outline" : undefined}
+          className={cn(
+            "h-11",
+            stack ? cn(secondary, "text-[var(--ms-ink)]") : "bg-[var(--ms-primary)] text-white hover:opacity-90",
+          )}
           onClick={async () => {
             await trackCta({ accountId, slug, source: "cta_quotation", listingId, path });
             setOpen("quote");

@@ -10,12 +10,10 @@ import { ensureAssignmentRule } from "@/lib/integrations/portals/lead-assignment
 import { PORTAL_CODES } from "@/lib/integrations/portals/types";
 import {
   buildQuery,
-  matchesQuery,
-  paginate,
   parsePage,
   spGet,
 } from "@/lib/list-query";
-import { getLeads } from "@/lib/queries";
+import { getLeadSummary, searchLeads } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
 import {
   LEAD_STATUS_LABEL,
@@ -27,7 +25,6 @@ import {
 } from "@/lib/ui-format";
 import { cn } from "@/lib/utils";
 
-const CLOSED = new Set(["converted", "lost"]);
 const PORTAL_SOURCES = new Set<string>(PORTAL_CODES);
 
 export default async function LeadsPage({
@@ -42,67 +39,52 @@ export default async function LeadsPage({
   const { page, pageSize } = parsePage(sp);
   const { account } = await getDealerContext();
 
-  // After ensureSeeded (via session/queries), seed DEMO portal samples once.
-  await ensurePortalDemoLeads(account.slug);
+  // DEMO portal samples are only for demo tenants; real accounts skip these checks.
+  if (account.is_demo) await ensurePortalDemoLeads(account.slug);
 
-  const [all, analytics, assignmentRule] = await Promise.all([
-    getLeads(account.id),
+  const [summary, pageData, analytics, assignmentRule] = await Promise.all([
+    getLeadSummary(account.id),
+    searchLeads(account.id, {
+      status: status !== "all" ? status : undefined,
+      source: source !== "all" ? source : undefined,
+      q,
+      page,
+      pageSize,
+    }),
     getPortalLeadAnalytics(account.id),
     ensureAssignmentRule(account.id),
   ]);
-  const filtered = all
-    .filter((l) => {
-      if (status !== "all" && l.status !== status) return false;
-      if (source !== "all" && l.source !== source) return false;
-      return matchesQuery(
-        [l.name, l.mobile, l.preferred_location, l.email, l.external_lead_id],
-        q,
-      );
-    })
-    .sort((a, b) => {
-      const closed =
-        Number(CLOSED.has(a.status)) - Number(CLOSED.has(b.status));
-      if (closed !== 0) return closed;
-      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-    });
-  const pageData = paginate(filtered, page, pageSize);
   const sources = Array.from(
-    new Set([
-      ...PORTAL_CODES,
-      ...all.map((l) => l.source).filter(Boolean),
-    ]),
+    new Set([...PORTAL_CODES, ...summary.sources]),
   ).sort();
 
-  const open = all.filter((l) => !CLOSED.has(l.status));
-  const fresh = all.filter((l) => l.status === "new");
-  const followUp = all.filter((l) => l.status === "follow_up_required");
-  const pipelineValue = open.reduce((s, l) => s + Number(l.budget_max || 0), 0);
+  const pipelineValue = summary.pipelineValue;
 
   const views = [
-    { label: "All", count: all.length, patch: { status: null } },
+    { label: "All", count: summary.total, patch: { status: null } },
     {
       label: "New",
-      count: fresh.length,
+      count: summary.fresh,
       patch: { status: "new" },
     },
     {
       label: "Follow-up Required",
-      count: followUp.length,
+      count: summary.followUp,
       patch: { status: "follow_up_required" },
     },
     {
       label: "Site Visit Scheduled",
-      count: all.filter((l) => l.status === "site_visit_scheduled").length,
+      count: summary.siteVisit,
       patch: { status: "site_visit_scheduled" },
     },
     {
       label: "Interested",
-      count: all.filter((l) => l.status === "interested").length,
+      count: summary.interested,
       patch: { status: "interested" },
     },
     {
       label: "Converted",
-      count: all.filter((l) => l.status === "converted").length,
+      count: summary.converted,
       patch: { status: "converted" },
     },
   ];
@@ -117,11 +99,11 @@ export default async function LeadsPage({
             Leads
           </h1>
           <p className="mt-1 text-muted-foreground">
-            {plural(open.length, "open lead", "open leads")} worth{" "}
+            {plural(summary.open, "open lead", "open leads")} worth{" "}
             {inrCompact(pipelineValue)} ·{" "}
-            {plural(followUp.length, "follow-up required", "follow-ups required")} ·{" "}
+            {plural(summary.followUp, "follow-up required", "follow-ups required")} ·{" "}
             {plural(
-              fresh.length,
+              summary.fresh,
               "waiting for first contact",
               "waiting for first contact",
             )}

@@ -139,6 +139,104 @@ export async function getLeads(
   );
 }
 
+/** Counts behind the Leads page header and stage tabs, computed in one query. */
+export async function getLeadSummary(accountId: string) {
+  await ensureSeeded();
+  const row = await sqlOne<{
+    total: number;
+    open: number;
+    fresh: number;
+    follow_up: number;
+    site_visit: number;
+    interested: number;
+    converted: number;
+    pipeline_value: string | number | null;
+    sources: string[] | null;
+  }>(
+    `select count(*)::int as total,
+            count(*) filter (where status not in ('converted','lost'))::int as open,
+            count(*) filter (where status = 'new')::int as fresh,
+            count(*) filter (where status = 'follow_up_required')::int as follow_up,
+            count(*) filter (where status = 'site_visit_scheduled')::int as site_visit,
+            count(*) filter (where status = 'interested')::int as interested,
+            count(*) filter (where status = 'converted')::int as converted,
+            coalesce(sum(budget_max) filter (where status not in ('converted','lost')), 0) as pipeline_value,
+            array_remove(array_agg(distinct nullif(source, '')), null) as sources
+     from leads where account_id = $1`,
+    [accountId],
+  );
+  return {
+    total: row?.total ?? 0,
+    open: row?.open ?? 0,
+    fresh: row?.fresh ?? 0,
+    followUp: row?.follow_up ?? 0,
+    siteVisit: row?.site_visit ?? 0,
+    interested: row?.interested ?? 0,
+    converted: row?.converted ?? 0,
+    pipelineValue: Number(row?.pipeline_value || 0),
+    sources: row?.sources ?? [],
+  };
+}
+
+/**
+ * One page of the Leads list, filtered and paged in the database. Search matches
+ * name, mobile, location, email and portal lead id (same fields as before);
+ * open leads come first, then newest first.
+ */
+export async function searchLeads(
+  accountId: string,
+  opts: { status?: string; source?: string; q?: string; page: number; pageSize: number },
+) {
+  await ensureSeeded();
+  const params: unknown[] = [accountId];
+  let where = "l.account_id = $1";
+  if (opts.status) {
+    params.push(opts.status);
+    where += ` and l.status = $${params.length}`;
+  }
+  if (opts.source) {
+    params.push(opts.source);
+    where += ` and l.source = $${params.length}`;
+  }
+  const q = opts.q?.trim();
+  if (q) {
+    // Treat the search text literally (no % or _ wildcards), like the old in-memory match.
+    const literal = q.replace(/[\\%_]/g, (c) => "\\" + c);
+    params.push(`%${literal}%`);
+    const p = `$${params.length}`;
+    where += ` and (coalesce(l.name,'') ilike ${p} or coalesce(l.mobile,'') ilike ${p}
+      or coalesce(l.preferred_location,'') ilike ${p} or coalesce(l.email,'') ilike ${p}
+      or coalesce(l.external_lead_id,'') ilike ${p})`;
+  }
+  const countRow = await sqlOne<{ c: number }>(
+    `select count(*)::int as c from leads l where ${where}`,
+    params,
+  );
+  const total = countRow?.c ?? 0;
+  const pageSize = Math.max(1, opts.pageSize);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(Math.max(1, opts.page), totalPages);
+  const start = (page - 1) * pageSize;
+  const rows = await sql<Lead>(
+    `select l.*, u.name as assignee_name
+     from leads l
+     left join portal_users u on u.id = l.assigned_to_user_id
+     where ${where}
+     order by (l.status in ('converted','lost')) asc, l.created_at desc
+     limit $${params.length + 1} offset $${params.length + 2}`,
+    [...params, pageSize, start],
+  );
+  return {
+    rows,
+    total,
+    totalPages,
+    page,
+    pageSize,
+    from: total === 0 ? 0 : start + 1,
+    to: Math.min(start + pageSize, total),
+  };
+}
+
 export async function getLead(accountId: string, id: string) {
   await ensureSeeded();
   return sqlOne<Lead>(
