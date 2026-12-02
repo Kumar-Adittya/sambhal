@@ -10,7 +10,7 @@ import {
   trackWebsiteEvent,
 } from "@/lib/queries";
 import { sql } from "@/lib/db";
-import { formatInr, whatsappLink } from "@/lib/utils";
+import { formatInr, isFictionalPhone, whatsappLink } from "@/lib/utils";
 
 export default async function BrochurePage({
   params,
@@ -53,6 +53,7 @@ export default async function BrochurePage({
           </Link>
           <div className="flex gap-2">
             <PrintButton label="Print / Save PDF" />
+            {isFictionalPhone(phone) ? null : (
             <a
               href={whatsappLink(
                 phone,
@@ -64,6 +65,7 @@ export default async function BrochurePage({
             >
               WhatsApp
             </a>
+            )}
           </div>
         </div>
 

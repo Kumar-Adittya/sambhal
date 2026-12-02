@@ -7,7 +7,7 @@ import { matchesQuery, paginate, parsePage, spGet } from "@/lib/list-query";
 import { getVisits } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
 import { plural } from "@/lib/ui-format";
-import { cn } from "@/lib/utils";
+import { cn, isFictionalPhone } from "@/lib/utils";
 import { VisitActions } from "./visit-actions";
 
 // Same clock as formatDateTime elsewhere in the app (the server time zone).
@@ -267,17 +267,31 @@ export default async function VisitsPage({
                                   {v.listing_title || "General visit"}
                                 </span>
                               </span>
-                              <a
-                                href={`tel:${v.customer_phone}`}
-                                className="inline-flex items-center gap-1 hover:text-foreground"
-                              >
-                                <Phone
-                                  className="h-3.5 w-3.5"
-                                  strokeWidth={1.75}
-                                  aria-hidden
-                                />
-                                {v.customer_phone}
-                              </a>
+                              {isFictionalPhone(v.customer_phone) ? (
+                                <span
+                                  className="inline-flex items-center gap-1"
+                                  title="Demo contact, calling is off for sample numbers"
+                                >
+                                  <Phone
+                                    className="h-3.5 w-3.5"
+                                    strokeWidth={1.75}
+                                    aria-hidden
+                                  />
+                                  {v.customer_phone}
+                                </span>
+                              ) : (
+                                <a
+                                  href={`tel:${v.customer_phone}`}
+                                  className="inline-flex items-center gap-1 hover:text-foreground"
+                                >
+                                  <Phone
+                                    className="h-3.5 w-3.5"
+                                    strokeWidth={1.75}
+                                    aria-hidden
+                                  />
+                                  {v.customer_phone}
+                                </a>
+                              )}
                             </p>
                             {v.outcome || v.notes ? (
                               <p className="mt-1 text-[13px]">

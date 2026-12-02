@@ -29,7 +29,7 @@
   "source": "99acres",
   "external_lead_id": "LEAD-1001",
   "customer_name": "Rahul Kumar",
-  "phone": "+919876543210",
+  "phone": "+910000050001",
   "email": "rahul@example.com",
   "property_external_id": "EXT-100",
   "message": "Interested in this property",
@@ -103,7 +103,7 @@ Demo webhook (secret unset = demo auth):
 curl -s -X POST http://127.0.0.1:3847/api/webhooks/portals/99acres \
   -H 'content-type: application/json' \
   -H 'x-sambhal-account-slug: aura-estates' \
-  -d '{"enquiryId":"demo-1","name":"Demo Buyer","mobile":"9876543210","message":"Hello","_demo":true}'
+  -d '{"enquiryId":"demo-1","name":"Demo Buyer","mobile":"0000050001","message":"Hello","_demo":true}'
 ```
 
 ## Acceptance gates

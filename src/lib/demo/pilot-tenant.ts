@@ -151,7 +151,7 @@ export async function ensurePilotTenant(opts?: { reset?: boolean; skipSeed?: boo
     `insert into dealer_profiles
       (account_id, business_name, owner_name, mobile, whatsapp_number, email,
        city, state, description, onboarding_step, onboarding_completed)
-     values ($1,$2,$3,'9100000001','9100000001',$4,'Bengaluru','Karnataka',$5,6,true)`,
+     values ($1,$2,$3,'910000040001','910000040001',$4,'Bengaluru','Karnataka',$5,6,true)`,
     [
       account.id,
       PILOT_BUSINESS,
@@ -168,7 +168,7 @@ export async function ensurePilotTenant(opts?: { reset?: boolean; skipSeed?: boo
   );
   await sql(
     `insert into account_wa (account_id, connection_status, mode, phone_number_id, display_number)
-     values ($1,'disconnected','demo','demo-pilot-wa','9100000001')
+     values ($1,'disconnected','demo','demo-pilot-wa','910000040001')
      on conflict (account_id) do update set mode='demo', updated_at=now()`,
     [account.id],
   );
@@ -176,7 +176,7 @@ export async function ensurePilotTenant(opts?: { reset?: boolean; skipSeed?: boo
     `insert into microsite_settings
       (account_id, template_id, primary_color, accent_color, hero_title, hero_subtitle,
        about_text, contact_phone, contact_email, contact_whatsapp, published, seo_title, seo_description)
-     values ($1,'professional','#0F3D2E','#C4A35A',$2,$3,$4,'9100000001',$5,'9100000001',true,$6,$7)
+     values ($1,'professional','#0F3D2E','#C4A35A',$2,$3,$4,'910000040001',$5,'910000040001',true,$6,$7)
      on conflict (account_id) do update set published=true, updated_at=now()`,
     [
       account.id,
@@ -211,9 +211,9 @@ export async function ensurePilotTenant(opts?: { reset?: boolean; skipSeed?: boo
     slug: "demo-realty-properties",
     primary_color: "#0F3D2E",
     accent_color: "#C4A35A",
-    contact_phone: "9100000001",
+    contact_phone: "910000040001",
     contact_email: PILOT_EMAIL,
-    contact_whatsapp: "9100000001",
+    contact_whatsapp: "910000040001",
     description: `${PILOT_MARK} Sample multi-project brand for dealer demos.`,
     is_default: true,
   });
@@ -285,7 +285,8 @@ export async function ensurePilotTenant(opts?: { reset?: boolean; skipSeed?: boo
   }
 
   for (let i = 0; i < LEAD_NAMES.length; i++) {
-    const mobile = `91${String(10000000 + i).padStart(8, "0")}`;
+    // Fictional: national number starts with 0, so it can never be dialled.
+    const mobile = `910000041${String(i).padStart(3, "0")}`;
     await sql(
       `insert into leads (
          account_id, brand_id, name, mobile, whatsapp_number, email, intent, message,
@@ -318,7 +319,7 @@ export async function ensurePilotTenant(opts?: { reset?: boolean; skipSeed?: boo
       [
         account.id,
         `${PILOT_MARK} Welcome to Demo Realty. Reply with BHK or locality. Simulated bot — no live WhatsApp send.`,
-        "9100000001 · pilot@demo-realty.example (fictional)",
+        "+91 00000 40001 · pilot@demo-realty.example (fictional)",
       ],
     );
   } catch {
@@ -330,7 +331,7 @@ export async function ensurePilotTenant(opts?: { reset?: boolean; skipSeed?: boo
     const conv = await sqlOne<{ id: string }>(
       `insert into conversations
          (account_id, wa_id, customer_name, status, inbox_status, control_mode, last_message_at)
-       values ($1,'9100000099','Demo Inbox Visitor','open','open','BOT_ACTIVE',now())
+       values ($1,'910000040099','Demo Inbox Visitor','open','open','BOT_ACTIVE',now())
        on conflict (account_id, wa_id) do update set last_message_at=now(), control_mode='BOT_ACTIVE'
        returning id`,
       [account.id],

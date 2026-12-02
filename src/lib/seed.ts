@@ -15,6 +15,16 @@ const IMG = {
   villa2: "https://images.unsplash.com/photo-1600047509807-ba8b95cdc5e4?w=1200&q=80",
 };
 
+/**
+ * Demo phone numbers are fictional on purpose: +91 followed by a national
+ * number that starts with 0. Indian mobiles start with 6-9 and no Indian
+ * subscriber number starts with 0 (the trunk prefix), so these can never
+ * reach a real person on a call or on WhatsApp. See isFictionalPhone().
+ */
+function demoLeadPhone(dealerIndex: number, leadIndex: number) {
+  return `91000002${String(dealerIndex * 100 + leadIndex).padStart(4, "0")}`;
+}
+
 type DealerSeed = {
   slug: string;
   business: string;
@@ -39,7 +49,7 @@ const DEALERS: DealerSeed[] = [
     template: "luxury",
     primary: "#1A1A1A",
     accent: "#B8956C",
-    phone: "919820011001",
+    phone: "910000010001",
     email: "meera@auraestates.in",
     description: "Curated luxury homes across South Mumbai and Bandra.",
     heroTitle: "Homes that feel like quiet luxury",
@@ -53,7 +63,7 @@ const DEALERS: DealerSeed[] = [
     template: "marketplace",
     primary: "#0B3D91",
     accent: "#F5A623",
-    phone: "919820011002",
+    phone: "910000010002",
     email: "arjun@nestfind.in",
     description: "Search-first marketplace for buyers and renters across Pune.",
     heroTitle: "Find the right home faster",
@@ -67,7 +77,7 @@ const DEALERS: DealerSeed[] = [
     template: "professional",
     primary: "#0F3D2E",
     accent: "#C45C26",
-    phone: "919820011003",
+    phone: "910000010003",
     email: "rakesh@sharmaproperties.in",
     description: "Trusted local dealer for residential and commercial deals in NCR.",
     heroTitle: "Your neighbourhood property expert",
@@ -271,7 +281,7 @@ export async function seedDemoData() {
         [
           accountId,
           ld.name,
-          `9198${String(20000000 + i + DEALERS.indexOf(d) * 100).padStart(8, "0")}`,
+          demoLeadPhone(DEALERS.indexOf(d), i),
           `${ld.name.split(" ")[0].toLowerCase()}@example.com`,
           listings[i % listings.length].type,
           ld.loc,
@@ -301,14 +311,14 @@ export async function seedDemoData() {
     await sql(
       `insert into visits (account_id, listing_id, lead_id, customer_name, customer_phone, scheduled_at, status, outcome, notes, visitors_count)
        values
-       ($1,$2,$3,'Sana Iqbal','919811122233', now() + interval '1 day', 'scheduled', null, 'Prefer evening slot', 2),
-       ($1,$4,$5,'Amit Joshi','919811122244', now() - interval '3 days', 'completed', 'Interested — negotiation', 'Liked the balcony view', 3)`,
+       ($1,$2,$3,'Sana Iqbal','910000030001', now() + interval '1 day', 'scheduled', null, 'Prefer evening slot', 2),
+       ($1,$4,$5,'Amit Joshi','910000030002', now() - interval '3 days', 'completed', 'Interested — negotiation', 'Liked the balcony view', 3)`,
       [accountId, listingIds[2], leadIds[2], listingIds[1], leadIds[5]],
     );
 
     await sql(
       `insert into callback_requests (account_id, lead_id, customer_name, phone, preferred_at, query, status)
-       values ($1,$2,'Priya Nair','919811122255', now() + interval '3 hours', 'Clarify society maintenance', 'pending')`,
+       values ($1,$2,'Priya Nair','910000030003', now() + interval '3 hours', 'Clarify society maintenance', 'pending')`,
       [accountId, leadIds[4]],
     );
 
@@ -339,7 +349,7 @@ export async function seedDemoData() {
 
     const [conv] = await sql<{ id: string }>(
       `insert into conversations (account_id, wa_id, customer_name, status, unread_count, property_context_id, last_message_at)
-       values ($1,'919811100001','Rohit Malhotra','bot',2,$2, now())
+       values ($1,'910000030004','Rohit Malhotra','bot',2,$2, now())
        returning id`,
       [accountId, listingIds[1]],
     );
@@ -448,7 +458,7 @@ export async function seedDemoData() {
           msgCampaign.id,
           leadIds[i],
           ld.name,
-          `9198${String(20000000 + i + DEALERS.indexOf(d) * 100).padStart(8, "0")}`,
+          demoLeadPhone(DEALERS.indexOf(d), i),
           `${ld.name.split(" ")[0].toLowerCase()}@example.com`,
         ],
       );
