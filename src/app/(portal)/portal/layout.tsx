@@ -5,6 +5,8 @@ import { PortalSidebar } from "@/components/portal/sidebar";
 import { AccountSwitcher } from "@/components/portal/account-switcher";
 import { LogoutButton } from "@/components/portal/logout-button";
 import { NavProgress } from "@/components/portal/nav-progress";
+import { RouteLoaderOverlay } from "@/components/portal/route-loader";
+import { SoftGetForm } from "@/components/portal/soft-get-form";
 import { ThemeToggle } from "@/components/portal/theme-toggle";
 import { getDealerContext } from "@/lib/session";
 import { getTenantEntitlements } from "@/lib/billing/tenant-entitlements";
@@ -48,7 +50,7 @@ export default async function PortalLayout({ children }: { children: React.React
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <form action="/portal/leads" method="get" role="search" className="hidden lg:block">
+            <SoftGetForm action="/portal/leads" role="search" className="hidden lg:block">
               <label className="flex h-9 w-64 items-center gap-2 rounded-md border border-border bg-card px-3 text-sm text-muted-foreground shadow-xs focus-within:ring-2 focus-within:ring-ring">
                 <Search className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden />
                 <input
@@ -58,7 +60,7 @@ export default async function PortalLayout({ children }: { children: React.React
                   className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
                 />
               </label>
-            </form>
+            </SoftGetForm>
             {canSwitch ? <AccountSwitcher current={account.slug} /> : null}
             <Link
               href={`/site/${account.slug}`}
@@ -73,7 +75,10 @@ export default async function PortalLayout({ children }: { children: React.React
             <LogoutButton />
           </div>
         </header>
-        <main className="flex-1 px-4 py-6 md:px-6">
+        <main className="relative flex-1 px-4 py-6 md:px-6">
+          <Suspense fallback={null}>
+            <RouteLoaderOverlay />
+          </Suspense>
           <Suspense fallback={<PortalLoading />}>{children}</Suspense>
         </main>
       </div>
