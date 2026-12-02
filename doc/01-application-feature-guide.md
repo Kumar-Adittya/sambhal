@@ -105,7 +105,7 @@ Secure sign-in page. Dealers land in the portal; Super Admins land in the admin 
 
 ### Helpful tips
 
-- Demo dealer: meera@auraestates.in / demo1234. Demo admin: admin@sambhalhub.in / admin1234.
+- Use only credentials issued by Sambhal ops. Passwords are never shown on this page.
 
 ## Your public property website
 
