@@ -90,24 +90,26 @@ export async function ensurePortalDemoLeads(accountSlug = "aura-estates") {
     },
   ];
 
+  const sampleId = (payload: Record<string, unknown>) =>
+    String(
+      payload.enquiryId ||
+        payload.lead_id ||
+        payload.mbLeadId ||
+        payload.jd_lead_id ||
+        payload.nbLeadId,
+    );
+
+  // One lookup for all samples instead of one query per portal.
+  const existing = await sql<{ source: string; external_lead_id: string }>(
+    `select source, external_lead_id from leads
+     where account_id=$1 and external_lead_id = any($2::text[])`,
+    [account.id, samples.map((sample) => sampleId(sample.payload))],
+  );
+  const have = new Set(existing.map((r) => `${r.source}:${r.external_lead_id}`));
+
   let seeded = 0;
   for (const sample of samples) {
-    const already = await sqlOne<{ id: string }>(
-      `select id from leads
-       where account_id=$1 and source=$2 and external_lead_id=$3`,
-      [
-        account.id,
-        sample.portalCode,
-        String(
-          sample.payload.enquiryId ||
-            sample.payload.lead_id ||
-            sample.payload.mbLeadId ||
-            sample.payload.jd_lead_id ||
-            sample.payload.nbLeadId,
-        ),
-      ],
-    );
-    if (already) continue;
+    if (have.has(`${sample.portalCode}:${sampleId(sample.payload)}`)) continue;
 
     const result = await ingestPortalLead({
       portalCode: sample.portalCode,
@@ -118,6 +120,9 @@ export async function ensurePortalDemoLeads(accountSlug = "aura-estates") {
     });
     if (result.ok && !result.duplicate) seeded += 1;
   }
+
+  // Only log when something was actually seeded, so page loads don't write a row each time.
+  if (seeded === 0) return { seeded };
 
   await sql(
     `insert into portal_audit_logs (account_id, action, entity_type, entity_id, detail)
