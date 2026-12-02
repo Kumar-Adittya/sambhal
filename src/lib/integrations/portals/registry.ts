@@ -22,7 +22,7 @@ const catalogMeta: Record<
     website: "https://www.99acres.com",
     setupInstructions: [
       "Request an authorized XML / partner feed from 99acres business support.",
-      "Store feed credentials in Sambhal (encrypted). Demo Mode works without credentials.",
+      "Store feed credentials in Sambhaal (encrypted). Demo Mode works without credentials.",
       "Lead webhooks use a shared secret header: x-sambhal-portal-secret.",
     ],
     apiAvailabilityNote:
@@ -42,7 +42,7 @@ const catalogMeta: Record<
     website: "https://www.magicbricks.com",
     setupInstructions: [
       "Request Magicbricks channel partner credentials.",
-      "Enable lead push to Sambhal webhook after approval.",
+      "Enable lead push to Sambhaal webhook after approval.",
       "Publishing stays Pending Approval until partner status is live.",
     ],
     apiAvailabilityNote:
@@ -53,7 +53,7 @@ const catalogMeta: Record<
     setupInstructions: [
       "Justdial typically uses authorized CSV / manual listing workflows.",
       "Export mapped CSV from Distribution, then upload via Justdial partner tools.",
-      "Inbound enquiries can be forwarded by email/webhook payload to Sambhal.",
+      "Inbound enquiries can be forwarded by email/webhook payload to Sambhaal.",
     ],
     apiAvailabilityNote:
       "No open public publish API assumed. CSV/manual strategy with email lead ingest.",

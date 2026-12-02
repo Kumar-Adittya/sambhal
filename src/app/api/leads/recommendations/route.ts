@@ -66,7 +66,7 @@ export async function POST(request: Request) {
 
   const message = propertyShareMessage({
     customerName: lead.name || "there",
-    dealerName: profile?.business_name || account.product_name || "Sambhal",
+    dealerName: profile?.business_name || account.product_name || "Sambhaal",
     property,
   });
 

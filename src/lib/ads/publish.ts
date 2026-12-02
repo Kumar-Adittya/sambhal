@@ -77,7 +77,7 @@ export async function buildPublishReview(accountId: string, campaignId: string) 
       max_configured_spend: budget.maxConfiguredSpend,
       demo: Boolean(c.demo),
       publish_mode: c.publish_mode,
-      note: "Meta charges the connected Ad Account directly. Sambhal does not collect advertising budgets.",
+      note: "Meta charges the connected Ad Account directly. Sambhaal does not collect advertising budgets.",
     },
   };
 }
@@ -500,7 +500,7 @@ export async function publishCampaign(input: {
     meta_adset_ids: metaAdsetIds,
     meta_ad_ids: metaAdIds,
     effective_status: confirm.data.effective_status || "PAUSED",
-    note: "Published to Meta as PAUSED. Resume to start delivery. Sambhal does not hold ad budgets.",
+    note: "Published to Meta as PAUSED. Resume to start delivery. Sambhaal does not hold ad budgets.",
   };
 }
 
