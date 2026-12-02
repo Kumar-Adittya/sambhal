@@ -77,7 +77,7 @@ const PAGES: PageGuide[] = [
     who: "Existing dealers and Super Admins",
     what: "Secure sign-in page. Dealers land in the portal; Super Admins land in the admin console.",
     how: ["Enter email and password.", "Click Sign in.", "If details are wrong, correct them and try again."],
-    tips: ["Demo dealer: meera@auraestates.in / demo1234. Demo admin: admin@sambhalhub.in / admin1234."],
+    tips: ["Use only credentials issued by Sambhal ops. Passwords are never shown on this page."],
     status: "Available now",
   },
   {
