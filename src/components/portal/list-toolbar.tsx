@@ -3,6 +3,7 @@ import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { SoftGetForm } from "@/components/portal/soft-get-form";
 import { buildQuery, type SearchParamsRecord } from "@/lib/list-query";
 
 export type FilterOption = { value: string; label: string };
@@ -31,9 +32,8 @@ export function ListFilters({
   const managedKeys = new Set([searchName, ...filters.map((f) => f.name), "page"]);
 
   return (
-    <form
+    <SoftGetForm
       action={action}
-      method="get"
       className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center"
     >
       {Object.entries(searchParams).map(([key, value]) => {
@@ -91,7 +91,7 @@ export function ListFilters({
           <Link href={action}>Reset</Link>
         </Button>
       </div>
-    </form>
+    </SoftGetForm>
   );
 }
 
