@@ -22,8 +22,8 @@ export const DEMO_REQUEST_ENDPOINT = endpointSetting === "off" ? "" : endpointSe
 export const PRODUCT_TOUR = {
   src: "/marketing/product-tour.mp4",
   poster: "/marketing/product-tour-poster.webp",
-  /** A real frame from the tour video (at 0:03), used as the clickable thumbnail. */
+  /** A real frame from the tour video (at 0:12), used as the clickable thumbnail. */
   thumbnail: "/marketing/product-tour-thumb.webp",
   captions: "/marketing/product-tour.vtt",
-  duration: "40 sec",
+  duration: "83 sec",
 };
