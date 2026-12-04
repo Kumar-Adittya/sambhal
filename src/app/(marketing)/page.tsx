@@ -511,7 +511,7 @@ export default function HomePage() {
                     </svg>
                   </span>
                   <span className="absolute bottom-3 right-3 rounded-full bg-[rgba(11,13,18,0.72)] px-2.5 py-1 text-[0.75rem] font-medium tabular-nums text-white">
-                    0:40
+                    1:23
                   </span>
                 </span>
                 <span className="mt-4 flex items-center justify-between gap-3">
