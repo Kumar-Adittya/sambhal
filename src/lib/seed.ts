@@ -596,6 +596,67 @@ export async function ensurePortalUsers() {
       ["admin@sambhalhub.in", "Sambhal Super Admin", hashPassword("admin1234")],
     );
   }
+
+  // Lightweight Demo Realty pilot login (full sample inventory via POST /api/demo/ensure-pilot).
+  await ensurePilotLogin();
+}
+
+/** Minimal pilot account + login so every serverless instance can authenticate. */
+export async function ensurePilotLogin() {
+  const {
+    PILOT_SLUG,
+    PILOT_EMAIL,
+    PILOT_PASSWORD,
+    PILOT_OWNER,
+    PILOT_BUSINESS,
+  } = await import("./demo/pilot-tenant");
+
+  let account = await sqlOne<{ id: string }>(`select id from accounts where slug = $1`, [PILOT_SLUG]);
+  if (!account) {
+    account = await sqlOne<{ id: string }>(
+      `insert into accounts
+        (slug, product_name, status, owner_email, billing_email, is_demo,
+         subscription_plan, subscription_status)
+       values ($1,'Sambhal Property','active',$2,$2,true,'growth','active')
+       returning id`,
+      [PILOT_SLUG, PILOT_EMAIL],
+    );
+    if (account) {
+      await sql(
+        `insert into dealer_profiles
+          (account_id, business_name, owner_name, mobile, whatsapp_number, email,
+           city, state, description, onboarding_step, onboarding_completed)
+         values ($1,$2,$3,'910000040001','910000040001',$4,'Bengaluru','Karnataka',$5,6,true)`,
+        [
+          account.id,
+          PILOT_BUSINESS,
+          PILOT_OWNER,
+          PILOT_EMAIL,
+          "[FICTIONAL DEMO DATA] Demo Realty pilot tenant",
+        ],
+      );
+      await sql(
+        `insert into usage_caps (account_id) values ($1) on conflict (account_id) do nothing`,
+        [account.id],
+      );
+    }
+  }
+  if (!account) return;
+
+  const existing = await sqlOne(`select id from portal_users where lower(email) = lower($1)`, [
+    PILOT_EMAIL,
+  ]);
+  if (existing) return;
+
+  const user = await sqlOne<{ id: string }>(
+    `insert into portal_users (email, name, password_hash, role, account_id, active)
+     values ($1,$2,$3,'dealer_admin',$4,true)
+     returning id`,
+    [PILOT_EMAIL, PILOT_OWNER, hashPassword(PILOT_PASSWORD), account.id],
+  );
+  if (user) {
+    await sql(`update accounts set owner_user_id=$2 where id=$1`, [account.id, user.id]);
+  }
 }
 
 function listingsFor(d: DealerSeed) {
