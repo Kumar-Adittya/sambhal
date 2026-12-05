@@ -206,6 +206,10 @@ export async function ensureSeeded() {
         for (const d of dealers) {
           await ensureDefaultBrand(d.id);
         }
+        // Inbox wiring columns/tables (migration 024) — apply idempotently so
+        // long-lived PGlite / unmigrated Postgres do not break message queries.
+        const { ensureInboxSchema } = await import("@/lib/inbox/schema");
+        await ensureInboxSchema();
         // Pilot Demo Realty is created via POST /api/demo/ensure-pilot (not here —
         // full pilot seed is too heavy for every cold-start request path).
       } finally {
