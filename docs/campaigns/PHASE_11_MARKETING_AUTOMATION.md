@@ -1,7 +1,8 @@
 # Phase 11 – Marketing automation
 
 Date: 2026-12-05  
-Status: **Complete** (foundation) — no visual journey builder; no consent-bypassing auto-send.
+Status: **Complete** (foundation) — no visual journey builder; no consent-bypassing auto-send.  
+Safety follow-up: see [PHASE_12_AUTOMATION_SAFETY_REPORT.md](./PHASE_12_AUTOMATION_SAFETY_REPORT.md) (tenant isolation, suppression, event idempotency, preview guarantees).
 
 ## Goal
 
@@ -35,10 +36,11 @@ Implemented by `planLeadWelcome` / `planCommunicationJourney({ trigger: "new_pro
 
 ## How sends still work
 
-1. Trigger fires → `fireAutomationTrigger` enqueues jobs for enabled rules.  
+1. Trigger fires → `fireAutomationTrigger` enqueues jobs for enabled rules (lead ownership verified; stable `event:` dedupe key).  
 2. Worker `processAutomationJobs` runs `executeJob`.  
-3. Planner may skip early; channel consent must pass; WhatsApp uses existing Cloud API path (demo simulated allowed).  
-4. Campaign blast billing remains on the communications wallet dispatch path — automation WhatsApp demos do not replace campaign wallet reservation.
+3. Planner may skip early; channel consent **and** suppression / WhatsApp opt-out are re-checked immediately before any provider send.  
+4. Campaign blast billing remains on the communications wallet dispatch path — automation WhatsApp demos do not replace campaign wallet reservation.  
+5. Journey preview (`POST /api/communications/journey-preview`) is read-only: no dispatch, no wallet debit, no job insert.
 
 ## Next (future)
 

@@ -2,6 +2,7 @@ import { renderCampaignMessage } from "@/lib/campaigns";
 import { hasPromotionalChannelConsent } from "@/lib/communications/consent";
 import { channelEnabled } from "@/lib/communications/env";
 import { stagingMaxBatch, stagingRecipientBlocked } from "@/lib/communications/staging-controls";
+import { isAddressSuppressed } from "@/lib/communications/suppression";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { getActivePrice, priceCategory } from "@/lib/communications/pricing";
 import { sendEmailMessage, sendSmsMessage } from "@/lib/communications/providers";
@@ -64,16 +65,6 @@ async function hasChannelConsent(accountId: string, channel: string, row: Audien
     phone: row.phone,
     email: row.email,
   });
-}
-
-async function isSuppressed(accountId: string, channel: string, address: string) {
-  const row = await sqlOne<{ id: string }>(
-    `select id from suppression_list
-     where account_id = $1 and channel = $2 and lower(address) = lower($3)
-     limit 1`,
-    [accountId, channel, address],
-  );
-  return Boolean(row);
 }
 
 async function refreshCampaignCounts(accountId: string, campaignId: string) {
@@ -152,7 +143,7 @@ async function dispatchOne(input: {
     );
     return { outcome: "skipped" as const };
   }
-  if (await isSuppressed(input.accountId, channel, address)) {
+  if (await isAddressSuppressed(input.accountId, channel, address)) {
     await sql(
       `update campaign_audience set status = 'skipped', skip_reason = 'suppressed'
        where id = $1 and account_id = $2 and status = 'queued'`,

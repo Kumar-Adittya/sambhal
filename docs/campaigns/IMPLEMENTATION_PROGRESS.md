@@ -1,6 +1,6 @@
 # Implementation progress
 
-Updated: 2026-12-05 (Phase 11 marketing automation foundation complete).
+Updated: 2026-12-05 (Phase 12 automation safety review PASS; staging/live provider proof still Blocked).
 
 Status words: Not started, In progress, Blocked, Implemented, Tested, Verified, Complete.
 
@@ -18,7 +18,8 @@ Status words: Not started, In progress, Blocked, Implemented, Tested, Verified, 
 | 9 | Analytics | Medium | Tested | Overview + CSV |
 | 10 | Compliance and security | Critical | Tested | Prod WA signatures; allowlist/batch; env startup gate |
 | 11 | Marketing automation | Medium | Complete | Journey planners + consent gates + lead triggers; no visual builder ([`PHASE_11_MARKETING_AUTOMATION.md`](./PHASE_11_MARKETING_AUTOMATION.md)) |
-| 12 | QA and production readiness | Critical | Blocked | Local QA PASS; staging host/credentials MISSING — see owner handoff |
+| 12 | Automation safety review | Critical | Complete | Tenant/consent/idempotency/preview/retry hardenings — [`PHASE_12_AUTOMATION_SAFETY_REPORT.md`](./PHASE_12_AUTOMATION_SAFETY_REPORT.md) |
+| 12b | QA and production readiness | Critical | Blocked | Local QA PASS; staging host/credentials MISSING — see owner handoff |
 
 ## Channel verification
 
@@ -43,4 +44,5 @@ Status words: Not started, In progress, Blocked, Implemented, Tested, Verified, 
 - [`STAGING_EXECUTION_REPORT.md`](./STAGING_EXECUTION_REPORT.md)
 - [`PRODUCTION_READINESS_REPORT.md`](./PRODUCTION_READINESS_REPORT.md)
 - Mock load 10k: `npm run test:communications-load:10k`
-- Tests: `npm run test:communications` (21/21)
+- Tests: `npm run test:communications` (39/39)
+- Automation safety: [`PHASE_12_AUTOMATION_SAFETY_REPORT.md`](./PHASE_12_AUTOMATION_SAFETY_REPORT.md)

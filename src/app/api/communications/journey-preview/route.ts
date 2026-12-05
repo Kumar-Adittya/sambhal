@@ -4,11 +4,14 @@ import {
   summarizeJourneySteps,
   type JourneyTrigger,
 } from "@/lib/communications/journey";
-import { ensureSeeded } from "@/lib/db";
+import { assertLeadOwnedByAccount } from "@/lib/communications/send-guards";
+import { leadHasWhatsAppConsent } from "@/lib/automations/welcome";
+import { ensureSeeded, sqlOne } from "@/lib/db";
 import { getApiDealerContext } from "@/lib/session";
 
 /**
- * Phase 11: dry-run journey plan preview. Never sends or mutates wallet/leads.
+ * Phase 11/12: dry-run journey plan preview.
+ * Never sends, never mutates wallet/leads/jobs, never touches providers.
  */
 export async function POST(request: Request) {
   await ensureSeeded();
@@ -24,25 +27,63 @@ export async function POST(request: Request) {
     whatsapp_consent?: boolean;
     source_eligible?: boolean;
     has_assigned_rep?: boolean;
+    lead_id?: string;
   } | null;
+
+  let status = String(body?.status || "new");
+  let smsConsent = Boolean(body?.sms_consent);
+  let emailConsent = Boolean(body?.email_consent);
+  let whatsappConsent = Boolean(body?.whatsapp_consent);
+  let leadId: string | null = null;
+
+  if (body?.lead_id) {
+    const owned = await assertLeadOwnedByAccount(ctx.account.id, String(body.lead_id));
+    if (!owned.ok) {
+      return NextResponse.json({ error: "lead_not_found" }, { status: 404 });
+    }
+    const lead = await sqlOne<{
+      id: string;
+      status: string;
+      consent: boolean | null;
+      whatsapp_consent: boolean | null;
+      sms_consent: boolean | null;
+      email_consent: boolean | null;
+    }>(
+      `select id, status, consent, whatsapp_consent, sms_consent, email_consent
+       from leads where account_id=$1 and id=$2`,
+      [ctx.account.id, String(body.lead_id)],
+    );
+    if (!lead) {
+      return NextResponse.json({ error: "lead_not_found" }, { status: 404 });
+    }
+    leadId = lead.id;
+    status = lead.status;
+    smsConsent = lead.sms_consent === true;
+    emailConsent = lead.email_consent === true;
+    whatsappConsent = leadHasWhatsAppConsent(lead);
+  }
 
   const trigger = String(body?.trigger || "lead_created") as JourneyTrigger;
   const steps = planCommunicationJourney({
     trigger,
-    status: String(body?.status || "new"),
+    status,
     previousStatus: body?.previous_status ?? null,
-    smsConsent: Boolean(body?.sms_consent),
-    emailConsent: Boolean(body?.email_consent),
-    whatsappConsent: Boolean(body?.whatsapp_consent),
+    smsConsent,
+    emailConsent,
+    whatsappConsent,
     sourceEligible: body?.source_eligible !== false,
     hasAssignedRep: Boolean(body?.has_assigned_rep),
   });
 
   return NextResponse.json({
+    account_id: ctx.account.id,
+    lead_id: leadId,
     trigger,
     steps,
     summary: summarizeJourneySteps(steps),
     side_effects: false,
-    note: "Preview only. Consent, channel kill switches, and wallet billing are enforced at send time.",
+    dispatched: false,
+    wallet_touched: false,
+    note: "Preview only. Consent, suppression, channel kill switches, and wallet billing are enforced at send time — never by this endpoint.",
   });
 }
