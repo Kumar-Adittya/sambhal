@@ -78,16 +78,33 @@ export function isPgConnectionError(error) {
   );
 }
 
+/** Redacted host/db summary for logs — never prints passwords. */
+export function describePgTarget(connectionString) {
+  try {
+    const parsed = parse(connectionString || "");
+    const host = parsed.host || "(missing-host)";
+    const port = parsed.port || "5432";
+    const database = parsed.database || "(missing-db)";
+    return `host=${host} port=${port} database=${database}`;
+  } catch {
+    return "host=(unparseable-url)";
+  }
+}
+
 /** @param {unknown} error */
-export function formatPgErrorHint(error) {
+export function formatPgErrorHint(error, connectionString) {
   const err = /** @type {{ code?: string; message?: string }} */ (error && typeof error === "object" ? error : {});
   const lines = [
     `migrate: connection/query failed: ${err.message ?? String(error)}`,
     "migrate: check Vercel env DATABASE_URL and DATABASE_URL_UNPOOLED:",
-    "  • Use the Supabase/Neon connection string with SSL (sslmode=require).",
+    "  • Use the real Neon/Supabase/Vercel Postgres URI (not a placeholder).",
+    "  • Host must be a real DNS name (e.g. *.neon.tech / *.supabase.com) — not localhost, HOST, or base.",
     "  • Prefer the session / direct (unpooled) URI for migrations — not transaction pooler :6543.",
-    "  • On Supabase free tier, prefer the pooler host on port 5432 (session mode) if IPv6 direct fails.",
+    "  • Include sslmode=require for managed Postgres.",
   ];
   if (err.code) lines.splice(1, 0, `migrate: error code: ${err.code}`);
+  if (connectionString) {
+    lines.splice(2, 0, `migrate: parsed target: ${describePgTarget(connectionString)}`);
+  }
   return lines.join("\n");
 }

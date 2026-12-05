@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import pg from "pg";
 import {
+  describePgTarget,
   formatPgErrorHint,
   isPgConnectionError,
   pgClientConfig,
@@ -17,12 +18,13 @@ if (url === "" || files.length === 0) {
   process.exit(0);
 }
 
+console.log(`migrate: connecting (${describePgTarget(unpooled)})`);
 const client = new pg.Client(pgClientConfig(unpooled));
 
 try {
   await client.connect();
 } catch (error) {
-  console.error(formatPgErrorHint(error));
+  console.error(formatPgErrorHint(error, unpooled));
   // Soft signal for build.mjs: connection problems should not block a
   // marketing-only deploy when the temporary DB URL is misconfigured.
   process.exit(isPgConnectionError(error) ? 10 : 1);
@@ -68,7 +70,7 @@ try {
   }
   console.log("migrate: up to date");
 } catch (error) {
-  console.error(formatPgErrorHint(error));
+  console.error(formatPgErrorHint(error, unpooled));
   process.exit(isPgConnectionError(error) ? 10 : 1);
 } finally {
   try {
