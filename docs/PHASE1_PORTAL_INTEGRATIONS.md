@@ -33,7 +33,7 @@ npm run test:portals    # Phase 1 integration tests (PGlite)
 npm run verify:portals  # dealer + isolation smoke check
 npm run lint
 npm run build
-npm run dev             # http://127.0.0.1:3847 — login meera@auraestates.in / demo1234
+npm run dev             # http://127.0.0.1:3847 — login meera@auraestates.in (local seed password; not published)
 ```
 
 Open **Portal Integrations** in the dealer sidebar.

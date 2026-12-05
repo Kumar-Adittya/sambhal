@@ -48,7 +48,7 @@ npm run dev
 
 Open:
 
-- Sign in → [http://127.0.0.1:3847/login](http://127.0.0.1:3847/login) (demo: `meera@auraestates.in` / `demo1234`)
+- Sign in → [http://127.0.0.1:3847/login](http://127.0.0.1:3847/login) (local PGlite auto-seeds dealer logins; passwords are not published — see local seed / `POST /api/demo/ensure-pilot` on localhost)
 - Microsite → [http://127.0.0.1:3847/site/aura-estates](http://127.0.0.1:3847/site/aura-estates) (public, no login)
 
 `npm run dev` unsets `DATABASE_URL` and uses in-memory **PGlite** with auto SQL migrations + demo seed.
@@ -226,14 +226,16 @@ Matches architecture: session cookie → `portal_users` / `auth_sessions`; deale
 - Middleware redirects unauthenticated `/portal` and `/admin` to `/login`
 - Public `/site/[slug]/*` stays open
 
-### Demo credentials
+### Local demo logins
 
-| Role | Email | Password | Tenant |
-|---|---|---|---|
-| Dealer admin | `meera@auraestates.in` | `demo1234` | Aura Estates |
-| Dealer admin | `arjun@nestfind.in` | `demo1234` | NestFind |
-| Dealer admin | `rakesh@sharmaproperties.in` | `demo1234` | Sharma Properties |
-| Super admin | `admin@sambhalhub.in` | `admin1234` | Platform |
+Demo passwords are **not published** in this README. Local `npm run dev` (PGlite) seeds dealer and admin users automatically; use the emails for Aura / NestFind / Sharma / platform admin from the table below and the password values defined only in local seed code (`src/lib/seed.ts`). Staging and production-like hosts refuse demo bootstrap unless `ALLOW_DEMO_SEED=1` is explicitly set.
+
+| Role | Email | Tenant |
+|---|---|---|
+| Dealer admin | `meera@auraestates.in` | Aura Estates |
+| Dealer admin | `arjun@nestfind.in` | NestFind |
+| Dealer admin | `rakesh@sharmaproperties.in` | Sharma Properties |
+| Super admin | `admin@sambhalhub.in` | Platform |
 
 Schema: `migrations/006_auth_sessions.sql` (`portal_users`, `auth_sessions`).
 

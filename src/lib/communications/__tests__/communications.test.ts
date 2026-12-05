@@ -533,6 +533,8 @@ describe("communication wallet, dispatch, and webhooks", () => {
     const previousEmails = process.env.COMM_STAGING_ALLOWLIST_EMAILS;
     const previousPhones = process.env.COMM_STAGING_ALLOWLIST_PHONES;
     const previousBatch = process.env.COMM_STAGING_MAX_BATCH;
+    const previousMode = process.env.COMMUNICATIONS_PROVIDER_MODE;
+    const previousRequire = process.env.COMM_REQUIRE_STAGING_ALLOWLIST;
     process.env.COMM_STAGING_ALLOWLIST_PHONES = "919111000016";
     process.env.COMM_STAGING_MAX_BATCH = "1";
     try {
@@ -545,6 +547,25 @@ describe("communication wallet, dispatch, and webhooks", () => {
         stagingRecipientBlocked({ channel: "sms", phone: "919111000016", email: null }),
         null,
       );
+
+      // Live/production-like: empty allowlist fails closed.
+      delete process.env.COMM_STAGING_ALLOWLIST_EMAILS;
+      delete process.env.COMM_STAGING_ALLOWLIST_PHONES;
+      delete process.env.COMM_REQUIRE_STAGING_ALLOWLIST;
+      process.env.COMMUNICATIONS_PROVIDER_MODE = "live";
+      assert.equal(
+        stagingRecipientBlocked({ channel: "sms", phone: "919111000016", email: null }),
+        "staging_allowlist_required",
+      );
+      // Local/mock remains open when allowlists unset.
+      process.env.COMMUNICATIONS_PROVIDER_MODE = "mock";
+      assert.equal(
+        stagingRecipientBlocked({ channel: "sms", phone: "919111000016", email: null }),
+        null,
+      );
+      // Restore allowlist for dispatch assertions below.
+      process.env.COMM_STAGING_ALLOWLIST_PHONES = "919111000016";
+      delete process.env.COMMUNICATIONS_PROVIDER_MODE;
       const blockedLead = await lead(accountId, "919111000099", true);
       const allowedLead = await lead(accountId, "919111000016", true);
       const created = await campaign(accountId);
@@ -570,6 +591,10 @@ describe("communication wallet, dispatch, and webhooks", () => {
       else process.env.COMM_STAGING_ALLOWLIST_PHONES = previousPhones;
       if (previousBatch == null) delete process.env.COMM_STAGING_MAX_BATCH;
       else process.env.COMM_STAGING_MAX_BATCH = previousBatch;
+      if (previousMode == null) delete process.env.COMMUNICATIONS_PROVIDER_MODE;
+      else process.env.COMMUNICATIONS_PROVIDER_MODE = previousMode;
+      if (previousRequire == null) delete process.env.COMM_REQUIRE_STAGING_ALLOWLIST;
+      else process.env.COMM_REQUIRE_STAGING_ALLOWLIST = previousRequire;
     }
   });
 

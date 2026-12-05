@@ -86,6 +86,10 @@ const DEALERS: DealerSeed[] = [
 ];
 
 export async function seedDemoData() {
+  const { isDemoBootstrapAllowed } = await import("@/lib/security/demo-bootstrap");
+  if (!isDemoBootstrapAllowed()) {
+    throw new Error("demo_seed_blocked_on_production_like_host");
+  }
   for (const d of DEALERS) {
     const [account] = await sql<{ id: string }>(
       `insert into accounts (slug, product_name, status, owner_email, is_demo, subscription_plan)
@@ -522,6 +526,10 @@ export async function ensurePortalIntegrations() {
 
 /** Demo logins — architecture: dealer_admin locked to account_id; super_admin has no tenant. */
 export async function ensurePortalUsers() {
+  const { isDemoBootstrapAllowed } = await import("@/lib/security/demo-bootstrap");
+  if (!isDemoBootstrapAllowed()) {
+    return;
+  }
   const dealers = [
     {
       slug: "aura-estates",
@@ -584,6 +592,10 @@ export async function ensurePortalUsers() {
 
 /** Minimal pilot account + login so every serverless instance can authenticate. */
 export async function ensurePilotLogin() {
+  const { isDemoBootstrapAllowed } = await import("@/lib/security/demo-bootstrap");
+  if (!isDemoBootstrapAllowed()) {
+    return;
+  }
   const {
     PILOT_SLUG,
     PILOT_EMAIL,

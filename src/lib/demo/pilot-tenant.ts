@@ -99,6 +99,10 @@ export async function resetPilotTenant(opts?: { confirm?: boolean }) {
 }
 
 export async function ensurePilotTenant(opts?: { reset?: boolean; skipSeed?: boolean }) {
+  const { isDemoBootstrapAllowed } = await import("@/lib/security/demo-bootstrap");
+  if (!isDemoBootstrapAllowed()) {
+    return { ok: false as const, error: "demo_seed_blocked_on_production_like_host" };
+  }
   // skipSeed when invoked from ensureSeeded itself (avoids deadlock on the seed promise)
   if (!opts?.skipSeed) {
     await ensureSeeded();

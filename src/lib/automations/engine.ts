@@ -60,6 +60,14 @@ const TRIGGER_ALIASES: Record<string, string[]> = {
   enquiry_no_reply: ["enquiry_no_reply"],
 };
 
+/** Canonicalize Phase 11 aliases onto stable trigger keys for event dedupe. */
+function canonicalTriggerKey(triggerKey: string): string {
+  for (const [canonical, aliases] of Object.entries(TRIGGER_ALIASES)) {
+    if (canonical === triggerKey || aliases.includes(triggerKey)) return canonical;
+  }
+  return triggerKey;
+}
+
 /**
  * Enqueue an automation job with duplicate prevention via dedupe_key.
  */
@@ -84,10 +92,11 @@ export async function enqueueAutomationJob(input: {
     }
   }
 
+  const triggerKey = canonicalTriggerKey(input.triggerKey);
   const dedupe =
     input.dedupeKey ??
     automationEventDedupeKey({
-      triggerKey: input.triggerKey,
+      triggerKey,
       ruleId: input.ruleId,
       leadId: input.leadId,
       visitId: input.visitId,
@@ -103,7 +112,7 @@ export async function enqueueAutomationJob(input: {
       [
         input.accountId,
         input.ruleId ?? null,
-        input.triggerKey,
+        triggerKey,
         input.leadId ?? null,
         input.conversationId ?? null,
         input.visitId ?? null,
@@ -146,7 +155,8 @@ export async function fireAutomationTrigger(input: {
     }
   }
 
-  const aliases = TRIGGER_ALIASES[input.triggerKey] || [input.triggerKey];
+  const triggerKey = canonicalTriggerKey(input.triggerKey);
+  const aliases = TRIGGER_ALIASES[triggerKey] || [triggerKey];
   const rules = await sql<{
     id: string;
     trigger_key: string;
@@ -161,7 +171,7 @@ export async function fireAutomationTrigger(input: {
     [input.accountId],
   );
 
-  const matched = rules.filter((r) => aliases.includes(r.trigger_key) || r.trigger_key === input.triggerKey);
+  const matched = rules.filter((r) => aliases.includes(r.trigger_key) || r.trigger_key === triggerKey);
   const results = [];
   for (const rule of matched) {
     const waitMs = Math.max(0, Number(rule.wait_hours || 0)) * 60 * 60 * 1000;
@@ -169,7 +179,7 @@ export async function fireAutomationTrigger(input: {
     results.push(
       await enqueueAutomationJob({
         accountId: input.accountId,
-        triggerKey: input.triggerKey,
+        triggerKey,
         ruleId: rule.id,
         leadId: input.leadId,
         conversationId: input.conversationId,
@@ -178,7 +188,7 @@ export async function fireAutomationTrigger(input: {
         demo: input.demo,
         availableAt,
         dedupeKey: automationEventDedupeKey({
-          triggerKey: input.triggerKey,
+          triggerKey,
           ruleId: rule.id,
           leadId: input.leadId,
           visitId: input.visitId,

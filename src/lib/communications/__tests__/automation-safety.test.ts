@@ -18,6 +18,8 @@ import {
 import { isAddressSuppressed } from "@/lib/communications/suppression";
 import { getWallet } from "@/lib/communications/wallet";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
+import { isDemoBootstrapAllowed } from "@/lib/security/demo-bootstrap";
+import { seedDemoData } from "@/lib/seed";
 
 describe("Phase 12 automation safety", () => {
   let accountId: string;
@@ -288,6 +290,64 @@ describe("Phase 12 automation safety", () => {
         : row?.result_meta;
     assert.ok(Array.isArray(meta?.retry_history));
     assert.equal((meta?.retry_history as unknown[]).length, 1);
+  });
+
+  it("blocks demo seed on production-like hosts and allows local", async () => {
+    const previousAllow = process.env.ALLOW_DEMO_SEED;
+    const previousMode = process.env.COMMUNICATIONS_PROVIDER_MODE;
+    try {
+      delete process.env.ALLOW_DEMO_SEED;
+      delete process.env.COMMUNICATIONS_PROVIDER_MODE;
+      // Local/test default
+      assert.equal(isDemoBootstrapAllowed(), true);
+
+      process.env.COMMUNICATIONS_PROVIDER_MODE = "live";
+      assert.equal(isDemoBootstrapAllowed(), false);
+      await assert.rejects(() => seedDemoData(), /demo_seed_blocked/);
+
+      process.env.ALLOW_DEMO_SEED = "1";
+      assert.equal(isDemoBootstrapAllowed(), true);
+    } finally {
+      if (previousAllow == null) delete process.env.ALLOW_DEMO_SEED;
+      else process.env.ALLOW_DEMO_SEED = previousAllow;
+      if (previousMode == null) delete process.env.COMMUNICATIONS_PROVIDER_MODE;
+      else process.env.COMMUNICATIONS_PROVIDER_MODE = previousMode;
+    }
+  });
+
+  it("canonicalizes trigger aliases onto one event dedupe key", async () => {
+    const fresh = await sqlOne<{ id: string }>(
+      `insert into leads (account_id, name, mobile, status, consent, source)
+       values ($1,'Alias Probe',$2,'new',true,'website')
+       returning id`,
+      [accountId, `9198${String(Date.now()).slice(-8)}`],
+    );
+    assert.ok(fresh?.id);
+    const first = await enqueueAutomationJob({
+      accountId,
+      triggerKey: "lead_created",
+      leadId: fresh!.id,
+      demo: true,
+    });
+    const second = await enqueueAutomationJob({
+      accountId,
+      triggerKey: "new_property_lead",
+      leadId: fresh!.id,
+      demo: true,
+    });
+    assert.equal(first.ok && first.queued, true);
+    assert.equal(second.ok && "duplicate" in second && second.duplicate, true);
+    const count = await sqlOne<{ c: number }>(
+      `select count(*)::int as c from automation_jobs
+       where account_id=$1 and lead_id=$2
+         and dedupe_key=$3`,
+      [
+        accountId,
+        fresh!.id,
+        automationEventDedupeKey({ triggerKey: "lead_created", leadId: fresh!.id }),
+      ],
+    );
+    assert.equal(count?.c, 1);
   });
 
   it("processAutomationJobs stays tenant-scoped for a foreign lead id on a job", async () => {

@@ -5,10 +5,26 @@
  *   npx prisma db seed
  *
  * Or: npm run db:setup
+ *
+ * Blocked on production-like hosts unless ALLOW_DEMO_SEED=1.
  */
 import { PrismaClient, Prisma } from "@prisma/client";
 
 const prisma = new PrismaClient();
+
+function demoBootstrapAllowed() {
+  const raw = process.env.ALLOW_DEMO_SEED?.trim().toLowerCase();
+  if (raw === "1" || raw === "true" || raw === "yes" || raw === "on") return true;
+  if (raw === "0" || raw === "false" || raw === "no" || raw === "off") return false;
+  const vercel = process.env.VERCEL_ENV?.trim().toLowerCase();
+  const mode = process.env.COMMUNICATIONS_PROVIDER_MODE?.trim().toLowerCase();
+  return !(
+    process.env.NODE_ENV === "production" ||
+    vercel === "production" ||
+    vercel === "preview" ||
+    mode === "live"
+  );
+}
 
 const IMG = {
   luxury1: "https://images.unsplash.com/photo-1613490493576-7fde63acd811?w=1200&q=80",
@@ -492,6 +508,11 @@ async function main() {
   if (!process.env.DATABASE_URL?.trim()) {
     throw new Error(
       "DATABASE_URL is required for Prisma seed. Example: postgresql://postgres:postgres@localhost:5432/sambhal",
+    );
+  }
+  if (!demoBootstrapAllowed()) {
+    throw new Error(
+      "demo_seed_blocked_on_production_like_host (set ALLOW_DEMO_SEED=1 to override)",
     );
   }
 
