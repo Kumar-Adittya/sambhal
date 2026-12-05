@@ -1,14 +1,14 @@
-import { matchesQuery, spGet } from "@/lib/list-query";
+import { spGet } from "@/lib/list-query";
 import { getDealerContext } from "@/lib/session";
-import {
-  getBrochures,
-  getConversationMessages,
-  getConversations,
-  getQuickReplies,
-  getQuotations,
-} from "@/lib/queries";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { ensureInboxDemoData } from "@/lib/inbox-demo";
+import {
+  getConversationMessagesPage,
+  listInboxTemplates,
+  searchBrochures,
+  searchConversations,
+  searchQuotations,
+} from "@/lib/inbox/queries";
 import { InboxClient } from "./inbox-client";
 import { ThreadsPanel } from "./threads-panel";
 import Link from "next/link";
@@ -26,17 +26,29 @@ export default async function InboxPage({
   const status = spGet(sp, "status", "all");
   const { account, user } = await getDealerContext();
 
-  await ensureInboxDemoData(account.id);
+  // Demo seed only for demo tenants — never invent production inbox threads.
+  if (account.is_demo) {
+    await ensureInboxDemoData(account.id);
+  }
 
-  const [conversationsRaw, quickReplies, brochures, quotationsRaw] = await Promise.all([
-    getConversations(account.id),
-    getQuickReplies(account.id),
-    getBrochures(account.id),
-    getQuotations(account.id),
+  const [conversationPage, templates, brochurePage, quotationPage] = await Promise.all([
+    searchConversations(account.id, {
+      q,
+      filter,
+      status,
+      userId: user.id,
+      limit: 40,
+      offset: 0,
+    }),
+    listInboxTemplates(account.id),
+    searchBrochures(account.id, { limit: 20, offset: 0 }),
+    searchQuotations(account.id, { limit: 20, offset: 0 }),
   ]);
 
   const assigneeIds = [
-    ...new Set(conversationsRaw.map((row) => row.assigned_to_user_id).filter(Boolean) as string[]),
+    ...new Set(
+      conversationPage.rows.map((row) => row.assigned_to_user_id).filter(Boolean) as string[],
+    ),
   ];
   const assignees =
     assigneeIds.length > 0
@@ -46,88 +58,104 @@ export default async function InboxPage({
         )
       : [];
   const assigneeById = new Map(assignees.map((a) => [a.id, a.name]));
-  const conversations = conversationsRaw.map((row) => ({
+  const conversations = conversationPage.rows.map((row) => ({
     ...row,
     assignee_name: row.assigned_to_user_id
       ? assigneeById.get(row.assigned_to_user_id) || null
       : null,
   }));
 
-  const listingIds = [
-    ...new Set(
-      [
-        ...quotationsRaw.map((row) => row.listing_id),
-        ...brochures.map((b) => b.listing_id),
-      ].filter(Boolean) as string[],
-    ),
-  ];
-  const listingMeta =
-    listingIds.length > 0
-      ? await sql<{
-          id: string;
-          title: string;
-          locality: string | null;
-          city: string | null;
-          property_type: string | null;
-          area: number | null;
-          price: number | null;
-        }>(
-          `select id, title, locality, city, property_type, area, price
-           from listings where account_id=$1 and id = any($2::uuid[])`,
-          [account.id, listingIds],
-        )
-      : [];
-  const metaById = new Map(listingMeta.map((l) => [l.id, l]));
-  const brochureOptions = brochures.map((b) => {
-    const meta = b.listing_id ? metaById.get(b.listing_id) : undefined;
-    return {
-      id: b.id,
-      public_token: b.public_token,
-      listing_title: b.listing_title || meta?.title || null,
-      locality: meta?.locality ?? null,
-      city: meta?.city ?? null,
-      property_type: meta?.property_type ?? null,
-      area: meta?.area ?? null,
-      price: meta?.price ?? null,
-      generated_at: b.generated_at ?? null,
-    };
-  });
-  const quotations = quotationsRaw.slice(0, 30).map((row) => {
-    const meta = row.listing_id ? metaById.get(row.listing_id) : undefined;
-    return {
-      id: row.id,
-      quotation_number: row.quotation_number,
-      total: row.total,
-      listing_title: meta?.title || null,
-      locality: meta?.locality ?? null,
-      status: row.status,
-      created_at: row.created_at,
-    };
-  });
+  const brochureOptions = brochurePage.rows.map((b) => ({
+    id: b.id,
+    public_token: b.public_token,
+    listing_title: b.listing_title,
+    locality: b.locality,
+    city: b.city,
+    property_type: b.property_type,
+    area: b.area != null ? Number(b.area) : null,
+    price: b.price != null ? Number(b.price) : null,
+    generated_at: b.generated_at,
+    bhk: b.bhk != null ? Number(b.bhk) : null,
+    availability: b.availability,
+    project_name: b.project_name,
+    brand_name: b.brand_name,
+    property_code: b.property_code,
+  }));
 
-  const counts = {
-    all: conversations.length,
-    mine: conversations.filter((conv) => conv.assigned_to_user_id === user.id).length,
-    unassigned: conversations.filter((conv) => !conv.assigned_to_user_id).length,
-    unread: conversations.filter((conv) => conv.unread_count > 0).length,
-  };
+  const quotations = quotationPage.rows.map((row) => ({
+    id: row.id,
+    quotation_number: row.quotation_number,
+    total: Number(row.total),
+    listing_title: row.listing_title,
+    locality: row.locality,
+    status: row.status,
+    created_at: row.created_at,
+    customer_name: row.customer_name,
+    project_name: row.project_name,
+    view_token: row.view_token,
+    pdf_url: row.pdf_url,
+  }));
 
-  const filtered = conversations.filter((conv) => {
-    const inbox = conv.inbox_status || conv.status;
-    if (filter === "unassigned" && conv.assigned_to_user_id) return false;
-    if (filter === "mine" && conv.assigned_to_user_id !== user.id) return false;
-    if (filter === "unread" && conv.unread_count <= 0) return false;
-    if (filter === "follow_up" && !conv.follow_up_required) return false;
-    if (status !== "all" && inbox !== status && conv.status !== status) return false;
-    return matchesQuery([conv.customer_name, conv.wa_id, conv.status, conv.inbox_status], q);
-  });
+  const quickReplies = templates.map((t) => ({
+    id: t.id,
+    title: t.title,
+    body: t.body,
+    category: t.category || undefined,
+    source: t.source,
+    status: t.status,
+  }));
 
   const activeId =
-    (c && filtered.some((conv) => conv.id === c) && c) || filtered[0]?.id;
-  const messages = activeId
-    ? await getConversationMessages(account.id, activeId)
-    : [];
-  const active = conversations.find((x) => x.id === activeId) || null;
+    (c && conversations.some((conv) => conv.id === c) && c) ||
+    (c
+      ? (
+          await sqlOne<{ id: string }>(
+            `select id from conversations where account_id=$1 and id=$2`,
+            [account.id, c],
+          )
+        )?.id
+      : null) ||
+    conversations[0]?.id;
+
+  let active =
+    conversations.find((x) => x.id === activeId) ||
+    (activeId
+      ? await sqlOne<{
+          id: string;
+          wa_id: string;
+          customer_name: string | null;
+          status: string;
+          inbox_status: string | null;
+          unread_count: number;
+          follow_up_required: boolean;
+          assigned_to_user_id: string | null;
+          lead_id: string | null;
+          property_context_id: string | null;
+          labels: string[] | null;
+          last_message_at: string | null;
+        }>(
+          `select id, wa_id, customer_name, status, inbox_status, unread_count, follow_up_required,
+                  assigned_to_user_id, lead_id, property_context_id, labels, last_message_at
+           from conversations where account_id=$1 and id=$2`,
+          [account.id, activeId],
+        )
+      : null);
+
+  if (active && !("assignee_name" in active)) {
+    let assignee_name: string | null = null;
+    if (active.assigned_to_user_id) {
+      const a = await sqlOne<{ name: string }>(
+        `select name from portal_users where account_id=$1 and id=$2`,
+        [account.id, active.assigned_to_user_id],
+      );
+      assignee_name = a?.name || null;
+    }
+    active = { ...active, assignee_name } as typeof conversations[number];
+  }
+
+  const messagePage = activeId
+    ? await getConversationMessagesPage(account.id, activeId, { limit: 50 })
+    : { messages: [], hasMore: false, nextBefore: null };
 
   let propertyTitle: string | null = null;
   let propertyLocality: string | null = null;
@@ -175,7 +203,10 @@ export default async function InboxPage({
     }
   }
 
-  const unreadTotal = conversations.reduce((n, conv) => n + (conv.unread_count || 0), 0);
+  const agents = await sql<{ id: string; name: string }>(
+    `select id, name from portal_users where account_id=$1 and active=true order by name`,
+    [account.id],
+  );
 
   return (
     <div className="inbox-shell animate-rise -mx-4 -mb-6 -mt-2 flex h-[calc(100vh-4.5rem)] flex-col overflow-hidden md:-mx-6">
@@ -187,13 +218,14 @@ export default async function InboxPage({
           <div>
             <h1 className="text-base font-semibold text-[var(--foreground)]">WhatsApp Inbox</h1>
             <p className="text-[11px] text-[var(--muted-foreground)]">
-              {conversations.length} conversations · {unreadTotal} unread
+              {conversationPage.counts.all} conversations · {conversationPage.counts.unread} unread
             </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <form action="/portal/inbox" method="get" className="flex flex-wrap items-center gap-2">
             {filter !== "all" ? <input type="hidden" name="filter" value={filter} /> : null}
+            {q ? <input type="hidden" name="q" value={q} /> : null}
             <select
               name="status"
               defaultValue={status}
@@ -224,11 +256,15 @@ export default async function InboxPage({
       <div className="grid min-h-0 flex-1 lg:grid-cols-[340px_1fr]">
         <aside className="min-h-0 border-b border-[var(--border)] lg:border-b-0 lg:border-r">
           <ThreadsPanel
-            conversations={filtered}
-            activeId={activeId}
+            conversations={conversations}
+            activeId={activeId || undefined}
             searchParams={sp}
             filter={filter}
-            counts={counts}
+            status={status}
+            initialQ={q}
+            counts={conversationPage.counts}
+            nextOffset={conversationPage.nextOffset}
+            total={conversationPage.total}
           />
         </aside>
 
@@ -236,7 +272,9 @@ export default async function InboxPage({
           {activeId && active ? (
             <InboxClient
               conversationId={activeId}
-              messages={messages}
+              messages={messagePage.messages}
+              messagesHasMore={messagePage.hasMore}
+              messagesNextBefore={messagePage.nextBefore}
               quickReplies={quickReplies}
               status={active.status || "bot"}
               inboxStatus={active.inbox_status}
@@ -248,10 +286,17 @@ export default async function InboxPage({
               waId={leadPhone || active.wa_id}
               propertyTitle={propertyTitle}
               propertyLocality={propertyLocality}
-              assigneeName={active.assignee_name}
+              assigneeName={
+                "assignee_name" in active
+                  ? (active as { assignee_name?: string | null }).assignee_name || null
+                  : null
+              }
+              assignedToUserId={active.assigned_to_user_id}
+              leadId={active.lead_id}
               leadSource={leadSource}
               budgetMin={budgetMin}
               budgetMax={budgetMax}
+              agents={agents}
             />
           ) : (
             <div className="flex flex-1 items-center justify-center p-8 text-sm text-[var(--muted-foreground)]">

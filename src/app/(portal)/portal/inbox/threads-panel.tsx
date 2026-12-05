@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { formatDateTime } from "@/lib/utils";
 import { buildQuery } from "@/lib/list-query";
@@ -17,9 +18,8 @@ export type ThreadRow = {
   follow_up_required: boolean;
   assigned_to_user_id?: string | null;
   assignee_name?: string | null;
+  preview_body?: string | null;
 };
-
-const PAGE_SIZE = 10;
 
 function initials(name: string | null, waId: string) {
   const raw = (name || waId || "?").trim();
@@ -41,35 +41,60 @@ export function ThreadsPanel({
   activeId,
   searchParams,
   filter,
+  status = "all",
+  initialQ = "",
   counts,
+  nextOffset: initialNextOffset,
+  total: initialTotal,
 }: {
   conversations: ThreadRow[];
   activeId: string | undefined;
   searchParams: Record<string, string | string[] | undefined>;
   filter: string;
+  status?: string;
+  initialQ?: string;
   counts: { all: number; mine: number; unassigned: number; unread: number };
+  nextOffset?: number | null;
+  total?: number;
 }) {
-  const [visible, setVisible] = useState(PAGE_SIZE);
-  const [localQ, setLocalQ] = useState("");
+  const router = useRouter();
+  const [localQ, setLocalQ] = useState(initialQ);
+  const [rows, setRows] = useState(conversations);
+  const [nextOffset, setNextOffset] = useState<number | null>(initialNextOffset ?? null);
+  const [total, setTotal] = useState(initialTotal ?? conversations.length);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [, startTransition] = useTransition();
 
-  const filteredLocal = useMemo(() => {
-    const needle = localQ.trim().toLowerCase();
-    if (!needle) return conversations;
-    return conversations.filter((c) =>
-      [c.customer_name, c.wa_id, c.inbox_status, c.status, c.assignee_name]
-        .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(needle)),
-    );
-  }, [conversations, localQ]);
+  useEffect(() => {
+    setRows(conversations);
+    setNextOffset(initialNextOffset ?? null);
+    setTotal(initialTotal ?? conversations.length);
+  }, [conversations, initialNextOffset, initialTotal]);
 
-  const shown = useMemo(
-    () => filteredLocal.slice(0, Math.max(PAGE_SIZE, visible)),
-    [filteredLocal, visible],
-  );
-  const hasMore = shown.length < filteredLocal.length;
+  useEffect(() => {
+    setLocalQ(initialQ);
+  }, [initialQ]);
+
+  // Debounced server search via URL (preserves SSR + filter tabs).
+  useEffect(() => {
+    const handle = setTimeout(() => {
+      const current = (initialQ || "").trim();
+      const next = localQ.trim();
+      if (next === current) return;
+      startTransition(() => {
+        router.push(
+          `/portal/inbox${buildQuery(searchParams, {
+            q: next || undefined,
+            c: undefined,
+          })}`,
+        );
+      });
+    }, 350);
+    return () => clearTimeout(handle);
+  }, [localQ, initialQ, router, searchParams]);
 
   const safeCounts = {
-    all: counts?.all ?? conversations.length,
+    all: counts?.all ?? total,
     mine: counts?.mine ?? 0,
     unassigned: counts?.unassigned ?? 0,
     unread: counts?.unread ?? 0,
@@ -81,15 +106,50 @@ export function ThreadsPanel({
     { key: "unread", label: `Unread ${safeCounts.unread}` },
   ] as const;
 
+  const hasMore = nextOffset != null;
+
+  async function loadMore() {
+    if (nextOffset == null || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const params = new URLSearchParams({
+        filter,
+        status,
+        limit: "40",
+        offset: String(nextOffset),
+      });
+      if (localQ.trim()) params.set("q", localQ.trim());
+      const res = await fetch(`/api/inbox?${params.toString()}`);
+      const data = (await res.json()) as {
+        conversations?: ThreadRow[];
+        next_offset?: number | null;
+        total?: number;
+      };
+      if (res.ok && Array.isArray(data.conversations)) {
+        setRows((prev) => {
+          const seen = new Set(prev.map((r) => r.id));
+          return [...prev, ...data.conversations!.filter((r) => !seen.has(r.id))];
+        });
+        setNextOffset(data.next_offset ?? null);
+        if (typeof data.total === "number") setTotal(data.total);
+      }
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  const remaining = useMemo(() => {
+    if (nextOffset == null) return 0;
+    return Math.max(0, total - rows.length);
+  }, [nextOffset, total, rows.length]);
+
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--muted)]/40">
       <div className="border-b border-[var(--border)] bg-[var(--card)] px-4 py-3">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-[var(--foreground)]">Conversations</h2>
-            <p className="text-xs text-[var(--muted-foreground)]">
-              {filteredLocal.length} in this view
-            </p>
+            <p className="text-xs text-[var(--muted-foreground)]">{total} in this view</p>
           </div>
         </div>
 
@@ -116,10 +176,7 @@ export function ThreadsPanel({
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted-foreground)]" />
           <input
             value={localQ}
-            onChange={(e) => {
-              setLocalQ(e.target.value);
-              setVisible(PAGE_SIZE);
-            }}
+            onChange={(e) => setLocalQ(e.target.value)}
             placeholder="Search conversations…"
             className="h-8 w-full rounded-md border border-[var(--border)] bg-[var(--background)] pl-8 pr-3 text-xs outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--ring)]/25"
           />
@@ -128,7 +185,7 @@ export function ThreadsPanel({
 
       <div className="relative min-h-0 flex-1">
         <div className="h-full space-y-0 overflow-y-auto pb-16">
-          {shown.map((conv) => {
+          {rows.map((conv) => {
             const active = conv.id === activeId;
             const inbox = conv.inbox_status || (conv.status === "human" ? "open" : conv.status);
             return (
@@ -167,6 +224,11 @@ export function ThreadsPanel({
                         ) : null}
                       </div>
                     </div>
+                    {conv.preview_body ? (
+                      <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--muted-foreground)]">
+                        {conv.preview_body}
+                      </p>
+                    ) : null}
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${statusTone(inbox)}`}
@@ -191,7 +253,7 @@ export function ThreadsPanel({
               </a>
             );
           })}
-          {shown.length === 0 ? (
+          {rows.length === 0 ? (
             <p className="p-6 text-center text-sm text-[var(--muted-foreground)]">
               No conversations in this view.
             </p>
@@ -202,10 +264,13 @@ export function ThreadsPanel({
           <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[var(--card)] via-[var(--card)]/95 to-transparent px-3 pb-3 pt-10">
             <button
               type="button"
-              className="pointer-events-auto w-full rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm font-medium text-[var(--foreground)] shadow-sm hover:bg-[var(--muted)]"
-              onClick={() => setVisible((n) => n + PAGE_SIZE)}
+              disabled={loadingMore}
+              className="pointer-events-auto w-full rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm font-medium text-[var(--foreground)] shadow-sm hover:bg-[var(--muted)] disabled:opacity-60"
+              onClick={() => void loadMore()}
             >
-              Load more ({filteredLocal.length - shown.length} remaining)
+              {loadingMore
+                ? "Loading…"
+                : `Load more${remaining ? ` (${remaining} remaining)` : ""}`}
             </button>
           </div>
         ) : null}

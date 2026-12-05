@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Building2, Calendar, MessageCircle, UserRound, X } from "lucide-react";
 import { formatInr } from "@/lib/utils";
 
@@ -42,10 +43,12 @@ export function LeadDetailsModal({
   open,
   details,
   onClose,
+  leadId,
 }: {
   open: boolean;
   details: LeadDetails;
   onClose: () => void;
+  leadId?: string | null;
 }) {
   if (!open) return null;
 
@@ -159,6 +162,16 @@ export function LeadDetailsModal({
               This lead&apos;s preferred location and budget can guide brochure recommendations.
             </p>
           </div>
+
+          {leadId ? (
+            <Link
+              href={`/portal/leads/${leadId}`}
+              onClick={onClose}
+              className="inline-flex h-9 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--card)] px-3 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--muted)]"
+            >
+              Open lead record
+            </Link>
+          ) : null}
         </div>
       </div>
     </div>

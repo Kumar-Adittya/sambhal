@@ -5,6 +5,7 @@ import {
   isAllowedInboxAttachment,
   normalizeAttachmentMime,
 } from "@/lib/inbox/attachments";
+import { inboxAttachmentPublicPath, storeInboxAttachment } from "@/lib/inbox/queries";
 import { getApiDealerContext } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -13,6 +14,7 @@ export async function POST(request: Request) {
   await ensureSeeded();
   const _apiCtx = await getApiDealerContext();
   if (!_apiCtx.ok) return _apiCtx.response;
+  const { account, user } = _apiCtx;
 
   let form: FormData;
   try {
@@ -46,10 +48,20 @@ export async function POST(request: Request) {
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
-  const url = `data:${mime};base64,${buffer.toString("base64")}`;
+  const stored = await storeInboxAttachment({
+    accountId: account.id,
+    userId: user.id,
+    fileName: name,
+    mimeType: mime,
+    buffer,
+  });
+
+  const url = inboxAttachmentPublicPath(stored.token);
 
   return NextResponse.json({
     ok: true,
+    id: stored.id,
+    token: stored.token,
     url,
     type: mime,
     name,

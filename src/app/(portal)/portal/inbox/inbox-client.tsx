@@ -51,6 +51,8 @@ type Message = {
   error_message?: string | null;
   attachment_url?: string | null;
   attachment_type?: string | null;
+  created_by_user_id?: string | null;
+  author_name?: string | null;
 };
 
 const INBOX_STATUSES = ["open", "pending", "assigned", "resolved"] as const;
@@ -88,7 +90,9 @@ function formatPhoneDisplay(phone: string | null | undefined) {
 
 export function InboxClient({
   conversationId,
-  messages,
+  messages: initialMessages,
+  messagesHasMore = false,
+  messagesNextBefore = null,
   quickReplies,
   status,
   inboxStatus,
@@ -101,12 +105,17 @@ export function InboxClient({
   propertyTitle,
   propertyLocality,
   assigneeName,
+  assignedToUserId = null,
+  leadId = null,
   leadSource,
   budgetMin,
   budgetMax,
+  agents = [],
 }: {
   conversationId: string;
   messages: Message[];
+  messagesHasMore?: boolean;
+  messagesNextBefore?: string | null;
   quickReplies: QuickReply[];
   status: string;
   inboxStatus?: string | null;
@@ -119,14 +128,23 @@ export function InboxClient({
   propertyTitle?: string | null;
   propertyLocality?: string | null;
   assigneeName?: string | null;
+  assignedToUserId?: string | null;
+  leadId?: string | null;
   leadSource?: string | null;
   budgetMin?: number | null;
   budgetMax?: number | null;
+  agents?: { id: string; name: string }[];
 }) {
   const router = useRouter();
+  const [messages, setMessages] = useState(initialMessages);
+  const [hasMoreMessages, setHasMoreMessages] = useState(messagesHasMore);
+  const [nextBefore, setNextBefore] = useState<string | null>(messagesNextBefore);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [text, setText] = useState("");
   const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
+  const [brochureCatalog, setBrochureCatalog] = useState(brochures);
+  const [quotationCatalog, setQuotationCatalog] = useState(quotations);
   const [lastError, setLastError] = useState<string | null>(null);
   const [selectedTemplates, setSelectedTemplates] = useState<string[]>([]);
   const [selectedBrochures, setSelectedBrochures] = useState<string[]>([]);
@@ -143,6 +161,20 @@ export function InboxClient({
     const t = setInterval(() => router.refresh(), 8000);
     return () => clearInterval(t);
   }, [router, conversationId]);
+
+  useEffect(() => {
+    setMessages(initialMessages);
+    setHasMoreMessages(messagesHasMore);
+    setNextBefore(messagesNextBefore);
+  }, [initialMessages, messagesHasMore, messagesNextBefore]);
+
+  useEffect(() => {
+    setBrochureCatalog(brochures);
+  }, [brochures]);
+
+  useEffect(() => {
+    setQuotationCatalog(quotations);
+  }, [quotations]);
 
   useEffect(() => {
     setSelectedTemplates([]);
@@ -168,14 +200,14 @@ export function InboxClient({
     }
     const origin = siteOrigin();
     for (const id of selectedBrochures) {
-      const b = brochures.find((x) => x.id === id);
+      const b = brochureCatalog.find((x) => x.id === id);
       if (!b) continue;
       const title = b.listing_title || "Property brochure";
       const url = `${origin}/site/${accountSlug}/brochure/${b.public_token}`;
       parts.push(`Brochure — ${title}\n${url}`);
     }
     for (const id of selectedQuotations) {
-      const q = quotations.find((x) => x.id === id);
+      const q = quotationCatalog.find((x) => x.id === id);
       if (!q) continue;
       const title = q.listing_title || "Property";
       parts.push(
@@ -188,8 +220,8 @@ export function InboxClient({
     selectedBrochures,
     selectedQuotations,
     quickReplies,
-    brochures,
-    quotations,
+    brochureCatalog,
+    quotationCatalog,
     accountSlug,
   ]);
 
@@ -221,8 +253,11 @@ export function InboxClient({
         body: JSON.stringify({ conversation_id: conversationId, action, ...extra }),
       });
       const data = (await res.json()) as { ok?: boolean; error?: string };
-      if (!res.ok || data.ok === false) {
+      const failed = !res.ok || data.ok === false;
+      if (failed) {
         setLastError(data.error || "Request failed");
+        // Preserve composer draft on send failure.
+        return false;
       }
       if (action === "reply") {
         setText("");
@@ -237,8 +272,37 @@ export function InboxClient({
         setNoteOpen(false);
       }
       router.refresh();
+      return true;
     } finally {
       setPending(false);
+    }
+  }
+
+  async function loadOlderMessages() {
+    if (!hasMoreMessages || !nextBefore || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const params = new URLSearchParams({
+        conversation_id: conversationId,
+        before: nextBefore,
+        limit: "50",
+      });
+      const res = await fetch(`/api/inbox/messages?${params}`);
+      const data = (await res.json()) as {
+        messages?: Message[];
+        has_more?: boolean;
+        next_before?: string | null;
+      };
+      if (res.ok && Array.isArray(data.messages)) {
+        setMessages((prev) => {
+          const seen = new Set(prev.map((m) => m.id));
+          return [...data.messages!.filter((m) => !seen.has(m.id)), ...prev];
+        });
+        setHasMoreMessages(Boolean(data.has_more));
+        setNextBefore(data.next_before ?? null);
+      }
+    } finally {
+      setLoadingOlder(false);
     }
   }
 
@@ -283,7 +347,10 @@ export function InboxClient({
   async function sendComposed() {
     const body = [text.trim(), composedExtras].filter(Boolean).join("\n\n").trim();
     if (!body && !attachment) return;
-    const firstBrochure = brochures.find((b) => selectedBrochures.includes(b.id));
+    const firstBrochure = brochureCatalog.find((b) => selectedBrochures.includes(b.id));
+    const approvedTpl = selectedTemplates
+      .map((id) => quickReplies.find((r) => r.id === id))
+      .find((t) => t?.source === "wa_template" && (t.status === "approved" || t.status === "demo"));
     await act("reply", {
       body: body || undefined,
       attachment_url: attachment?.url
@@ -296,6 +363,10 @@ export function InboxClient({
         : firstBrochure
           ? "brochure"
           : undefined,
+      brochure_ids: selectedBrochures,
+      quotation_ids: selectedQuotations,
+      template_name: approvedTpl?.title,
+      uses_approved_template: Boolean(approvedTpl),
     });
   }
 
@@ -402,7 +473,7 @@ export function InboxClient({
                   <MoreVertical className="h-4 w-4" />
                 </button>
                 {moreOpen ? (
-                  <div className="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--card)] py-1 shadow-lg">
+                  <div className="absolute right-0 z-20 mt-1 w-52 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--card)] py-1 shadow-lg">
                     <button
                       type="button"
                       className="block w-full px-3 py-2 text-left text-xs hover:bg-[var(--muted)]"
@@ -413,6 +484,37 @@ export function InboxClient({
                     >
                       Open lead details
                     </button>
+                    {leadId ? (
+                      <a
+                        href={`/portal/leads/${leadId}`}
+                        className="block w-full px-3 py-2 text-left text-xs hover:bg-[var(--muted)]"
+                        onClick={() => setMoreOpen(false)}
+                      >
+                        Open linked lead
+                      </a>
+                    ) : null}
+                    <div className="border-t border-[var(--border)] px-3 py-2">
+                      <p className="mb-1 text-[10px] font-medium text-[var(--muted-foreground)]">
+                        Assign agent
+                      </p>
+                      <select
+                        disabled={pending}
+                        value={assignedToUserId || ""}
+                        className="h-7 w-full rounded border border-[var(--border)] bg-[var(--background)] px-1 text-[11px]"
+                        onChange={(e) => {
+                          const value = e.target.value || null;
+                          void act("assign", { assigned_to_user_id: value });
+                          setMoreOpen(false);
+                        }}
+                      >
+                        <option value="">Unassigned</option>
+                        {agents.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                     <button
                       type="button"
                       className="block w-full px-3 py-2 text-left text-xs hover:bg-[var(--muted)]"
@@ -457,6 +559,18 @@ export function InboxClient({
       </div>
 
       <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto bg-[var(--muted)]/35 px-4 py-3 md:px-5">
+        {hasMoreMessages ? (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              disabled={loadingOlder}
+              onClick={() => void loadOlderMessages()}
+              className="rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-[11px] font-medium text-[var(--muted-foreground)] hover:bg-[var(--muted)] disabled:opacity-60"
+            >
+              {loadingOlder ? "Loading…" : "Load older messages"}
+            </button>
+          </div>
+        ) : null}
         {messages.length === 0 && (
           <p className="text-sm text-[var(--muted-foreground)]">No messages in this thread.</p>
         )}
@@ -474,6 +588,7 @@ export function InboxClient({
             {m.direction === "note" && (
               <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--warning)]">
                 Internal note
+                {m.author_name ? ` · ${m.author_name}` : ""}
               </p>
             )}
             {m.attachment_url && isImageAttachmentType(m.attachment_type) ? (
@@ -738,7 +853,16 @@ export function InboxClient({
           items={brochures}
           initialSelected={selectedBrochures}
           onClose={() => setModal(null)}
-          onInsert={(ids) => setSelectedBrochures(ids)}
+          onInsert={(ids, meta) => {
+            setSelectedBrochures(ids);
+            if (meta?.length) {
+              setBrochureCatalog((prev) => {
+                const map = new Map(prev.map((b) => [b.id, b]));
+                for (const b of meta) map.set(b.id, b);
+                return Array.from(map.values());
+              });
+            }
+          }}
         />
       ) : null}
       {modal === "quotations" ? (
@@ -748,13 +872,23 @@ export function InboxClient({
           items={quotations}
           initialSelected={selectedQuotations}
           onClose={() => setModal(null)}
-          onInsert={(ids) => setSelectedQuotations(ids)}
+          onInsert={(ids, meta) => {
+            setSelectedQuotations(ids);
+            if (meta?.length) {
+              setQuotationCatalog((prev) => {
+                const map = new Map(prev.map((q) => [q.id, q]));
+                for (const q of meta) map.set(q.id, q);
+                return Array.from(map.values());
+              });
+            }
+          }}
         />
       ) : null}
 
       <LeadDetailsModal
         open={leadOpen}
         onClose={() => setLeadOpen(false)}
+        leadId={leadId}
         details={{
           name: customerName || null,
           phone: phoneLabel || waId || null,
