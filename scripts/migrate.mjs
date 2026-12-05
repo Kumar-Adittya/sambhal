@@ -6,9 +6,11 @@ import {
   isPgConnectionError,
   pgClientConfig,
 } from "./pg-config.mjs";
+import { resolveDatabaseUrls } from "./resolve-database-url.mjs";
 
-const url = process.env.DATABASE_URL?.trim() ?? "";
-const unpooled = process.env.DATABASE_URL_UNPOOLED?.trim() || url;
+const resolved = resolveDatabaseUrls();
+const url = resolved.url;
+const unpooled = resolved.unpooled;
 const files = (await readdir("migrations").catch(() => []))
   .filter((f) => f.endsWith(".sql"))
   .sort();
@@ -18,6 +20,7 @@ if (url === "" || files.length === 0) {
   process.exit(0);
 }
 
+console.log(`migrate: using ${resolved.source}`);
 console.log(`migrate: connecting (${describePgTarget(unpooled)})`);
 const client = new pg.Client(pgClientConfig(unpooled));
 

@@ -3,6 +3,7 @@ import dns from "node:dns";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
+import { resolveRuntimeDatabaseUrl } from "@/lib/resolve-database-url";
 
 // Prefer IPv4 on Vercel / serverless (Supabase direct hosts are often IPv6-only).
 try {
@@ -11,7 +12,7 @@ try {
   // Older Node — ignore.
 }
 
-const databaseUrl = process.env.DATABASE_URL?.trim() ?? "";
+const databaseUrl = resolveRuntimeDatabaseUrl();
 let pool: pg.Pool | undefined;
 
 function isLocalPgHost(connectionString: string): boolean {

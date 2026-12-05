@@ -12,6 +12,7 @@
  * Local demo (`npm run dev`) uses PGlite and does not use this script.
  */
 import { spawnSync } from "node:child_process";
+import { resolveDatabaseUrls } from "./resolve-database-url.mjs";
 
 function run(command, args, { allowExitCodes = [0] } = {}) {
   const result = spawnSync(command, args, {
@@ -26,7 +27,8 @@ function run(command, args, { allowExitCodes = [0] } = {}) {
   return status;
 }
 
-const databaseUrl = process.env.DATABASE_URL?.trim() ?? "";
+const resolved = resolveDatabaseUrls();
+const databaseUrl = resolved.url;
 const migrateStrict =
   process.env.MIGRATE_STRICT === "1" || process.env.MIGRATE_STRICT === "true";
 const skipMigrate =
@@ -35,7 +37,9 @@ const skipMigrate =
 if (skipMigrate) {
   console.log("build: SKIP_DB_MIGRATE set — skipping migrate");
 } else if (databaseUrl !== "") {
-  console.log("build: DATABASE_URL set — applying SQL migrations (scripts/migrate.mjs)");
+  console.log(
+    `build: Postgres URL resolved via ${resolved.source} — applying SQL migrations (scripts/migrate.mjs)`,
+  );
   // Exit 10 = connection/auth class error from migrate.mjs
   const status = run("node", ["scripts/migrate.mjs"], {
     allowExitCodes: migrateStrict ? [0] : [0, 10],
@@ -43,12 +47,12 @@ if (skipMigrate) {
   if (status === 10) {
     console.warn(
       "build: migrate could not connect to Postgres — continuing with next build.\n" +
-        "build: portal/API routes will fail until DATABASE_URL / DATABASE_URL_UNPOOLED is fixed.\n" +
+        "build: portal/API routes will fail until DATABASE_URL / DATABASENEW_* is fixed.\n" +
         "build: set MIGRATE_STRICT=1 on Vercel to fail the deploy when migrate cannot connect.",
     );
   }
 } else {
-  console.log("build: no DATABASE_URL — skipping migrate (demo/PGlite path)");
+  console.log("build: no usable DATABASE_URL — skipping migrate (demo/PGlite path)");
 }
 
 run("npx", ["next", "build"]);
