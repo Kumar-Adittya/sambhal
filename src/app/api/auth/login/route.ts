@@ -50,7 +50,7 @@ export async function POST(request: Request) {
     }
     logInfo("auth.login_ok", { user_id: user.id, role: user.role });
 
-    const { token, expires } = await createSession(user.id);
+    const { token, expires } = await createSession(user.id, user.email);
     const redirectTo =
       user.role === "super_admin" ? "/admin" : "/portal";
 
