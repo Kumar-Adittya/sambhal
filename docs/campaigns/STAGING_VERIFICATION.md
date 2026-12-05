@@ -3,13 +3,18 @@
 Purpose: controlled staging checks for SMS, Email, WhatsApp, wallet top-up, and pricing.  
 **No unrestricted promotional campaigns. No production deploy from this guide.**
 
-Code baseline already verified in development:
+Execution evidence for this milestone: [`STAGING_EXECUTION_REPORT.md`](./STAGING_EXECUTION_REPORT.md).  
+Live proof steps: [`LIVE_PROVIDER_PROOF_PROCEDURES.md`](./LIVE_PROVIDER_PROOF_PROCEDURES.md).  
+Migration recovery: [`MIGRATION_022_ROLLBACK.md`](./MIGRATION_022_ROLLBACK.md).
+
+Code baseline already verified in development / staging execution (local):
 
 | Check | Result |
 |---|---|
-| `npm run test:communications` | 16/16 pass |
-| `npm run test:communications-load` | 1,000 simulated; wallet debit 0 |
-| TypeScript | clean |
+| `npm run test:communications` | 21/21 pass |
+| `npm run test:communications-load:10k` | 10,000 simulated; wallet debit 0 |
+| `npm run verify:communications-staging` | PASS helpers (secrets still required on host) |
+| TypeScript | clean (prior baseline) |
 | Live provider proof | **BLOCKED** until human-authorized staging runs below |
 
 ---

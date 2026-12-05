@@ -5,14 +5,18 @@ import { previewAudience } from "@/lib/communications/audience";
 import { dispatchQueuedCampaign, estimateMessageCost } from "@/lib/communications/dispatch";
 import { applyProviderEvent } from "@/lib/communications/events";
 import { planLeadWelcome } from "@/lib/communications/journey";
-import { verifyMetaWebhookSignature } from "@/lib/communications/meta-signature";
+import { webhookSecretMatches, verifyMetaWebhookSignature } from "@/lib/communications/meta-signature";
 import { insertPriceVersion } from "@/lib/communications/pricing";
 import { sendEmailMessage, sendSmsMessage } from "@/lib/communications/providers";
 import { isWithinQuietHours, normalizeClock, quoteUsage, smsSegments } from "@/lib/communications/sms";
 import { hasPromotionalChannelConsent } from "@/lib/communications/consent";
 import { reclaimInterruptedMessageSends } from "@/lib/communications/reclaim";
+import {
+  stagingMaxBatch,
+  stagingRecipientBlocked,
+} from "@/lib/communications/staging-controls";
 import { adjustWallet, getWallet } from "@/lib/communications/wallet";
-import { ensureSeeded, sql, sqlOne } from "@/lib/db";
+import { ensureSeeded, sql, sqlOne, withTransaction } from "@/lib/db";
 import { processWhatsAppCampaignQueue } from "@/lib/whatsapp/campaign-send";
 
 describe("communication pricing and policy", () => {
@@ -409,5 +413,121 @@ describe("communication wallet, dispatch, and webhooks", () => {
     const result = await dispatchQueuedCampaign(accountId, created.id);
     assert.equal("deferred" in result && result.deferred, true);
     assert.equal((await getWallet(accountId)).balancePaise, before.balancePaise);
+  });
+
+  it("does not dispatch a cancelled campaign", async () => {
+    const person = await lead(accountId, "919111000014", true);
+    const created = await campaign(accountId);
+    assert.ok(person && created);
+    await sql(`update marketing_campaigns set status = 'cancelled' where id = $1`, [created.id]);
+    await sql(
+      `insert into campaign_audience (account_id, campaign_id, lead_id, name, phone, status)
+       values ($1, $2, $3, 'Cancelled', '919111000014', 'queued')`,
+      [accountId, created.id, person.id],
+    );
+    const before = await getWallet(accountId);
+    const result = await dispatchQueuedCampaign(accountId, created.id);
+    assert.equal("deferred" in result && result.deferred, true);
+    assert.equal("reason" in result && result.reason, "cancelled");
+    assert.equal((await getWallet(accountId)).balancePaise, before.balancePaise);
+  });
+
+  it("honours independent channel kill switches", async () => {
+    const previous = process.env.COMMUNICATIONS_ENABLED_CHANNELS;
+    process.env.COMMUNICATIONS_ENABLED_CHANNELS = "email,whatsapp";
+    try {
+      const person = await lead(accountId, "919111000015", true);
+      const created = await campaign(accountId);
+      assert.ok(person && created);
+      await sql(
+        `insert into campaign_audience (account_id, campaign_id, lead_id, name, phone, status)
+         values ($1, $2, $3, 'Kill', '919111000015', 'queued')`,
+        [accountId, created.id, person.id],
+      );
+      const before = await getWallet(accountId);
+      const result = await dispatchQueuedCampaign(accountId, created.id);
+      assert.equal("deferred" in result && result.deferred, true);
+      assert.equal("reason" in result && result.reason, "channel_disabled");
+      assert.equal((await getWallet(accountId)).balancePaise, before.balancePaise);
+      const wa = await processWhatsAppCampaignQueue({ accountId });
+      assert.equal("channel_disabled" in wa && wa.channel_disabled, false);
+      process.env.COMMUNICATIONS_ENABLED_CHANNELS = "sms,email";
+      const waOff = await processWhatsAppCampaignQueue({ accountId });
+      assert.equal("channel_disabled" in waOff && waOff.channel_disabled, true);
+    } finally {
+      if (previous == null) delete process.env.COMMUNICATIONS_ENABLED_CHANNELS;
+      else process.env.COMMUNICATIONS_ENABLED_CHANNELS = previous;
+    }
+  });
+
+  it("enforces staging allowlist and max batch", async () => {
+    const previousEmails = process.env.COMM_STAGING_ALLOWLIST_EMAILS;
+    const previousPhones = process.env.COMM_STAGING_ALLOWLIST_PHONES;
+    const previousBatch = process.env.COMM_STAGING_MAX_BATCH;
+    process.env.COMM_STAGING_ALLOWLIST_PHONES = "919111000016";
+    process.env.COMM_STAGING_MAX_BATCH = "1";
+    try {
+      assert.equal(stagingMaxBatch(20), 1);
+      assert.equal(
+        stagingRecipientBlocked({ channel: "sms", phone: "919111000099", email: null }),
+        "staging_phone_not_allowlisted",
+      );
+      assert.equal(
+        stagingRecipientBlocked({ channel: "sms", phone: "919111000016", email: null }),
+        null,
+      );
+      const blockedLead = await lead(accountId, "919111000099", true);
+      const allowedLead = await lead(accountId, "919111000016", true);
+      const created = await campaign(accountId);
+      assert.ok(blockedLead && allowedLead && created);
+      await sql(
+        `insert into campaign_audience (account_id, campaign_id, lead_id, name, phone, status)
+         values
+           ($1, $2, $3, 'Blocked', '919111000099', 'queued'),
+           ($1, $2, $4, 'Allowed', '919111000016', 'queued')`,
+        [accountId, created.id, blockedLead.id, allowedLead.id],
+      );
+      const before = await getWallet(accountId);
+      const first = await dispatchQueuedCampaign(accountId, created.id, 20);
+      assert.equal(first.processed, 1);
+      const second = await dispatchQueuedCampaign(accountId, created.id, 20);
+      assert.ok((first.skipped || 0) + (second.skipped || 0) >= 1);
+      assert.ok((first.accepted || 0) + (second.accepted || 0) >= 1);
+      assert.equal((await getWallet(accountId)).balancePaise, before.balancePaise);
+    } finally {
+      if (previousEmails == null) delete process.env.COMM_STAGING_ALLOWLIST_EMAILS;
+      else process.env.COMM_STAGING_ALLOWLIST_EMAILS = previousEmails;
+      if (previousPhones == null) delete process.env.COMM_STAGING_ALLOWLIST_PHONES;
+      else process.env.COMM_STAGING_ALLOWLIST_PHONES = previousPhones;
+      if (previousBatch == null) delete process.env.COMM_STAGING_MAX_BATCH;
+      else process.env.COMM_STAGING_MAX_BATCH = previousBatch;
+    }
+  });
+
+  it("authenticates dispatch and provider webhook shared secrets", () => {
+    assert.equal(webhookSecretMatches("dispatch-secret-32chars!!!!", "dispatch-secret-32chars!!!!"), true);
+    assert.equal(webhookSecretMatches("dispatch-secret-32chars!!!!", "wrong"), false);
+    assert.equal(webhookSecretMatches(undefined, "anything"), false);
+    assert.equal(webhookSecretMatches("secret", null), false);
+  });
+
+  it("rolls back a failed database transaction without committing writes", async () => {
+    const marker = `tx_fail_${Date.now()}`;
+    await assert.rejects(async () => {
+      await withTransaction(async ({ sql: txSql }) => {
+        await txSql(
+          `insert into wallet_transactions (
+             account_id, type, amount_paise, balance_after_paise, idempotency_key, reason
+           ) values ($1,'credit',1,1,$2,'tx test')`,
+          [accountId, marker],
+        );
+        throw new Error("forced_db_failure");
+      });
+    });
+    const row = await sqlOne<{ c: number }>(
+      `select count(*)::int as c from wallet_transactions where idempotency_key = $1`,
+      [marker],
+    );
+    assert.equal(row?.c, 0);
   });
 });

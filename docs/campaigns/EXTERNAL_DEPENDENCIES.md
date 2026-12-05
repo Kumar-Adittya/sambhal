@@ -37,6 +37,8 @@ These cannot be completed by repository code alone. Status as of the staging pre
 
 1. Complete human rows above.  
 2. Fill staging env from `.env.staging.example` into the secret store.  
-3. Run `npm run verify:communications-staging`.  
-4. Execute channel checklists in [`STAGING_VERIFICATION.md`](./STAGING_VERIFICATION.md).  
-5. Sign [`PRODUCTION_RELEASE_CHECKLIST.md`](./PRODUCTION_RELEASE_CHECKLIST.md) gates only after Live Provider Verified.  
+3. Apply migration 022 with backup per [`MIGRATION_022_ROLLBACK.md`](./MIGRATION_022_ROLLBACK.md).  
+4. Run `npm run verify:communications-staging` on the staging host.  
+5. Execute [`LIVE_PROVIDER_PROOF_PROCEDURES.md`](./LIVE_PROVIDER_PROOF_PROCEDURES.md) and channel tables in [`STAGING_VERIFICATION.md`](./STAGING_VERIFICATION.md).  
+6. Record evidence in / update [`STAGING_EXECUTION_REPORT.md`](./STAGING_EXECUTION_REPORT.md).  
+7. Sign [`PRODUCTION_RELEASE_CHECKLIST.md`](./PRODUCTION_RELEASE_CHECKLIST.md) gates only after Live Provider Verified.  

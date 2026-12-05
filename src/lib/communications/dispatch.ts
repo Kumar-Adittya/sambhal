@@ -1,5 +1,6 @@
 import { renderCampaignMessage } from "@/lib/campaigns";
 import { hasPromotionalChannelConsent } from "@/lib/communications/consent";
+import { channelEnabled } from "@/lib/communications/env";
 import { stagingMaxBatch, stagingRecipientBlocked } from "@/lib/communications/staging-controls";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { getActivePrice, priceCategory } from "@/lib/communications/pricing";
@@ -425,6 +426,9 @@ export async function dispatchQueuedCampaign(accountId: string, campaignId: stri
   if (!campaign) return { error: "not_found" as const };
   if (campaign.channel !== "sms" && campaign.channel !== "email") {
     return { error: "unsupported_channel" as const };
+  }
+  if (!channelEnabled(campaign.channel)) {
+    return { deferred: true as const, reason: "channel_disabled" as const };
   }
   if (["paused", "cancelled", "draft"].includes(campaign.status)) {
     return { deferred: true as const, reason: campaign.status };

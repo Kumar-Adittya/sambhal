@@ -6,14 +6,19 @@
  */
 import { createHmac } from "node:crypto";
 import {
+  channelEnabled,
   validateCommunicationsEnvironment,
   communicationsProviderMode,
 } from "../src/lib/communications/env";
-import { verifyMetaWebhookSignature } from "../src/lib/communications/meta-signature";
+import {
+  verifyMetaWebhookSignature,
+  webhookSecretMatches,
+} from "../src/lib/communications/meta-signature";
 import { checkMsg91Health, checkSesHealth } from "../src/lib/communications/providers";
 import {
   stagingAllowlistsConfigured,
   stagingMaxBatch,
+  stagingRecipientBlocked,
 } from "../src/lib/communications/staging-controls";
 
 function mask(present: boolean) {
@@ -65,6 +70,28 @@ async function main() {
 
   const msg91 = await checkMsg91Health();
   const ses = await checkSesHealth();
+
+  const previousChannels = process.env.COMMUNICATIONS_ENABLED_CHANNELS;
+  process.env.COMMUNICATIONS_ENABLED_CHANNELS = "email";
+  const smsKill = channelEnabled("sms") === false;
+  const emailOn = channelEnabled("email") === true;
+  if (previousChannels == null) delete process.env.COMMUNICATIONS_ENABLED_CHANNELS;
+  else process.env.COMMUNICATIONS_ENABLED_CHANNELS = previousChannels;
+
+  const previousPhones = process.env.COMM_STAGING_ALLOWLIST_PHONES;
+  process.env.COMM_STAGING_ALLOWLIST_PHONES = "919800000001";
+  const allowOk =
+    stagingRecipientBlocked({ channel: "sms", phone: "919800000001" }) === null;
+  const allowBlock =
+    stagingRecipientBlocked({ channel: "sms", phone: "919800000099" }) ===
+    "staging_phone_not_allowlisted";
+  if (previousPhones == null) delete process.env.COMM_STAGING_ALLOWLIST_PHONES;
+  else process.env.COMM_STAGING_ALLOWLIST_PHONES = previousPhones;
+
+  const dispatchAuthOk =
+    webhookSecretMatches("staging-dispatch-secret!!", "staging-dispatch-secret!!") &&
+    !webhookSecretMatches("staging-dispatch-secret!!", "nope");
+
   console.log(
     JSON.stringify(
       {
@@ -77,6 +104,10 @@ async function main() {
         embedded_signup_config: mask(
           Boolean(process.env.WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID?.trim()),
         ),
+        channel_kill_switch_ok: smsKill && emailOn,
+        staging_allowlist_logic_ok: allowOk && allowBlock,
+        dispatch_secret_compare_ok: dispatchAuthOk,
+        staging_max_batch: stagingMaxBatch(),
       },
       null,
       2,
@@ -89,6 +120,10 @@ async function main() {
   }
   if (!validOk || invalidOk !== false) {
     console.error("FAIL: signature verification helpers misbehave");
+    process.exit(1);
+  }
+  if (!smsKill || !emailOn || !allowOk || !allowBlock || !dispatchAuthOk) {
+    console.error("FAIL: staging control helpers misbehave");
     process.exit(1);
   }
   console.log("PASS: staging preflight completed (no messages sent)");

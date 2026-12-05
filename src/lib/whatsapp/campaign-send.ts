@@ -1,4 +1,6 @@
 import { hasPromotionalChannelConsent } from "@/lib/communications/consent";
+import { channelEnabled } from "@/lib/communications/env";
+import { stagingMaxBatch, stagingRecipientBlocked } from "@/lib/communications/staging-controls";
 import { getActivePrice } from "@/lib/communications/pricing";
 import { quoteUsage } from "@/lib/communications/sms";
 import { releaseWallet, reserveWallet } from "@/lib/communications/wallet";
@@ -19,7 +21,18 @@ export async function processWhatsAppCampaignQueue(input: {
   ratePerMinute?: number;
 }) {
   await ensureSeeded();
-  const limit = Math.min(50, Math.max(1, input.limit ?? 10));
+  if (!channelEnabled("whatsapp")) {
+    return {
+      processed: 0,
+      sent: 0,
+      failed: 0,
+      skipped: 0,
+      demo: 0,
+      blocked: 0,
+      channel_disabled: true as const,
+    };
+  }
+  const limit = stagingMaxBatch(Math.min(50, Math.max(1, input.limit ?? 10)));
   const rate = input.ratePerMinute ?? DEFAULT_RATE_PER_MINUTE;
 
   const recent = await sqlOne<{ c: number }>(
@@ -103,6 +116,20 @@ export async function processWhatsAppCampaignQueue(input: {
         [row.id, input.accountId],
       );
       failed += 1;
+      continue;
+    }
+    const stagingBlock = stagingRecipientBlocked({
+      channel: "whatsapp",
+      phone: row.phone,
+      email: null,
+    });
+    if (stagingBlock) {
+      await sql(
+        `update campaign_audience set status='skipped', skip_reason=$3
+         where id=$1 and account_id=$2`,
+        [row.id, input.accountId, stagingBlock.slice(0, 120)],
+      );
+      skipped += 1;
       continue;
     }
     if (campaign.status === "paused" || campaign.status === "cancelled") {

@@ -17,13 +17,16 @@ Each integration needs four gates:
 
 | Item | Dev | Staging | Live provider | Prod approved |
 |---|---|---|---|---|
-| Migration 022 applied | ☐ | ☐ | — | ☐ |
-| Startup instrumentation / env validation | ☐ | ☐ | — | ☐ |
-| Mock never bills wallet | ☑ (tests) | ☐ | — | ☐ |
-| Delivery + billing states | ☑ | ☐ | — | ☐ |
-| Dispatch cron + `COMM_DISPATCH_SECRET` | ☐ | ☐ | — | ☐ |
+| Migration 022 applied | ☑ (PGlite/local migrations) | ☐ host apply | — | ☐ |
+| Startup instrumentation / env validation | ☑ code | ☐ host | — | ☐ |
+| Mock never bills wallet | ☑ (tests + 10k load) | ☑ local sim | — | ☐ |
+| Delivery + billing states | ☑ | ☑ code path | — | ☐ |
+| Dispatch cron + `COMM_DISPATCH_SECRET` | ☑ code/auth helper | ☐ host cron | — | ☐ |
+| Channel kill switches | ☑ enforced on dispatch | ☐ host drill | — | ☐ |
 | Active pricing (not draft seeds) | ☐ | ☐ | — | ☐ |
 | Staging/prod secrets in secret store only | ☐ | ☐ | — | ☐ |
+
+See [`STAGING_EXECUTION_REPORT.md`](./STAGING_EXECUTION_REPORT.md) before flipping any Live provider or Prod approved boxes.
 
 ---
 

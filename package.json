@@ -40,6 +40,7 @@
     "test:phase9f": "env -u DATABASE_URL tsx --test src/lib/ads/__tests__/phase9f.integration.test.ts",
     "test:communications": "env -u DATABASE_URL COMMUNICATIONS_PROVIDER_MODE=mock tsx --test --test-concurrency=1 src/lib/communications/__tests__/*.test.ts",
     "test:communications-load": "env -u DATABASE_URL COMMUNICATIONS_PROVIDER_MODE=mock LOAD_RECIPIENTS=1000 tsx scripts/communications-load-sim.ts",
+    "test:communications-load:10k": "env -u DATABASE_URL COMMUNICATIONS_PROVIDER_MODE=mock LOAD_RECIPIENTS=10000 LOAD_BATCH=50 tsx scripts/communications-load-sim.ts",
     "verify:communications-staging": "tsx scripts/verify-communications-staging.ts"
   },
   "prisma": {
