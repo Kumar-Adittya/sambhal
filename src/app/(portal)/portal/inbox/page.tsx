@@ -131,6 +131,12 @@ export default async function InboxPage({
 
   let propertyTitle: string | null = null;
   let propertyLocality: string | null = null;
+  let leadName: string | null = active?.customer_name || null;
+  let leadPhone: string | null = active?.wa_id || null;
+  let leadSource: string | null = null;
+  let budgetMin: number | null = null;
+  let budgetMax: number | null = null;
+
   if (active?.property_context_id) {
     const listing = await sqlOne<{ title: string; locality: string | null }>(
       `select title, locality from listings where account_id=$1 and id=$2`,
@@ -139,16 +145,34 @@ export default async function InboxPage({
     propertyTitle = listing?.title || null;
     propertyLocality = listing?.locality || null;
   }
-  if (!propertyTitle && active?.lead_id) {
+
+  if (active?.lead_id) {
     await ensureSeeded();
-    const leadListing = await sqlOne<{ title: string; locality: string | null }>(
-      `select l.title, l.locality from leads ld
-       join listings l on l.id = ld.listing_id and l.account_id = ld.account_id
+    const lead = await sqlOne<{
+      name: string;
+      phone: string;
+      source: string | null;
+      budget_min: number | null;
+      budget_max: number | null;
+      listing_title: string | null;
+      locality: string | null;
+    }>(
+      `select ld.name, ld.phone, ld.source, ld.budget_min, ld.budget_max,
+              l.title as listing_title, l.locality
+       from leads ld
+       left join listings l on l.id = ld.listing_id and l.account_id = ld.account_id
        where ld.account_id=$1 and ld.id=$2`,
       [account.id, active.lead_id],
     );
-    propertyTitle = leadListing?.title || null;
-    propertyLocality = leadListing?.locality || null;
+    if (lead) {
+      leadName = lead.name || leadName;
+      leadPhone = lead.phone || leadPhone;
+      leadSource = lead.source;
+      budgetMin = lead.budget_min != null ? Number(lead.budget_min) : null;
+      budgetMax = lead.budget_max != null ? Number(lead.budget_max) : null;
+      if (!propertyTitle) propertyTitle = lead.listing_title || null;
+      if (!propertyLocality) propertyLocality = lead.locality || null;
+    }
   }
 
   const unreadTotal = conversations.reduce((n, conv) => n + (conv.unread_count || 0), 0);
@@ -220,11 +244,14 @@ export default async function InboxPage({
               accountSlug={account.slug}
               brochures={brochureOptions}
               quotations={quotations}
-              customerName={active.customer_name}
-              waId={active.wa_id}
+              customerName={leadName || active.customer_name}
+              waId={leadPhone || active.wa_id}
               propertyTitle={propertyTitle}
               propertyLocality={propertyLocality}
               assigneeName={active.assignee_name}
+              leadSource={leadSource}
+              budgetMin={budgetMin}
+              budgetMax={budgetMax}
             />
           ) : (
             <div className="flex flex-1 items-center justify-center p-8 text-sm text-[var(--muted-foreground)]">

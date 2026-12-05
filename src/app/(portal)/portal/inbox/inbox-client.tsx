@@ -2,7 +2,18 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Bot, FileText, MessageCircle, Paperclip, Send, UserRound } from "lucide-react";
+import {
+  BookOpen,
+  Bot,
+  CheckCheck,
+  FileText,
+  Flag,
+  MessageCircle,
+  MoreVertical,
+  Paperclip,
+  Send,
+  UserRound,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDateTime, formatInr } from "@/lib/utils";
 import {
@@ -13,6 +24,7 @@ import {
   type QuotationOption,
   type QuickReply,
 } from "./inbox-compose-modals";
+import { LeadDetailsModal } from "./inbox-lead-modal";
 
 type Message = {
   id: string;
@@ -38,7 +50,25 @@ function statusTone(status: string | null | undefined) {
   if (s === "pending") return "bg-[var(--warning-soft)] text-[var(--warning)]";
   if (s === "assigned") return "bg-[var(--brand-soft)] text-[var(--brand-soft-foreground)]";
   if (s === "resolved") return "bg-[var(--muted)] text-[var(--muted-foreground)]";
+  if (s === "bot" || s === "human") return "bg-[var(--brand-soft)] text-[var(--brand-soft-foreground)]";
   return "bg-[var(--success-soft)] text-[var(--success)]";
+}
+
+function initials(name: string | null | undefined, phone: string | null | undefined) {
+  const raw = (name || phone || "?").trim();
+  const parts = raw.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return `${parts[0]![0]}${parts[1]![0]}`.toUpperCase();
+  return raw.slice(0, 2).toUpperCase();
+}
+
+function formatPhoneDisplay(phone: string | null | undefined) {
+  if (!phone) return null;
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) {
+    return `+91 ${digits.slice(2, 7)} ${digits.slice(7)}`;
+  }
+  if (digits.length === 10) return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
+  return phone.startsWith("+") ? phone : `+${phone}`;
 }
 
 export function InboxClient({
@@ -56,6 +86,9 @@ export function InboxClient({
   propertyTitle,
   propertyLocality,
   assigneeName,
+  leadSource,
+  budgetMin,
+  budgetMax,
 }: {
   conversationId: string;
   messages: Message[];
@@ -71,6 +104,9 @@ export function InboxClient({
   propertyTitle?: string | null;
   propertyLocality?: string | null;
   assigneeName?: string | null;
+  leadSource?: string | null;
+  budgetMin?: number | null;
+  budgetMax?: number | null;
 }) {
   const router = useRouter();
   const [text, setText] = useState("");
@@ -81,6 +117,8 @@ export function InboxClient({
   const [selectedBrochures, setSelectedBrochures] = useState<string[]>([]);
   const [selectedQuotations, setSelectedQuotations] = useState<string[]>([]);
   const [modal, setModal] = useState<"templates" | "brochures" | "quotations" | null>(null);
+  const [leadOpen, setLeadOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
     const t = setInterval(() => router.refresh(), 8000);
@@ -95,6 +133,8 @@ export function InboxClient({
     setNote("");
     setLastError(null);
     setModal(null);
+    setLeadOpen(false);
+    setMoreOpen(false);
   }, [conversationId]);
 
   const composedExtras = useMemo(() => {
@@ -132,7 +172,17 @@ export function InboxClient({
 
   const draftCount =
     selectedTemplates.length + selectedBrochures.length + selectedQuotations.length;
-  const currentStatus = inboxStatus || (status === "human" ? "open" : status);
+  const currentStatus = inboxStatus || (status === "human" ? "open" : status === "bot" ? "open" : status);
+  const displayStatus = INBOX_STATUSES.includes(
+    currentStatus as (typeof INBOX_STATUSES)[number],
+  )
+    ? currentStatus
+    : "open";
+  const phoneLabel = formatPhoneDisplay(waId);
+  const propertyLine = [propertyTitle, propertyLocality].filter(Boolean).join(", ") || null;
+  const subtitle = [phoneLabel, propertyLine || propertyLocality || propertyTitle]
+    .filter(Boolean)
+    .join(" · ");
 
   function mergeIntoDraft(extra: string) {
     setText((prev) => [prev.trim(), extra.trim()].filter(Boolean).join("\n\n"));
@@ -179,55 +229,150 @@ export function InboxClient({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="shrink-0 border-b border-[var(--border)] px-4 py-3 md:px-5">
+      <div className="shrink-0 border-b border-[var(--border)] bg-[var(--muted)]/30 px-4 py-3 md:px-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="truncate text-base font-semibold text-[var(--foreground)]">
-                {customerName || waId || "Conversation"}
-              </h2>
-              <span
-                className={`rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${statusTone(currentStatus)}`}
-              >
-                {currentStatus}
-              </span>
+          <div className="flex min-w-0 items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--brand-soft)] text-sm font-semibold text-[var(--brand-soft-foreground)]">
+              {initials(customerName, waId)}
             </div>
-            <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
-              {[waId, propertyLocality || propertyTitle].filter(Boolean).join(" · ")}
-            </p>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="truncate text-base font-semibold text-[var(--foreground)]">
+                  {customerName || waId || "Conversation"}
+                </h2>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${statusTone(displayStatus)}`}
+                >
+                  {displayStatus}
+                </span>
+              </div>
+              {subtitle ? (
+                <p className="mt-0.5 truncate text-xs text-[var(--muted-foreground)]">{subtitle}</p>
+              ) : null}
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                {status !== "human" ? (
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => act("takeover")}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-2.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--muted)]"
+                  >
+                    <UserRound className="h-3.5 w-3.5" />
+                    Take over
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => act("release")}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-2.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--muted)]"
+                  >
+                    <Bot className="h-3.5 w-3.5" />
+                    Release to bot
+                  </button>
+                )}
+                <span className="hidden h-4 w-px bg-[var(--border)] sm:inline-block" aria-hidden />
+                <span className="inline-flex items-center gap-1.5 text-xs text-[var(--foreground)]">
+                  <UserRound className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+                  {assigneeName || "Unassigned"}
+                </span>
+              </div>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {status !== "human" ? (
-              <Button size="sm" disabled={pending} onClick={() => act("takeover")}>
-                <UserRound className="h-3.5 w-3.5" />
-                Take over
-              </Button>
-            ) : (
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={pending}
-                onClick={() => act("release")}
-              >
-                <Bot className="h-3.5 w-3.5" />
-                Release to bot
-              </Button>
-            )}
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--muted)]/50 px-2.5 py-1.5 text-xs text-[var(--foreground)]">
-              <UserRound className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-              {assigneeName || "Unassigned"}
-            </span>
-          </div>
-        </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
-            Status
+          <div className="flex flex-col items-end gap-2">
+            <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                disabled={pending}
+                title={followUpRequired ? "Clear follow-up" : "Mark follow-up"}
+                aria-label={followUpRequired ? "Clear follow-up" : "Mark follow-up"}
+                onClick={() => act("follow_up", { follow_up_required: !followUpRequired })}
+                className={`rounded-md p-2 ${
+                  followUpRequired
+                    ? "bg-[var(--hot-soft)] text-[var(--hot)]"
+                    : "text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
+                }`}
+              >
+                <Flag className="h-4 w-4" fill={followUpRequired ? "currentColor" : "none"} />
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                title="Mark read"
+                aria-label="Mark read"
+                onClick={() => act("mark_read")}
+                className="rounded-md p-2 text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
+              >
+                <CheckCheck className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                title="Lead details"
+                aria-label="Lead details"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setLeadOpen(true);
+                }}
+                className="rounded-md p-2 text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
+              >
+                <UserRound className="h-4 w-4" />
+              </button>
+              <div className="relative">
+                <button
+                  type="button"
+                  title="More actions"
+                  aria-label="More actions"
+                  aria-expanded={moreOpen}
+                  onClick={() => setMoreOpen((v) => !v)}
+                  className="rounded-md p-2 text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
+                >
+                  <MoreVertical className="h-4 w-4" />
+                </button>
+                {moreOpen ? (
+                  <div className="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--card)] py-1 shadow-lg">
+                    <button
+                      type="button"
+                      className="block w-full px-3 py-2 text-left text-xs hover:bg-[var(--muted)]"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        setLeadOpen(true);
+                      }}
+                    >
+                      Open lead details
+                    </button>
+                    <button
+                      type="button"
+                      className="block w-full px-3 py-2 text-left text-xs hover:bg-[var(--muted)]"
+                      disabled={pending}
+                      onClick={() => {
+                        setMoreOpen(false);
+                        void act("follow_up", { follow_up_required: !followUpRequired });
+                      }}
+                    >
+                      {followUpRequired ? "Clear follow-up" : "Mark follow-up"}
+                    </button>
+                    <button
+                      type="button"
+                      className="block w-full px-3 py-2 text-left text-xs hover:bg-[var(--muted)]"
+                      disabled={pending}
+                      onClick={() => {
+                        setMoreOpen(false);
+                        void act("mark_read");
+                      }}
+                    >
+                      Mark read
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            </div>
             <select
-              value={INBOX_STATUSES.includes(currentStatus as (typeof INBOX_STATUSES)[number]) ? currentStatus : "open"}
+              value={displayStatus}
               disabled={pending}
               onChange={(e) => act("status", { inbox_status: e.target.value })}
-              className="h-7 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-[11px] capitalize text-[var(--foreground)]"
+              className="h-8 min-w-[7.5rem] rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-xs capitalize text-[var(--foreground)]"
+              aria-label="Conversation status"
             >
               {INBOX_STATUSES.map((s) => (
                 <option key={s} value={s}>
@@ -235,27 +380,7 @@ export function InboxClient({
                 </option>
               ))}
             </select>
-          </label>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => act("follow_up", { follow_up_required: !followUpRequired })}
-            className={`h-7 rounded-md border px-2.5 text-[11px] ${
-              followUpRequired
-                ? "border-[var(--hot)] bg-[var(--hot-soft)] text-[var(--hot)]"
-                : "border-[var(--border)] text-[var(--muted-foreground)] hover:bg-[var(--muted)]"
-            }`}
-          >
-            {followUpRequired ? "Clear follow-up" : "Mark follow-up"}
-          </button>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => act("mark_read")}
-            className="h-7 rounded-md border border-[var(--border)] px-2.5 text-[11px] text-[var(--muted-foreground)] hover:bg-[var(--muted)]"
-          >
-            Mark read
-          </button>
+          </div>
         </div>
       </div>
 
@@ -468,6 +593,23 @@ export function InboxClient({
           onInsert={(ids) => setSelectedQuotations(ids)}
         />
       ) : null}
+
+      <LeadDetailsModal
+        open={leadOpen}
+        onClose={() => setLeadOpen(false)}
+        details={{
+          name: customerName || null,
+          phone: phoneLabel || waId || null,
+          source: leadSource || null,
+          budgetMin: budgetMin ?? null,
+          budgetMax: budgetMax ?? null,
+          propertyTitle: propertyTitle || null,
+          propertyLocality: propertyLocality || null,
+          assigneeName: assigneeName || null,
+          followUpRequired: Boolean(followUpRequired),
+          conversationStatus: displayStatus,
+        }}
+      />
     </div>
   );
 }
