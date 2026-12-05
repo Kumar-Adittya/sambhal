@@ -74,7 +74,11 @@ export function isPgConnectionError(error) {
     message.includes("could not connect") ||
     message.includes("connection terminated") ||
     message.includes("getaddrinfo") ||
-    message.includes("no pg_hba.conf")
+    message.includes("no pg_hba.conf") ||
+    // Prisma Postgres / managed account restrictions during Vercel builds
+    message.includes("planlimitreached") ||
+    message.includes("account has restrictions") ||
+    message.includes("failed to identify your database")
   );
 }
 
