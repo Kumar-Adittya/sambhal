@@ -1,9 +1,8 @@
 # Production readiness report
 
-Date: 2026-12-05 (Final Staging Execution attempt — **STOPPED on missing infra**)  
+Date: 2026-12-05 (admin-managed credits; Razorpay wallet top-up deferred)  
 Scope: SMS / Email / WhatsApp communications platform  
-Authoritative execution log: [`STAGING_EXECUTION_REPORT.md`](./STAGING_EXECUTION_REPORT.md)  
-Owner unblock: [`STAGING_INFRASTRUCTURE_OWNER_HANDOFF.md`](./STAGING_INFRASTRUCTURE_OWNER_HANDOFF.md)
+Authoritative staging log: [`STAGING_EXECUTION_REPORT.md`](./STAGING_EXECUTION_REPORT.md)
 
 Statuses: **PASS** | **FAIL** | **BLOCKED**
 
@@ -13,61 +12,40 @@ Statuses: **PASS** | **FAIL** | **BLOCKED**
 
 | Area | Status | Notes |
 |---|---|---|
-| Development / simulated QA | PASS | 21/21 tests; 10k mock; kill switches; allowlist; webhook unit security |
-| Staging host + secret store | **BLOCKED** | Not accessible to agent; handoff issued |
-| Migration 022 on staging DB | **BLOCKED** | No staging `DATABASE_URL` |
-| Live SES / MSG91 / WhatsApp proofs | **BLOCKED** | No provider credentials / allowlisted recipients |
-| Razorpay test Checkout | **BLOCKED** | No `rzp_test_` keys |
-| Internal pilot | **BLOCKED** | Needs Live Provider Verified channel |
-| Production deploy | **BLOCKED** | Explicitly not performed |
+| Development / simulated QA | PASS | Communications tests include admin credits + top-up disabled |
+| Admin-managed communication credits | PASS | `/admin/communications-wallet` + ledger APIs |
+| Dealer self-serve Razorpay wallet top-up | **Deferred** | Code isolated; default OFF |
+| SaaS subscription Razorpay | Preserved | `/api/billing/*` unchanged |
+| Staging host + provider live proofs | BLOCKED | External credentials still required |
+| Production deploy | BLOCKED | Not performed |
 
 ---
 
-## Channel status (five gates)
+## Channel / funding gates
 
-| Channel | Development Verified | Staging Verified | Live Provider Verified | Internal Pilot Verified | Production Approved |
+| Item | Development Verified | Staging Verified | Live Provider Verified | Internal Pilot Verified | Production Approved |
 |---|---|---|---|---|---|
-| MSG91 SMS | ☑ | ☐ **BLOCKED** | ☐ **BLOCKED** | ☐ **BLOCKED** | ☐ **BLOCKED** |
-| SES Email | ☑ | ☐ **BLOCKED** | ☐ **BLOCKED** | ☐ **BLOCKED** | ☐ **BLOCKED** |
-| Meta WhatsApp | ☑ | ☐ **BLOCKED** | ☐ **BLOCKED** | ☐ **BLOCKED** | ☐ **BLOCKED** |
-| Razorpay top-up | ☑ code | ☐ **BLOCKED** (test keys) | ☐ **BLOCKED** | ☐ **BLOCKED** | ☐ **BLOCKED** |
+| MSG91 SMS | ☑ | ☐ BLOCKED | ☐ BLOCKED | ☐ BLOCKED | ☐ BLOCKED |
+| SES Email | ☑ | ☐ BLOCKED | ☐ BLOCKED | ☐ BLOCKED | ☐ BLOCKED |
+| Meta WhatsApp | ☑ | ☐ BLOCKED | ☐ BLOCKED | ☐ BLOCKED | ☐ BLOCKED |
+| Admin wallet credits | ☑ | ☐ host | — | ☐ | ☐ |
+| Razorpay wallet top-up | Deferred | — | — | — | — |
+| Razorpay SaaS checkout | Existing | Existing | Existing | — | Existing path |
 
-**Mock/load harness results do not satisfy Live Provider Verified or Internal Pilot Verified.**
-
----
-
-## Safety posture (ready to apply on host)
-
-Documented for staging secret store:
-
-- `COMMUNICATIONS_PROVIDER_MODE=live`
-- `COMMUNICATIONS_ENABLED_CHANNELS=` (empty until each channel is verified)
-- `COMM_STAGING_MAX_BATCH=1`
-- Allowlists required
-- `WHATSAPP_REQUIRE_SIGNATURE=1`
-- Mock rejected on production-like boot via `assertCommunicationsProductionReady()`
+**Razorpay communication wallet recharge:** Deferred – future self-service wallet recharge enhancement.  
+**Not a campaign launch blocker.**
 
 ---
 
-## Artifacts
+## Safety posture
 
-| Artifact | Purpose |
-|---|---|
-| [`STAGING_EXECUTION_REPORT.md`](./STAGING_EXECUTION_REPORT.md) | Final attempt evidence + STOP |
-| [`STAGING_INFRASTRUCTURE_OWNER_HANDOFF.md`](./STAGING_INFRASTRUCTURE_OWNER_HANDOFF.md) | Exact commands for DevOps |
-| [`LIVE_PROVIDER_PROOF_PROCEDURES.md`](./LIVE_PROVIDER_PROOF_PROCEDURES.md) | Per-channel authorized proofs |
-| [`MIGRATION_022_ROLLBACK.md`](./MIGRATION_022_ROLLBACK.md) | Backup / recovery |
-| [`.env.staging.example`](../../.env.staging.example) | Safety-default staging template |
+- `COMMUNICATIONS_WALLET_TOPUP_ENABLED` default unset/off → dealer top-up API 403; UI shows admin-managed message  
+- Admin adjustments: immutable ledger, idempotency, actor id, reason, reference, previous/resulting balance, no negative balance  
+- Admin credits do **not** create payment receipts or GST invoices  
+- Campaign reserve/release unchanged  
 
 ---
 
-## Deployment prerequisites (unchanged — do not auto-enable)
+## Remaining blockers (non-Razorpay)
 
-1. Staging host + secrets + migration 022 with backup  
-2. Live Provider Verified per channel (authorized recipients only)  
-3. Internal Pilot Verified for one internal dealer  
-4. Activate verified pricing  
-5. Production Approved on checklist  
-6. Only then enable general dealer live campaigns  
-
-No production deploy from this workstream.
+Staging host/secrets, SES/MSG91/Meta live proofs, active pricing, authorized allowlists — see [`EXTERNAL_DEPENDENCIES.md`](./EXTERNAL_DEPENDENCIES.md).

@@ -3,16 +3,18 @@ import { getActiveSubscription } from "@/lib/billing/subscriptions";
 import { listSegments } from "@/lib/communications/audience";
 import { asPaise } from "@/lib/communications/money";
 import { channelVerificationStatus } from "@/lib/communications/providers";
-import { getWallet, listWalletTransactions } from "@/lib/communications/wallet";
+import {
+  getWalletSummary,
+  listWalletTransactions,
+} from "@/lib/communications/wallet";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 
 export async function getCommunicationOverview(accountId: string) {
   await ensureSeeded();
   const [
-    wallet,
+    walletSummary,
     campaigns,
     messages,
-    spent,
     subscription,
     entitlements,
     usage,
@@ -20,7 +22,7 @@ export async function getCommunicationOverview(accountId: string) {
     segments,
     contacts,
   ] = await Promise.all([
-    getWallet(accountId),
+    getWalletSummary(accountId),
     sqlOne<{
       total: number;
       draft: number;
@@ -61,15 +63,10 @@ export async function getCommunicationOverview(accountId: string) {
        group by channel`,
       [accountId],
     ),
-    sqlOne<{ total: number }>(
-      `select coalesce(sum(total_paise), 0) as total
-       from communication_usage where account_id = $1`,
-      [accountId],
-    ),
     getActiveSubscription(accountId),
     getAccountEntitlements(accountId),
     getUsageSnapshot(accountId),
-    listWalletTransactions(accountId, 12),
+    listWalletTransactions(accountId, { limit: 20 }),
     listSegments(accountId),
     sqlOne<{
       total: number;
@@ -109,9 +106,22 @@ export async function getCommunicationOverview(accountId: string) {
   ]);
 
   const maxCampaigns = Number(entitlements.features.max_campaigns_per_month || 0);
+  const {
+    campaignSpend: campaignSpendRows,
+    creditsIssuedPaise,
+    campaignSpendPaise,
+    fundingSource,
+    ...wallet
+  } = walletSummary;
 
   return {
     wallet,
+    walletExtras: {
+      creditsIssuedPaise,
+      campaignSpendPaise,
+      fundingSource,
+      campaignSpend: campaignSpendRows,
+    },
     campaigns: campaigns || {
       total: 0,
       draft: 0,
@@ -122,7 +132,7 @@ export async function getCommunicationOverview(accountId: string) {
       paused: 0,
     },
     channels: messages,
-    spentPaise: asPaise(spent?.total ?? 0),
+    spentPaise: asPaise(walletSummary.usageSettledPaise ?? campaignSpendPaise),
     verification: channelVerificationStatus(),
     tracking: {
       delivery: "Counts change only after a verified provider webhook. Acceptance is not delivery.",

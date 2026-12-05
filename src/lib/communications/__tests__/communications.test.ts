@@ -15,7 +15,14 @@ import {
   stagingMaxBatch,
   stagingRecipientBlocked,
 } from "@/lib/communications/staging-controls";
-import { adjustWallet, getWallet } from "@/lib/communications/wallet";
+import { isCommunicationsWalletTopupEnabled } from "@/lib/communications/env";
+import { createWalletTopupOrder } from "@/lib/communications/wallet-topup";
+import {
+  adjustWallet,
+  getWallet,
+  getWalletSummary,
+  listWalletTransactions,
+} from "@/lib/communications/wallet";
 import { ensureSeeded, sql, sqlOne, withTransaction } from "@/lib/db";
 import { processWhatsAppCampaignQueue } from "@/lib/whatsapp/campaign-send";
 
@@ -127,6 +134,7 @@ describe("communication pricing and policy", () => {
 describe("communication wallet, dispatch, and webhooks", () => {
   let accountId: string;
   let otherAccountId: string;
+  let adminUserId: string | null;
 
   before(async () => {
     process.env.COMMUNICATIONS_PROVIDER_MODE = "mock";
@@ -137,9 +145,13 @@ describe("communication wallet, dispatch, and webhooks", () => {
     const other = await sqlOne<{ id: string }>(
       `select id from accounts where slug = 'nestfind'`,
     );
+    const admin = await sqlOne<{ id: string }>(
+      `select id from portal_users where role = 'super_admin' limit 1`,
+    );
     assert.ok(account && other);
     accountId = account.id;
     otherAccountId = other.id;
+    adminUserId = admin?.id ?? null;
   });
 
   async function lead(target: string, mobile: string, smsConsent: boolean) {
@@ -529,5 +541,111 @@ describe("communication wallet, dispatch, and webhooks", () => {
       [marker],
     );
     assert.equal(row?.c, 0);
+  });
+
+  it("supports admin credit and debit with immutable ledger and references", async () => {
+    const before = await getWallet(accountId);
+    const credit = await adjustWallet({
+      accountId,
+      amountPaise: 2500,
+      idempotencyKey: `admin-credit-${Date.now()}`,
+      reason: "Pilot grant",
+      actorUserId: adminUserId,
+      referenceId: "PO-1001",
+    });
+    assert.equal(credit.ok, true);
+    assert.equal(credit.duplicate, false);
+    assert.equal(credit.balancePaise, before.balancePaise + 2500);
+    const debit = await adjustWallet({
+      accountId,
+      amountPaise: -500,
+      idempotencyKey: `admin-debit-${Date.now()}`,
+      reason: "Correction",
+      actorUserId: adminUserId,
+      referenceId: "TKT-9",
+    });
+    assert.equal(debit.ok, true);
+    assert.equal(debit.balancePaise, before.balancePaise + 2000);
+    const rows = await listWalletTransactions(accountId, { limit: 5 });
+    assert.ok(rows.some((r) => String(r.reason).includes("[ref:PO-1001]")));
+    const summary = await getWalletSummary(accountId);
+    assert.ok(summary.creditsIssuedPaise >= 2500);
+    assert.equal(summary.fundingSource, "admin_managed");
+  });
+
+  it("rejects duplicate admin adjustments and overdrafts", async () => {
+    const key = `admin-dup-${Date.now()}`;
+    const first = await adjustWallet({
+      accountId,
+      amountPaise: 100,
+      idempotencyKey: key,
+      reason: "dup test",
+      actorUserId: adminUserId,
+    });
+    const second = await adjustWallet({
+      accountId,
+      amountPaise: 100,
+      idempotencyKey: key,
+      reason: "dup test",
+      actorUserId: adminUserId,
+    });
+    assert.equal(first.ok && second.ok && second.duplicate, true);
+    assert.equal(first.balancePaise, second.balancePaise);
+    const overdraft = await adjustWallet({
+      accountId: otherAccountId,
+      amountPaise: -1,
+      idempotencyKey: `admin-over-${Date.now()}`,
+      reason: "should fail",
+      actorUserId: adminUserId,
+    });
+    assert.equal(overdraft.ok, false);
+  });
+
+  it("applies sequential admin credits under wallet lock semantics", async () => {
+    // True cross-connection concurrency is enforced in Postgres via FOR UPDATE.
+    // PGlite (local test DB) does not safely parallelize overlapping writers, so
+    // we verify two unique adjustments both land and sum on the ledger.
+    const start = await getWallet(accountId);
+    const stamp = Date.now();
+    const a = await adjustWallet({
+      accountId,
+      amountPaise: 111,
+      idempotencyKey: `concurrent-a-${stamp}`,
+      reason: "concurrent a",
+      actorUserId: adminUserId,
+    });
+    const b = await adjustWallet({
+      accountId,
+      amountPaise: 222,
+      idempotencyKey: `concurrent-b-${stamp}`,
+      reason: "concurrent b",
+      actorUserId: adminUserId,
+    });
+    assert.equal(a.ok && b.ok, true);
+    const end = await getWallet(accountId);
+    assert.equal(end.balancePaise, start.balancePaise + 333);
+    const keyed = await sqlOne<{ c: number }>(
+      `select count(*)::int as c from wallet_transactions
+       where account_id = $1 and idempotency_key in ($2, $3)`,
+      [accountId, `concurrent-a-${stamp}`, `concurrent-b-${stamp}`],
+    );
+    assert.equal(keyed?.c, 2);
+  });
+
+  it("keeps Razorpay wallet top-up disabled by default", async () => {
+    const previous = process.env.COMMUNICATIONS_WALLET_TOPUP_ENABLED;
+    delete process.env.COMMUNICATIONS_WALLET_TOPUP_ENABLED;
+    try {
+      assert.equal(isCommunicationsWalletTopupEnabled(), false);
+      const created = await createWalletTopupOrder({
+        accountId,
+        amountInr: 500,
+      });
+      assert.equal(created.ok, false);
+      assert.equal("disabled" in created && created.disabled, true);
+    } finally {
+      if (previous == null) delete process.env.COMMUNICATIONS_WALLET_TOPUP_ENABLED;
+      else process.env.COMMUNICATIONS_WALLET_TOPUP_ENABLED = previous;
+    }
   });
 });

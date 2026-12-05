@@ -131,13 +131,19 @@ export default async function AdminBillingPage() {
         <CardHeader>
           <CardTitle>Communication wallet</CardTitle>
         </CardHeader>
-        <CardContent>
-          <p className="mb-3 text-sm text-[var(--muted-foreground)]">
-            Prepaid message balance. Subscription price does not pay for SMS, email, or WhatsApp
-            usage. Enter rupees; the ledger stores paise. A negative amount debits the wallet and
-            cannot take it below zero.
+        <CardContent className="space-y-3">
+          <p className="text-sm text-[var(--muted-foreground)]">
+            Prepaid messaging credits are admin-managed for launch. Razorpay self-serve top-up is
+            deferred. Use the dedicated console for search, history, filters, and CSV export.
           </p>
-          <ApiForm action="/api/admin/communications/wallet" submitLabel="Adjust wallet" className="grid gap-3 sm:grid-cols-2">
+          <Link href="/admin/communications-wallet" className="text-sm text-[var(--primary)] underline">
+            Open communication credits console →
+          </Link>
+          <ApiForm
+            action="/api/admin/communications/wallet"
+            submitLabel="Quick adjust"
+            className="grid gap-3 sm:grid-cols-2"
+          >
             <div className="space-y-1.5">
               <Label htmlFor="account_slug">Account slug</Label>
               <Input id="account_slug" name="account_slug" placeholder="aura-estates" required />
@@ -149,6 +155,10 @@ export default async function AdminBillingPage() {
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="wallet_reason">Reason</Label>
               <Input id="wallet_reason" name="reason" required />
+            </div>
+            <div className="flex items-center gap-2 sm:col-span-2">
+              <input id="confirm_billing" name="confirm" type="checkbox" value="true" required />
+              <Label htmlFor="confirm_billing">Confirm admin credit adjustment</Label>
             </div>
           </ApiForm>
         </CardContent>

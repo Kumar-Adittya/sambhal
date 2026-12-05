@@ -3,14 +3,25 @@ import {
   getRazorpayMode,
   verifyRazorpayPaymentSignature,
 } from "@/lib/billing/razorpay";
+import { isCommunicationsWalletTopupEnabled } from "@/lib/communications/env";
 import { adjustWallet } from "@/lib/communications/wallet";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 
+const TOPUP_DISABLED =
+  "Communication credit recharge is currently managed by Sambhal Admin. Please contact your account administrator to request additional credits.";
+
+/**
+ * Razorpay wallet top-up (isolated). Default disabled via
+ * COMMUNICATIONS_WALLET_TOPUP_ENABLED. Keep this module for future reactivation.
+ */
 export async function createWalletTopupOrder(input: {
   accountId: string;
   amountInr: number;
   actorUserId?: string | null;
 }) {
+  if (!isCommunicationsWalletTopupEnabled()) {
+    return { ok: false as const, error: TOPUP_DISABLED, disabled: true as const };
+  }
   await ensureSeeded();
   const amountInr = Math.round(Number(input.amountInr));
   if (!Number.isFinite(amountInr) || amountInr < 100) {
@@ -65,6 +76,9 @@ export async function verifyAndCreditWalletTopup(input: {
   paymentId: string;
   signature: string;
 }) {
+  if (!isCommunicationsWalletTopupEnabled()) {
+    return { ok: false as const, error: TOPUP_DISABLED, disabled: true as const };
+  }
   await ensureSeeded();
   const row = await sqlOne<{
     id: string;
@@ -123,6 +137,11 @@ export async function creditWalletFromRazorpayWebhook(input: {
   orderId: string;
   paymentId: string;
 }) {
+  // When top-up is deferred, ignore wallet payment rows so SaaS subscription
+  // webhook handling continues. Historical communication_wallet_payments are preserved.
+  if (!isCommunicationsWalletTopupEnabled()) {
+    return { ok: false as const, error: "wallet_topup_disabled", disabled: true as const };
+  }
   await ensureSeeded();
   const row = await sqlOne<{
     id: string;

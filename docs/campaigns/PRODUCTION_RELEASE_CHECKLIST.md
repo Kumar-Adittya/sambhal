@@ -1,10 +1,8 @@
 # Production release checklist
 
-**Do not deploy automatically. Do not mark Live Provider Verified from mocks.**  
-**Final staging attempt 2026-12-05: STOPPED — missing staging host and credentials.**  
-See [`STAGING_EXECUTION_REPORT.md`](./STAGING_EXECUTION_REPORT.md) and [`STAGING_INFRASTRUCTURE_OWNER_HANDOFF.md`](./STAGING_INFRASTRUCTURE_OWNER_HANDOFF.md).
+**Do not deploy automatically. Do not mark Live Provider Verified from mocks.**
 
-Each integration needs five gates:
+Each messaging integration needs five gates. **Razorpay dealer wallet top-up is deferred** and is not required for launch.
 
 | Gate | Meaning |
 |---|---|
@@ -20,77 +18,44 @@ Each integration needs five gates:
 
 | Item | Dev | Staging | Live provider | Internal pilot | Prod approved |
 |---|---|---|---|---|---|
-| Migration 022 applied | ☑ local | ☐ **BLOCKED** | — | — | ☐ |
-| Startup instrumentation / env validation | ☑ code | ☐ **BLOCKED** | — | — | ☐ |
-| Mock never bills wallet | ☑ tests + 10k | ☐ host | — | — | ☐ |
-| Delivery + billing states | ☑ | ☐ host | — | — | ☐ |
-| Dispatch cron + `COMM_DISPATCH_SECRET` | ☑ code | ☐ **BLOCKED** | — | — | ☐ |
-| Channel kill switches | ☑ | ☐ host drill | — | — | ☐ |
-| HTTPS + webhook routes registered | ☐ | ☐ **BLOCKED** | — | — | ☐ |
-| Active pricing (not draft seeds) | ☐ | ☐ **BLOCKED** | — | — | ☐ |
-| Staging secrets in secret store only | ☐ | ☐ **BLOCKED** | — | — | ☐ |
-| `COMM_STAGING_MAX_BATCH=1` + allowlists | ☑ code | ☐ **BLOCKED** | — | — | ☐ |
+| Migration 022 applied | ☑ local | ☐ host | — | — | ☐ |
+| Admin-managed communication credits | ☑ | ☐ host | — | ☐ | ☐ |
+| Razorpay wallet top-up | Deferred | — | — | — | — |
+| Mock never bills wallet | ☑ | ☐ host | — | — | ☐ |
+| Dispatch cron + kill switches | ☑ code | ☐ host | — | — | ☐ |
+| Active pricing | ☐ | ☐ | — | — | ☐ |
+| Staging secrets in secret store | ☐ | ☐ | — | — | ☐ |
 
 ---
 
 ## Channel gates
 
-### SMS (MSG91)
+### SMS (MSG91) / Email (SES) / WhatsApp (Meta)
 
-| Gate | Status | Sign-off | Date | Evidence (no secrets) |
-|---|---|---|---|---|
-| Development Verified | ☑ | | | tests 21/21 |
-| Staging Verified | ☐ **BLOCKED** | | | needs host |
-| Live Provider Verified | ☐ **BLOCKED** | | | needs DLT + test SMS |
-| Internal Pilot Verified | ☐ **BLOCKED** | | | |
-| Production Approved | ☐ **BLOCKED** | | | |
+Development Verified ☑ · Staging / Live Provider / Internal Pilot / Production Approved remain ☐ until host proofs (unchanged blockers).
 
-### Email (SES)
+### Wallet funding
 
-| Gate | Status | Sign-off | Date | Evidence (no secrets) |
-|---|---|---|---|---|
-| Development Verified | ☑ | | | SES SDK + tests |
-| Staging Verified | ☐ **BLOCKED** | | | needs host |
-| Live Provider Verified | ☐ **BLOCKED** | | | needs identity + test email |
-| Internal Pilot Verified | ☐ **BLOCKED** | | | |
-| Production Approved | ☐ **BLOCKED** | | | |
-
-### WhatsApp (Meta)
-
-| Gate | Status | Sign-off | Date | Evidence (no secrets) |
-|---|---|---|---|---|
-| Development Verified | ☑ | | | signatures + non-billable demo |
-| Staging Verified | ☐ **BLOCKED** | | | needs host |
-| Live Provider Verified | ☐ **BLOCKED** | | | needs WABA + template |
-| Internal Pilot Verified | ☐ **BLOCKED** | | | |
-| Production Approved | ☐ **BLOCKED** | | | |
-
-### Wallet top-up (Razorpay)
-
-| Gate | Status | Sign-off | Date | Evidence (no secrets) |
-|---|---|---|---|---|
-| Development Verified | ☑ | | | order/verify/webhook code |
-| Staging Verified (test keys) | ☐ **BLOCKED** | | | needs `rzp_test_` |
-| Live Provider Verified (live keys) | ☐ **BLOCKED** | | | do not use yet |
-| Internal Pilot Verified | ☐ **BLOCKED** | | | |
-| Production Approved | ☐ **BLOCKED** | | | |
+| Gate | Status |
+|---|---|
+| Admin credit/debit ledger | Development Verified ☑ |
+| Dealer cannot self-credit | Development Verified ☑ |
+| Razorpay self-serve top-up | **Deferred – future self-service wallet recharge enhancement** |
+| SaaS subscription Razorpay | Out of campaign-wallet scope (preserve) |
 
 ---
 
 ## Pre-production freeze
 
 - [ ] No `COMMUNICATIONS_PROVIDER_MODE=mock` on production host  
+- [ ] `COMMUNICATIONS_WALLET_TOPUP_ENABLED` remains off unless finance re-enables top-up  
 - [ ] WhatsApp unsigned webhooks rejected  
-- [ ] MSG91/SES/WA webhook URLs pointed at production with secrets rotated  
-- [ ] Only `active` pricing used  
-- [ ] Dealer launch entitlements reviewed  
-- [ ] Internal Pilot Verified complete before any general dealer enable  
-- [ ] Rollback plan: set channels off via `COMMUNICATIONS_ENABLED_CHANNELS` or pause campaigns  
+- [ ] Only `active` pricing used for live channels  
+- [ ] Internal Pilot Verified before general dealer enable  
 - [ ] On-call owner named  
 
-## Explicit non-goals for this checklist
+## Explicit non-goals
 
 - Automatic production deploy  
-- Bulk promotional campaigns during verification  
-- Claiming PASS for live providers from mock/load harness alone  
-- Enabling unrestricted campaigns  
+- Promotional blasts during verification  
+- Requiring Razorpay wallet keys for communications launch  

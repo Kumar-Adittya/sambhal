@@ -19,11 +19,28 @@ Subscriptions and the communication wallet are separate.
 
 A zero balance leaves the recipient `queued` and stops the batch. Nothing is marked delivered.
 
-## Admin adjustments
+## Admin-managed communication credits (current launch model)
 
-Super admins adjust a wallet from `/admin/billing` or `POST /api/admin/communications/wallet`. The reason is stored on the ledger and in `privacy_audit_logs`. Dealers cannot credit themselves.
+Self-serve Razorpay wallet top-up is **deferred**. Dealers cannot recharge the communication wallet themselves.
 
-Razorpay is not wired to wallet top-ups. Subscription checkout is unchanged.
+- Super admins allocate credits from `/admin/communications-wallet` or `POST /api/admin/communications/wallet`.
+- Every adjustment creates an immutable `wallet_transactions` row inside a DB transaction (`FOR UPDATE` on the wallet).
+- Idempotency keys prevent duplicate submissions.
+- Actor user id, reason, optional reference id, previous balance, and resulting balance are audited (`privacy_audit_logs`).
+- Negative balances are rejected.
+- Dealers cannot `POST` balance changes (`GET /api/communications/wallet` is read-only; dealer `POST` → 403).
+- **Admin credits are not payment receipts and do not create GST invoices.** They are operational communication credits, distinct from cash received via Razorpay subscription checkout.
+
+### Reactivating Razorpay wallet top-up later
+
+Keep `src/lib/communications/wallet-topup.ts`, `/api/communications/wallet/topup`, and `WalletTopupForm` in place. Set:
+
+```bash
+COMMUNICATIONS_WALLET_TOPUP_ENABLED=1
+NEXT_PUBLIC_COMMUNICATIONS_WALLET_TOPUP_ENABLED=1
+```
+
+Historical `communication_wallet_payments` rows are preserved. SaaS subscription Razorpay checkout is unaffected and continues to use `/api/billing/*`.
 
 ## Reporting money
 

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isCommunicationsWalletTopupEnabled } from "@/lib/communications/env";
 import {
   createWalletTopupOrder,
   verifyAndCreditWalletTopup,
@@ -6,10 +7,29 @@ import {
 import { ensureSeeded } from "@/lib/db";
 import { getApiDealerContext } from "@/lib/session";
 
+const ADMIN_MANAGED_MESSAGE =
+  "Communication credit recharge is currently managed by Sambhal Admin. Please contact your account administrator to request additional credits.";
+
+/**
+ * Dealer Razorpay wallet top-up. Disabled by default
+ * (COMMUNICATIONS_WALLET_TOPUP_ENABLED). Code retained for reactivation.
+ */
 export async function POST(request: Request) {
   await ensureSeeded();
   const ctx = await getApiDealerContext();
   if (!ctx.ok) return ctx.response;
+
+  if (!isCommunicationsWalletTopupEnabled()) {
+    return NextResponse.json(
+      {
+        error: "wallet_topup_disabled",
+        message: ADMIN_MANAGED_MESSAGE,
+        admin_managed: true,
+      },
+      { status: 403 },
+    );
+  }
+
   const body = (await request.json().catch(() => null)) as {
     action?: string;
     amount_inr?: number;

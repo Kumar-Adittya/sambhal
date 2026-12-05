@@ -5,12 +5,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRouter } from "next/navigation";
+import { isCommunicationsWalletTopupEnabledClient } from "@/lib/communications/wallet-topup-client";
 
 declare global {
   interface Window {
     Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
   }
 }
+
+const ADMIN_MANAGED_MESSAGE =
+  "Communication credit recharge is currently managed by Sambhal Admin. Please contact your account administrator to request additional credits.";
 
 async function loadRazorpay() {
   if (window.Razorpay) return true;
@@ -24,12 +28,31 @@ async function loadRazorpay() {
   return Boolean(window.Razorpay);
 }
 
+/** Shown when dealer self-serve Razorpay top-up is deferred. */
+export function AdminManagedCreditsNotice() {
+  return (
+    <div className="rounded-md border border-[var(--border)] bg-[var(--muted)]/40 p-3 text-sm">
+      <p className="font-medium text-[var(--foreground)]">Credits managed by Sambhal Admin</p>
+      <p className="mt-1 text-[var(--muted-foreground)]">{ADMIN_MANAGED_MESSAGE}</p>
+    </div>
+  );
+}
+
+/**
+ * Razorpay Checkout for wallet top-up. Isolated for future reactivation via
+ * COMMUNICATIONS_WALLET_TOPUP_ENABLED=1. Default UI is admin-managed notice.
+ */
 export function WalletTopupForm() {
+  const enabled = isCommunicationsWalletTopupEnabledClient();
   const router = useRouter();
   const [amount, setAmount] = useState("500");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
+
+  if (!enabled) {
+    return <AdminManagedCreditsNotice />;
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -42,38 +65,19 @@ export function WalletTopupForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ amount_inr: Number(amount) }),
       });
-      const created = await createRes.json().catch(() => ({}));
+      const created = await createRes.json();
       if (!createRes.ok) {
-        setError(typeof created.error === "string" ? created.error : "Could not start top-up");
+        setError(created.message || created.error || "Could not create order");
         return;
       }
-
       if (created.demo) {
-        const verifyRes = await fetch("/api/communications/wallet/topup", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "verify",
-            order_id: created.order_id,
-            payment_id: `pay_demo_${Date.now()}`,
-            signature: "demo",
-          }),
-        });
-        // Demo verify may fail signature — show guidance instead of fake success.
-        if (!verifyRes.ok) {
-          setOk(
-            `Demo order ${created.order_id} created for ₹${amount}. Configure Razorpay keys for live checkout, or ask admin to credit the wallet.`,
-          );
-          return;
-        }
-        setOk(`Wallet credited (demo).`);
+        setOk("Demo order created. Use admin credits in non-demo environments.");
         router.refresh();
         return;
       }
-
       await loadRazorpay();
-      if (!window.Razorpay || !created.key_id) {
-        setError("Razorpay checkout is unavailable");
+      if (!window.Razorpay) {
+        setError("Razorpay Checkout failed to load");
         return;
       }
       const rzp = new window.Razorpay({
@@ -81,7 +85,7 @@ export function WalletTopupForm() {
         amount: created.amount_paise,
         currency: created.currency || "INR",
         order_id: created.order_id,
-        name: "Sambhal credits",
+        name: "Sambhaal",
         description: "Communication wallet top-up",
         handler: async (response: {
           razorpay_order_id: string;
@@ -98,18 +102,18 @@ export function WalletTopupForm() {
               signature: response.razorpay_signature,
             }),
           });
-          const verified = await verifyRes.json().catch(() => ({}));
+          const verified = await verifyRes.json();
           if (!verifyRes.ok) {
-            setError(typeof verified.error === "string" ? verified.error : "Payment verify failed");
+            setError(verified.error || "Payment verification failed");
             return;
           }
-          setOk("Wallet credited successfully.");
+          setOk("Wallet credited.");
           router.refresh();
         },
       });
       rzp.open();
-    } catch {
-      setError("Network error");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Top-up failed");
     } finally {
       setPending(false);
     }
@@ -123,20 +127,16 @@ export function WalletTopupForm() {
           id="topup_amount"
           type="number"
           min={100}
-          step={100}
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
           required
         />
       </div>
-      <Button type="submit" disabled={pending}>
-        {pending ? "Starting…" : "Add credits"}
-      </Button>
       {error && <p className="text-sm text-destructive">{error}</p>}
-      {ok && <p className="text-sm text-success">{ok}</p>}
-      <p className="text-xs text-[var(--muted-foreground)]">
-        Payment success is confirmed on the server. Frontend success alone never credits the wallet.
-      </p>
+      {ok && <p className="text-sm text-[var(--primary)]">{ok}</p>}
+      <Button type="submit" disabled={pending}>
+        {pending ? "Starting…" : "Pay with Razorpay"}
+      </Button>
     </form>
   );
 }

@@ -101,6 +101,9 @@ async function main() {
           detail: ses.detail.slice(0, 120),
         },
         razorpay_key: mask(Boolean(process.env.RAZORPAY_KEY_ID?.trim())),
+        wallet_topup_enabled: process.env.COMMUNICATIONS_WALLET_TOPUP_ENABLED || "0",
+        wallet_topup_note:
+          "Dealer Razorpay wallet top-up is deferred; admin-managed credits are the launch path.",
         embedded_signup_config: mask(
           Boolean(process.env.WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID?.trim()),
         ),

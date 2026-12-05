@@ -43,6 +43,16 @@ export function channelEnabled(channel: "sms" | "email" | "whatsapp") {
   return raw.split(",").map((s) => s.trim()).includes(channel);
 }
 
+/**
+ * Dealer self-serve Razorpay wallet top-up. Default OFF so launch can use
+ * admin-managed credits. Set COMMUNICATIONS_WALLET_TOPUP_ENABLED=1 to reactivate.
+ * Does not affect SaaS subscription Razorpay checkout.
+ */
+export function isCommunicationsWalletTopupEnabled() {
+  const raw = process.env.COMMUNICATIONS_WALLET_TOPUP_ENABLED?.trim().toLowerCase();
+  return raw === "1" || raw === "true" || raw === "yes" || raw === "on";
+}
+
 export function validateCommunicationsEnvironment(input?: {
   channels?: Array<"sms" | "email" | "whatsapp">;
 }): {
@@ -157,19 +167,21 @@ export function validateCommunicationsEnvironment(input?: {
     );
   }
 
-  if (present("RAZORPAY_KEY_ID") || present("RAZORPAY_KEY_SECRET")) {
+  // Razorpay wallet top-up is deferred; only validate when explicitly re-enabled.
+  // SaaS subscription checkout uses the same keys via billing env, not this gate.
+  if (isCommunicationsWalletTopupEnabled()) {
     checks.push(
       {
         name: "RAZORPAY_KEY_ID",
         present: present("RAZORPAY_KEY_ID"),
         required: production,
-        note: "Required when wallet top-up is enabled.",
+        note: "Required when COMMUNICATIONS_WALLET_TOPUP_ENABLED=1.",
       },
       {
         name: "RAZORPAY_KEY_SECRET",
         present: present("RAZORPAY_KEY_SECRET"),
         required: production,
-        note: "Required when wallet top-up is enabled.",
+        note: "Required when COMMUNICATIONS_WALLET_TOPUP_ENABLED=1.",
       },
       {
         name: "RAZORPAY_WEBHOOK_SECRET",
@@ -177,7 +189,7 @@ export function validateCommunicationsEnvironment(input?: {
           present("RAZORPAY_WEBHOOK_SECRET") &&
           !isWeakSecret(process.env.RAZORPAY_WEBHOOK_SECRET),
         required: production,
-        note: "Webhook HMAC secret for wallet credits.",
+        note: "Webhook HMAC secret for wallet top-up credits.",
       },
     );
   }

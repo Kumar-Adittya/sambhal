@@ -42,7 +42,7 @@ Statuses: **PASS** | **FAIL** | **BLOCKED**
 | 3A SES verification | **BLOCKED** | Missing AWS identity/keys/allowlisted inbox |
 | 3B MSG91 verification | **BLOCKED** | Missing auth key, sender, DLT template, allowlisted MSISDN |
 | 3C WhatsApp verification | **BLOCKED** | Missing Meta app secret, WABA, template, allowlisted recipient |
-| 4 Razorpay test keys | **BLOCKED** | No `rzp_test_` keys; Checkout not run |
+| 4 Razorpay wallet top-up | **Deferred** | Removed from launch blockers; admin-managed credits; code retained behind flag |
 | 5 Internal pilot | **BLOCKED** | Requires ≥1 Live Provider Verified channel |
 | 6 Final report update | **PASS** | This document + readiness/checklist/dependencies updated honestly |
 
@@ -52,10 +52,12 @@ Statuses: **PASS** | **FAIL** | **BLOCKED**
 
 | Check | Result |
 |---|---|
-| `npm run test:communications` | 21/21 |
+| `npm run test:communications` | 25/25 (incl. admin credits + top-up disabled) |
+| `npm run test:billing` | 23/23 (subscriptions intact) |
 | 10k mock load | 10,000 accepted; wallet debit 0 |
 | Kill switches / allowlist / webhook unit security | PASS |
-| Typecheck | clean (prior baseline) |
+| Typecheck | clean |
+| Production build | Compiled + static generation OK (`.next/BUILD_ID` present) |
 
 ---
 
@@ -65,14 +67,15 @@ Statuses: **PASS** | **FAIL** | **BLOCKED**
 2. Secret manager populated from `.env.staging.example`  
 3. Staging Postgres + backup + `npm run migrate` (022)  
 4. Dispatch cron with `COMM_DISPATCH_SECRET`  
-5. Vendor webhook registrations (SES/MSG91/Meta/Razorpay)  
+5. Vendor webhook registrations (SES/MSG91/Meta; Razorpay only if SaaS checkout needs it)  
 6. AWS SES verified sender + IAM  
 7. MSG91 + DLT-approved template / sender  
 8. Meta app + dealer WABA + approved test template  
-9. Razorpay **test** key pair + webhook secret  
+9. ~~Razorpay wallet test keys~~ **Deferred** (admin credits for launch)  
 10. Authorized internal email + phone allowlist  
 11. Active `provider_pricing` rows for enabled channels  
 12. One designated internal dealer account for pilot  
+13. Super-admin process to issue communication credits
 
 ---
 

@@ -279,23 +279,41 @@ export default async function CampaignsPage({
         <div className="grid gap-4 lg:grid-cols-3">
           <Card>
             <CardHeader>
-              <CardTitle>Prepaid wallet</CardTitle>
+              <CardTitle>Communication credits</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
               <p className="text-3xl font-semibold">
                 {formatPaise(communication.wallet.balancePaise)}
               </p>
+              {communication.wallet.lowBalance && (
+                <p className="text-destructive">
+                  Low credit alert — balance is below{" "}
+                  {formatPaise(communication.wallet.lowBalancePaise)}. Contact Sambhal Admin for
+                  more credits.
+                </p>
+              )}
               <p className="text-[var(--muted-foreground)]">
-                Subscription pays for platform features. This wallet pays for accepted SMS, email,
-                and WhatsApp messages. Low-balance mark:{" "}
-                {formatPaise(communication.wallet.lowBalancePaise)}.
+                Subscription pays for platform features. These prepaid credits pay for accepted SMS,
+                email, and WhatsApp messages. Admin-issued credits are not payment receipts or GST
+                invoices.
               </p>
-              <p>
-                Spent on communications: {formatPaise(communication.spentPaise)}
-              </p>
+              <ul className="space-y-1 text-[var(--muted-foreground)]">
+                <li>
+                  Credits issued:{" "}
+                  {formatPaise(communication.walletExtras?.creditsIssuedPaise ?? 0)}
+                </li>
+                <li>
+                  Campaign spending:{" "}
+                  {formatPaise(
+                    communication.walletExtras?.campaignSpendPaise ?? communication.spentPaise,
+                  )}
+                </li>
+                <li>Settled usage: {formatPaise(communication.spentPaise)}</li>
+              </ul>
               <Link href="/portal/billing" className="text-[var(--primary)] underline">
                 Open billing for plan changes
               </Link>
+              {/* Razorpay Checkout retained behind COMMUNICATIONS_WALLET_TOPUP_ENABLED */}
               <WalletTopupForm />
             </CardContent>
           </Card>
@@ -303,7 +321,34 @@ export default async function CampaignsPage({
             <CardHeader>
               <CardTitle>Credit ledger</CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-6">
+              {(communication.walletExtras?.campaignSpend?.length ?? 0) > 0 && (
+                <div>
+                  <h3 className="mb-2 text-sm font-medium">Campaign-wise spending</h3>
+                  <div className="table-wrap">
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Campaign</th>
+                          <th>Channel</th>
+                          <th>Spent</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {communication.walletExtras!.campaignSpend.map((row) => (
+                          <tr key={row.campaign_id}>
+                            <td className="text-sm">{row.campaign_name || row.campaign_id}</td>
+                            <td>
+                              <Badge>{row.channel || "—"}</Badge>
+                            </td>
+                            <td>{formatPaise(Number(row.spent_paise))}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
               {communication.transactions.length === 0 ? (
                 <p className="text-sm text-[var(--muted-foreground)]">No wallet transactions yet.</p>
               ) : (

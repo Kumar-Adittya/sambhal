@@ -14,7 +14,7 @@ Status words: Not started, In progress, Blocked, Implemented, Tested, Verified, 
 | 5 | Email | High | Development verified | SES SDK wired; live identity BLOCKED |
 | 6 | WhatsApp Meta | High | Development verified | Embedded Signup scaffold; Meta App Review BLOCKED |
 | 7 | Queue and scheduler | Critical | Complete | SQL batches + dispatch secret + kill switches |
-| 8 | Wallet and billing | Critical | Tested | Mock never bills; Razorpay top-up code ready; live keys BLOCKED |
+| 8 | Wallet and billing | Critical | Tested | Admin-managed credits; Razorpay top-up deferred; SaaS Razorpay preserved |
 | 9 | Analytics | Medium | Tested | Overview + CSV |
 | 10 | Compliance and security | Critical | Tested | Prod WA signatures; allowlist/batch; env startup gate |
 | 11 | Marketing automation | Medium | Implemented | Welcome journey foundation only |
