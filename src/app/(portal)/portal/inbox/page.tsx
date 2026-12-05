@@ -1,16 +1,19 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
-import { matchesQuery, paginate, parsePage, spGet, buildQuery } from "@/lib/list-query";
+import { ListFilters } from "@/components/portal/list-toolbar";
+import { matchesQuery, spGet } from "@/lib/list-query";
 import { getDealerContext } from "@/lib/session";
 import {
+  getBrochures,
   getConversationMessages,
   getConversations,
   getQuickReplies,
+  getQuotations,
 } from "@/lib/queries";
-import { ensureSeeded, sqlOne } from "@/lib/db";
+import { ensureSeeded, sql, sqlOne } from "@/lib/db";
+import { ensureInboxDemoData } from "@/lib/inbox-demo";
 import { formatDateTime } from "@/lib/utils";
 import { InboxClient } from "./inbox-client";
+import { ThreadsPanel } from "./threads-panel";
 import Link from "next/link";
 
 export default async function InboxPage({
@@ -23,12 +26,68 @@ export default async function InboxPage({
   const q = spGet(sp, "q");
   const filter = spGet(sp, "filter", "all");
   const status = spGet(sp, "status", "all");
-  const { page, pageSize } = parsePage(sp, 8);
   const { account, user } = await getDealerContext();
-  const [conversations, quickReplies] = await Promise.all([
+
+  await ensureInboxDemoData(account.id);
+
+  const [conversations, quickReplies, brochures, quotationsRaw] = await Promise.all([
     getConversations(account.id),
     getQuickReplies(account.id),
+    getBrochures(account.id),
+    getQuotations(account.id),
   ]);
+
+  const listingIds = [
+    ...new Set(
+      [
+        ...quotationsRaw.map((row) => row.listing_id),
+        ...brochures.map((b) => b.listing_id),
+      ].filter(Boolean) as string[],
+    ),
+  ];
+  const listingMeta =
+    listingIds.length > 0
+      ? await sql<{
+          id: string;
+          title: string;
+          locality: string | null;
+          city: string | null;
+          property_type: string | null;
+          area: number | null;
+          price: number | null;
+        }>(
+          `select id, title, locality, city, property_type, area, price
+           from listings where account_id=$1 and id = any($2::uuid[])`,
+          [account.id, listingIds],
+        )
+      : [];
+  const metaById = new Map(listingMeta.map((l) => [l.id, l]));
+  const brochureOptions = brochures.map((b) => {
+    const meta = b.listing_id ? metaById.get(b.listing_id) : undefined;
+    return {
+      id: b.id,
+      public_token: b.public_token,
+      listing_title: b.listing_title || meta?.title || null,
+      locality: meta?.locality ?? null,
+      city: meta?.city ?? null,
+      property_type: meta?.property_type ?? null,
+      area: meta?.area ?? null,
+      price: meta?.price ?? null,
+      generated_at: b.generated_at ?? null,
+    };
+  });
+  const quotations = quotationsRaw.slice(0, 30).map((row) => {
+    const meta = row.listing_id ? metaById.get(row.listing_id) : undefined;
+    return {
+      id: row.id,
+      quotation_number: row.quotation_number,
+      total: row.total,
+      listing_title: meta?.title || null,
+      locality: meta?.locality ?? null,
+      status: row.status,
+      created_at: row.created_at,
+    };
+  });
 
   const filtered = conversations.filter((conv) => {
     const inbox = conv.inbox_status || conv.status;
@@ -42,12 +101,9 @@ export default async function InboxPage({
       q,
     );
   });
-  const pageData = paginate(filtered, page, pageSize);
 
   const activeId =
-    (c && filtered.some((conv) => conv.id === c) && c) ||
-    pageData.rows[0]?.id ||
-    filtered[0]?.id;
+    (c && filtered.some((conv) => conv.id === c) && c) || filtered[0]?.id;
   const messages = activeId
     ? await getConversationMessages(account.id, activeId)
     : [];
@@ -72,7 +128,7 @@ export default async function InboxPage({
     propertyTitle = leadListing?.title || null;
   }
 
-  const unreadTotal = conversations.reduce((n, c) => n + (c.unread_count || 0), 0);
+  const unreadTotal = conversations.reduce((n, conv) => n + (conv.unread_count || 0), 0);
 
   return (
     <div className="space-y-6 animate-rise">
@@ -80,7 +136,7 @@ export default async function InboxPage({
         <div>
           <h1 className="font-display text-3xl text-[var(--foreground)]">WhatsApp inbox</h1>
           <p className="text-[var(--muted-foreground)]">
-            Real-time threads (8s refresh), delivery status, notes, and labels.{" "}
+            Real-time threads (8s refresh), delivery status, and notes.{" "}
             {filtered.length} matching · {unreadTotal} unread.
           </p>
         </div>
@@ -95,7 +151,7 @@ export default async function InboxPage({
       <ListFilters
         action="/portal/inbox"
         searchParams={sp}
-        searchPlaceholder="Search name, WhatsApp id, labels, status"
+        searchPlaceholder="Search name, WhatsApp id, status"
         filters={[
           {
             name: "filter",
@@ -134,50 +190,12 @@ export default async function InboxPage({
             <CardHeader>
               <CardTitle>Threads</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3 p-2 pt-0">
-              <div className="space-y-1">
-                {pageData.rows.map((conv) => (
-                  <a
-                    key={conv.id}
-                    href={`/portal/inbox${buildQuery(sp, { c: conv.id, page })}`}
-                    className={`block rounded-lg px-3 py-2 text-sm ${
-                      conv.id === activeId
-                        ? "bg-[var(--brand-soft)] text-[var(--primary)]"
-                        : "hover:bg-[var(--muted)]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="truncate font-medium">
-                        {conv.customer_name || conv.wa_id}
-                      </p>
-                      {conv.unread_count > 0 && (
-                        <Badge tone="hot">{conv.unread_count}</Badge>
-                      )}
-                    </div>
-                    <p className="text-xs text-[var(--muted-foreground)]">
-                      {conv.inbox_status || conv.status}
-                      {conv.follow_up_required ? " · follow-up" : ""} ·{" "}
-                      {formatDateTime(conv.last_message_at)}
-                    </p>
-                    {(conv.labels || []).length > 0 && (
-                      <p className="truncate text-[10px] text-[var(--muted-foreground)]">
-                        {(conv.labels || []).join(", ")}
-                      </p>
-                    )}
-                  </a>
-                ))}
-              </div>
-              <div className="px-2 pb-2">
-                <ListPagination
-                  pathname="/portal/inbox"
-                  searchParams={sp}
-                  page={pageData.page}
-                  totalPages={pageData.totalPages}
-                  total={pageData.total}
-                  from={pageData.from}
-                  to={pageData.to}
-                />
-              </div>
+            <CardContent className="space-y-0 p-2 pt-0">
+              <ThreadsPanel
+                conversations={filtered}
+                activeId={activeId}
+                searchParams={sp}
+              />
             </CardContent>
           </Card>
 
@@ -202,8 +220,10 @@ export default async function InboxPage({
                   quickReplies={quickReplies}
                   status={active?.status || "bot"}
                   inboxStatus={active?.inbox_status}
-                  labels={active?.labels}
                   followUpRequired={active?.follow_up_required}
+                  accountSlug={account.slug}
+                  brochures={brochureOptions}
+                  quotations={quotations}
                 />
               ) : (
                 <p className="text-sm text-[var(--muted-foreground)]">Select a thread.</p>

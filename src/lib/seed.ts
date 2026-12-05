@@ -344,6 +344,7 @@ export async function seedDemoData() {
       [quotation.id, listings[0].price * 0.97, listings[0].price * 0.97 * 0.05],
     );
 
+    // Inbox demo threads (topped up to 10 via ensureInboxDemoData on /portal/inbox).
     const [conv] = await sql<{ id: string }>(
       `insert into conversations (account_id, wa_id, customer_name, status, unread_count, property_context_id, last_message_at)
        values ($1,'910000030004','Rohit Malhotra','bot',2,$2, now())
@@ -362,9 +363,16 @@ export async function seedDemoData() {
     await sql(
       `insert into quick_replies (account_id, title, body) values
        ($1,'Share brochure','Sharing the property brochure and WhatsApp enquiry link.'),
-       ($1,'Offer visit','I can schedule a site visit tomorrow between 4–7 pm. Which slot works?')`,
+       ($1,'Offer visit','I can schedule a site visit tomorrow between 4–7 pm. Which slot works?'),
+       ($1,'Share quotation','Here is the quotation summary for this property. Reply if you want adjustments.'),
+       ($1,'Budget qualify','Thanks for reaching out. What budget and BHK are you looking at, and preferred locality?'),
+       ($1,'Payment plan','Typical payment is 30% on booking and balance on possession.'),
+       ($1,'Follow-up tomorrow','Shall I follow up tomorrow with 2–3 matching options in your budget?')`,
       [accountId],
     );
+
+    const { ensureInboxDemoData } = await import("./inbox-demo");
+    await ensureInboxDemoData(accountId);
 
     const { ensureStandardAutomationRules, seedDemoAutomationLogs } = await import(
       "./automation-install"
