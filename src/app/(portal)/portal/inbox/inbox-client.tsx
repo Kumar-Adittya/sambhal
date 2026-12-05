@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   Bot,
@@ -14,8 +14,15 @@ import {
   Paperclip,
   Send,
   UserRound,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  INBOX_ATTACHMENT_ACCEPT,
+  INBOX_ATTACHMENT_MAX_BYTES,
+  isImageAttachmentType,
+  isPdfAttachmentType,
+} from "@/lib/inbox/attachments";
 import { formatDateTime, formatInr } from "@/lib/utils";
 import {
   BrochuresModal,
@@ -26,6 +33,13 @@ import {
   type QuickReply,
 } from "./inbox-compose-modals";
 import { LeadDetailsModal } from "./inbox-lead-modal";
+
+type PendingAttachment = {
+  url: string;
+  type: string;
+  name: string;
+  size: number;
+};
 
 type Message = {
   id: string;
@@ -121,6 +135,9 @@ export function InboxClient({
   const [leadOpen, setLeadOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
+  const [attachment, setAttachment] = useState<PendingAttachment | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const t = setInterval(() => router.refresh(), 8000);
@@ -138,6 +155,9 @@ export function InboxClient({
     setLeadOpen(false);
     setMoreOpen(false);
     setNoteOpen(false);
+    setAttachment(null);
+    setUploading(false);
+    if (fileInputRef.current) fileInputRef.current.value = "";
   }, [conversationId]);
 
   const composedExtras = useMemo(() => {
@@ -209,6 +229,8 @@ export function InboxClient({
         setSelectedTemplates([]);
         setSelectedBrochures([]);
         setSelectedQuotations([]);
+        setAttachment(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
       }
       if (action === "note") {
         setNote("");
@@ -220,16 +242,60 @@ export function InboxClient({
     }
   }
 
+  async function onPickAttachment(file: File | null) {
+    if (!file) return;
+    setLastError(null);
+    if (file.size > INBOX_ATTACHMENT_MAX_BYTES) {
+      setLastError(`File must be under ${Math.round(INBOX_ATTACHMENT_MAX_BYTES / (1024 * 1024))}MB.`);
+      return;
+    }
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/inbox/upload", { method: "POST", body: fd });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        url?: string;
+        type?: string;
+        name?: string;
+        size?: number;
+      };
+      if (!res.ok || !data.ok || !data.url || !data.type) {
+        setLastError(data.error || "Upload failed");
+        return;
+      }
+      setAttachment({
+        url: data.url,
+        type: data.type,
+        name: data.name || file.name,
+        size: data.size || file.size,
+      });
+    } catch {
+      setLastError("Upload failed");
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
   async function sendComposed() {
     const body = [text.trim(), composedExtras].filter(Boolean).join("\n\n").trim();
-    if (!body) return;
+    if (!body && !attachment) return;
     const firstBrochure = brochures.find((b) => selectedBrochures.includes(b.id));
     await act("reply", {
-      body,
-      attachment_url: firstBrochure
-        ? `${siteOrigin()}/site/${accountSlug}/brochure/${firstBrochure.public_token}`
-        : undefined,
-      attachment_type: firstBrochure ? "brochure" : undefined,
+      body: body || undefined,
+      attachment_url: attachment?.url
+        ? attachment.url
+        : firstBrochure
+          ? `${siteOrigin()}/site/${accountSlug}/brochure/${firstBrochure.public_token}`
+          : undefined,
+      attachment_type: attachment?.type
+        ? attachment.type
+        : firstBrochure
+          ? "brochure"
+          : undefined,
     });
   }
 
@@ -410,12 +476,37 @@ export function InboxClient({
                 Internal note
               </p>
             )}
-            <p className="whitespace-pre-wrap leading-relaxed">{m.body}</p>
-            {m.attachment_url && (
-              <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">
-                Attachment ({m.attachment_type || "file"}): {m.attachment_url}
-              </p>
-            )}
+            {m.attachment_url && isImageAttachmentType(m.attachment_type) ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={m.attachment_url}
+                alt="Attachment"
+                className="mb-2 max-h-48 w-auto max-w-full rounded-lg border border-[var(--border)] object-contain"
+              />
+            ) : null}
+            {m.attachment_url &&
+            (isPdfAttachmentType(m.attachment_type) ||
+              m.attachment_type === "brochure" ||
+              (!isImageAttachmentType(m.attachment_type) && m.attachment_type)) ? (
+              <a
+                href={m.attachment_url}
+                target="_blank"
+                rel="noreferrer"
+                className="mb-2 inline-flex max-w-full items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 py-1.5 text-xs font-medium text-[var(--primary)] hover:underline"
+              >
+                <FileText className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  {m.attachment_type === "brochure"
+                    ? "Brochure"
+                    : isPdfAttachmentType(m.attachment_type)
+                      ? "PDF attachment"
+                      : "Attachment"}
+                </span>
+              </a>
+            ) : null}
+            {m.body && !(m.body.startsWith("Attachment:") && m.attachment_url) ? (
+              <p className="whitespace-pre-wrap leading-relaxed">{m.body}</p>
+            ) : null}
             <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">
               {formatDateTime(m.created_at)}
               {m.is_automated ? " · bot" : ""}
@@ -538,6 +629,37 @@ export function InboxClient({
             </div>
           ) : null}
 
+          {attachment ? (
+            <div className="flex items-center gap-2 rounded-md border border-dashed border-[var(--border)] bg-[var(--muted)]/30 px-2 py-1.5">
+              {isImageAttachmentType(attachment.type) ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={attachment.url}
+                  alt=""
+                  className="h-10 w-10 shrink-0 rounded object-cover"
+                />
+              ) : (
+                <FileText className="h-5 w-5 shrink-0 text-[var(--primary)]" />
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-medium text-[var(--foreground)]">
+                  {attachment.name}
+                </p>
+                <p className="text-[10px] text-[var(--muted-foreground)]">
+                  {(attachment.size / 1024).toFixed(0)} KB · ready to send
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Remove attachment"
+                className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
+                onClick={() => setAttachment(null)}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : null}
+
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -547,10 +669,27 @@ export function InboxClient({
           />
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="inline-flex items-center gap-1 text-[11px] text-[var(--muted-foreground)]">
-              <Paperclip className="h-3 w-3" />
-              Review before sending
-            </p>
+            <div className="flex items-center gap-1.5">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={INBOX_ATTACHMENT_ACCEPT}
+                className="hidden"
+                onChange={(e) => void onPickAttachment(e.target.files?.[0] || null)}
+              />
+              <button
+                type="button"
+                disabled={pending || uploading}
+                aria-label="Attach PDF or image"
+                title="Attach PDF or image"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-2.5 text-[11px] font-medium text-[var(--foreground)] hover:bg-[var(--muted)] disabled:opacity-50"
+              >
+                <Paperclip className="h-3.5 w-3.5" />
+                {uploading ? "Uploading…" : "Attach"}
+              </button>
+              <p className="text-[11px] text-[var(--muted-foreground)]">PDF or images</p>
+            </div>
             <div className="flex flex-wrap gap-1.5">
               <Button
                 type="button"
@@ -570,7 +709,7 @@ export function InboxClient({
               <Button
                 size="sm"
                 variant="outline"
-                disabled={pending || (!text.trim() && !composedExtras)}
+                disabled={pending || uploading || (!text.trim() && !composedExtras && !attachment)}
                 onClick={() => void sendComposed()}
               >
                 Send

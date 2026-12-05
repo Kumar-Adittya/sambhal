@@ -2,7 +2,14 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { getApiDealerContext } from "@/lib/session";
-import { sendWhatsAppText } from "@/lib/whatsapp/cloud-api";
+import {
+  attachmentFileNameFromUrl,
+  isAllowedInboxAttachment,
+  isImageAttachmentType,
+  isPdfAttachmentType,
+  normalizeAttachmentMime,
+} from "@/lib/inbox/attachments";
+import { sendWhatsAppMedia, sendWhatsAppText } from "@/lib/whatsapp/cloud-api";
 import { releaseToBot, takeOverConversation } from "@/lib/whatsapp/handover";
 import { assignConversation } from "@/lib/whatsapp/agent-routing";
 
@@ -229,13 +236,63 @@ export async function PATCH(request: Request) {
     );
     revalidatePath("/portal/inbox");
     return NextResponse.json({ ok: send.ok, delivery_status: send.delivery_status });
-  } else if (body.action === "reply" && body.body) {
-    const send = await sendWhatsAppText({
-      accountId: account.id,
-      toWaId: conv.wa_id,
-      body: String(body.body),
-      forceDemo: account.is_demo,
-    });
+  } else if (body.action === "reply") {
+    const textBody = String(body.body || "").trim();
+    const attachmentUrl = body.attachment_url ? String(body.attachment_url) : "";
+    const attachmentTypeRaw = body.attachment_type ? String(body.attachment_type) : "";
+    const fileAttachment =
+      attachmentUrl &&
+      attachmentTypeRaw !== "brochure" &&
+      (isAllowedInboxAttachment(attachmentTypeRaw) ||
+        isImageAttachmentType(attachmentTypeRaw) ||
+        isPdfAttachmentType(attachmentTypeRaw) ||
+        attachmentUrl.startsWith("data:"));
+
+    if (!textBody && !attachmentUrl) {
+      return NextResponse.json({ error: "body_or_attachment_required" }, { status: 400 });
+    }
+
+    const mime =
+      normalizeAttachmentMime(attachmentTypeRaw) ||
+      (attachmentUrl.startsWith("data:")
+        ? normalizeAttachmentMime(/^data:([^;]+)/i.exec(attachmentUrl)?.[1] || "")
+        : null);
+
+    let send;
+    if (fileAttachment && mime) {
+      send = await sendWhatsAppMedia({
+        accountId: account.id,
+        toWaId: conv.wa_id,
+        attachmentUrl,
+        attachmentType: mime,
+        caption: textBody || null,
+        fileName: attachmentFileNameFromUrl(attachmentUrl, "attachment"),
+        forceDemo: account.is_demo,
+      });
+      // Also send caption as text when Meta media caption is empty and user typed more —
+      // media call already includes caption when present.
+    } else if (textBody) {
+      send = await sendWhatsAppText({
+        accountId: account.id,
+        toWaId: conv.wa_id,
+        body: textBody,
+        forceDemo: account.is_demo,
+      });
+    } else {
+      // brochure / link-only attachment: send the body (may be empty) as text with stored URL
+      send = await sendWhatsAppText({
+        accountId: account.id,
+        toWaId: conv.wa_id,
+        body: textBody || attachmentUrl,
+        forceDemo: account.is_demo,
+      });
+    }
+
+    const storedBody =
+      textBody ||
+      (fileAttachment
+        ? `Attachment: ${attachmentFileNameFromUrl(attachmentUrl, mime?.startsWith("image/") ? "image" : "document")}`
+        : attachmentUrl);
 
     await sql(
       `insert into conversation_messages
@@ -246,12 +303,12 @@ export async function PATCH(request: Request) {
       [
         body.conversation_id,
         account.id,
-        String(body.body),
+        storedBody,
         send.delivery_status,
         send.ok && "provider_message_id" in send ? send.provider_message_id : null,
         send.ok ? null : "error" in send ? send.error : null,
-        body.attachment_url || null,
-        body.attachment_type || null,
+        attachmentUrl || null,
+        fileAttachment && mime ? mime : attachmentTypeRaw || null,
       ],
     );
     await takeOverConversation({

@@ -414,6 +414,185 @@ export async function sendWhatsAppText(input: {
   }
 }
 
+function parseDataUrl(dataUrl: string): { mime: string; buffer: Buffer } | null {
+  const match = /^data:([^;]+);base64,(.+)$/i.exec(dataUrl.trim());
+  if (!match) return null;
+  try {
+    return { mime: match[1]!.toLowerCase(), buffer: Buffer.from(match[2]!, "base64") };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Send an image or PDF document via WhatsApp Cloud API.
+ * Demo: records demo_simulated. Live: uploads media then sends image/document.
+ */
+export async function sendWhatsAppMedia(input: {
+  accountId: string;
+  toWaId: string;
+  attachmentUrl: string;
+  attachmentType?: string | null;
+  caption?: string | null;
+  fileName?: string | null;
+  forceDemo?: boolean;
+}): Promise<WaSendResult> {
+  await ensureSeeded();
+  const normalized = input.toWaId.replace(/\D/g, "");
+  if (await isWaOptedOut(input.accountId, normalized)) {
+    return {
+      ok: false,
+      mode: "live",
+      delivery_status: "failed",
+      error: "recipient_opted_out",
+      simulated: false,
+    };
+  }
+
+  const wa = await sqlOne<{ mode: string | null; connection_status: string }>(
+    `select mode, connection_status from account_wa where account_id=$1`,
+    [input.accountId],
+  );
+  const creds = await getWaCredentialsServerOnly(input.accountId);
+  const live =
+    !input.forceDemo &&
+    wa?.mode === "live" &&
+    wa.connection_status === "connected" &&
+    Boolean(creds?.access_token && creds.phone_number_id);
+
+  const mime =
+    (input.attachmentType || "").toLowerCase() ||
+    parseDataUrl(input.attachmentUrl)?.mime ||
+    "application/octet-stream";
+  const isImage = mime.startsWith("image/");
+  const kind = isImage ? "image" : "document";
+  const preview = (input.caption || input.fileName || kind).slice(0, 180);
+
+  if (!live) {
+    await sql(
+      `insert into automation_execution_logs (account_id, status, detail, channel, message_preview)
+       values ($1,'simulated',$2,'whatsapp',$3)`,
+      [
+        input.accountId,
+        `DEMO WhatsApp ${kind} queued for ${normalized} (not delivered to Meta)`,
+        preview,
+      ],
+    );
+    return {
+      ok: true,
+      mode: "demo",
+      delivery_status: "demo_simulated",
+      provider_message_id: null,
+      simulated: true,
+    };
+  }
+
+  const version = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0";
+  const parsed = parseDataUrl(input.attachmentUrl);
+  if (!parsed) {
+    return {
+      ok: false,
+      mode: "live",
+      delivery_status: "failed",
+      error: "attachment_must_be_uploaded_data_url",
+      simulated: false,
+    };
+  }
+
+  try {
+    const form = new FormData();
+    form.append("messaging_product", "whatsapp");
+    form.append("type", parsed.mime);
+    form.append(
+      "file",
+      new Blob([new Uint8Array(parsed.buffer)], { type: parsed.mime }),
+      input.fileName || (isImage ? "image.jpg" : "document.pdf"),
+    );
+
+    const uploadRes = await fetch(
+      `https://graph.facebook.com/${version}/${creds!.phone_number_id}/media`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${creds!.access_token}` },
+        body: form,
+        signal: AbortSignal.timeout(60_000),
+      },
+    );
+    const uploadJson = (await uploadRes.json()) as { id?: string; error?: { message?: string } };
+    if (!uploadRes.ok || !uploadJson.id) {
+      return {
+        ok: false,
+        mode: "live",
+        delivery_status: "failed",
+        error: uploadJson.error?.message || `media_upload_http_${uploadRes.status}`,
+        simulated: false,
+      };
+    }
+
+    const payload = isImage
+      ? {
+          messaging_product: "whatsapp",
+          to: normalized,
+          type: "image",
+          image: {
+            id: uploadJson.id,
+            ...(input.caption?.trim() ? { caption: input.caption.trim() } : {}),
+          },
+        }
+      : {
+          messaging_product: "whatsapp",
+          to: normalized,
+          type: "document",
+          document: {
+            id: uploadJson.id,
+            filename: input.fileName || "document.pdf",
+            ...(input.caption?.trim() ? { caption: input.caption.trim() } : {}),
+          },
+        };
+
+    const res = await fetch(
+      `https://graph.facebook.com/${version}/${creds!.phone_number_id}/messages`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${creds!.access_token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(20_000),
+      },
+    );
+    const json = (await res.json()) as {
+      messages?: { id: string }[];
+      error?: { message?: string };
+    };
+    if (!res.ok) {
+      return {
+        ok: false,
+        mode: "live",
+        delivery_status: "failed",
+        error: json.error?.message || `HTTP ${res.status}`,
+        simulated: false,
+      };
+    }
+    return {
+      ok: true,
+      mode: "live",
+      delivery_status: "sent",
+      provider_message_id: json.messages?.[0]?.id ?? null,
+      simulated: false,
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      mode: "live",
+      delivery_status: "failed",
+      error: e instanceof Error ? e.message : "send_failed",
+      simulated: false,
+    };
+  }
+}
+
 export function verifyMetaWebhookChallenge(input: {
   mode: string | null;
   verifyToken: string | null;
