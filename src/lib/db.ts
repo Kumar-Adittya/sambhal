@@ -28,7 +28,7 @@ function createPool(): pg.Pool {
   return new pg.Pool({
     connectionString: databaseUrl,
     max: 5,
-    connectionTimeoutMillis: 20_000,
+    connectionTimeoutMillis: 8_000,
     ...(local ? {} : { ssl: { rejectUnauthorized: false } }),
   });
 }
@@ -36,22 +36,59 @@ function createPool(): pg.Pool {
 type GlobalDb = typeof globalThis & {
   __sambhalPglite?: Promise<PGlite>;
   __sambhalSeed?: Promise<void>;
+  /** Cached probe of DATABASE_URL — avoids retrying a dead remote on every query. */
+  __sambhalPgMode?: "unknown" | "up" | "down";
 };
 const g = globalThis as GlobalDb;
+
+/**
+ * True when we should talk to Postgres. If DATABASE_URL is set but unreachable
+ * (common after a bad temporary Supabase URL on Vercel), fall back to PGlite
+ * so demo login / marketing still work.
+ */
+async function usePostgres(): Promise<boolean> {
+  if (databaseUrl === "") return false;
+  if (g.__sambhalPgMode === "up") return true;
+  if (g.__sambhalPgMode === "down") return false;
+
+  try {
+    pool ??= createPool();
+    await pool.query("select 1");
+    g.__sambhalPgMode = "up";
+    return true;
+  } catch (error) {
+    g.__sambhalPgMode = "down";
+    console.error(
+      "[sambhal] DATABASE_URL unreachable — falling back to in-memory PGlite demo DB.",
+      error instanceof Error ? error.message : error,
+    );
+    try {
+      await pool?.end();
+    } catch {
+      // ignore
+    }
+    pool = undefined;
+    return false;
+  }
+}
+
+async function localDb(): Promise<PGlite> {
+  g.__sambhalPglite ??= startLocal().catch((error: unknown) => {
+    g.__sambhalPglite = undefined;
+    throw error;
+  });
+  return g.__sambhalPglite;
+}
 
 export async function sql<T = Record<string, unknown>>(
   text: string,
   params: unknown[] = [],
 ): Promise<T[]> {
-  if (databaseUrl !== "") {
+  if (await usePostgres()) {
     pool ??= createPool();
     return (await pool.query(text, params)).rows as T[];
   }
-  g.__sambhalPglite ??= startLocal().catch((error: unknown) => {
-    g.__sambhalPglite = undefined;
-    throw error;
-  });
-  const db = await g.__sambhalPglite;
+  const db = await localDb();
   return (await db.query<T>(text, params)).rows;
 }
 
@@ -73,7 +110,7 @@ type TxSql = {
  * Nested calls do not create savepoints — keep usage flat.
  */
 export async function withTransaction<T>(fn: (tx: TxSql) => Promise<T>): Promise<T> {
-  if (databaseUrl !== "") {
+  if (await usePostgres()) {
     pool ??= createPool();
     const client = await pool.connect();
     const txSql = async <R = Record<string, unknown>>(
