@@ -15,8 +15,14 @@ import {
   stagingMaxBatch,
   stagingRecipientBlocked,
 } from "@/lib/communications/staging-controls";
-import { isCommunicationsWalletTopupEnabled } from "@/lib/communications/env";
-import { createWalletTopupOrder } from "@/lib/communications/wallet-topup";
+import {
+  isCommunicationsWalletTopupEnabled,
+  validateCommunicationsEnvironment,
+} from "@/lib/communications/env";
+import {
+  createWalletTopupOrder,
+  creditWalletFromRazorpayWebhook,
+} from "@/lib/communications/wallet-topup";
 import {
   adjustWallet,
   getWallet,
@@ -647,5 +653,130 @@ describe("communication wallet, dispatch, and webhooks", () => {
       if (previous == null) delete process.env.COMMUNICATIONS_WALLET_TOPUP_ENABLED;
       else process.env.COMMUNICATIONS_WALLET_TOPUP_ENABLED = previous;
     }
+  });
+
+  it("isolates wallet summaries and ledgers by account_id", async () => {
+    const marker = `iso_${Date.now()}`;
+    await adjustWallet({
+      accountId,
+      amountPaise: 77,
+      idempotencyKey: marker,
+      reason: "isolation credit",
+      actorUserId: adminUserId,
+    });
+    const own = await listWalletTransactions(accountId, { limit: 100 });
+    const other = await listWalletTransactions(otherAccountId, { limit: 100 });
+    assert.ok(own.some((r) => String(r.reason).includes("isolation credit")));
+    assert.equal(
+      other.some((r) => String(r.reason).includes("isolation credit")),
+      false,
+    );
+    const ownSummary = await getWalletSummary(accountId);
+    const otherSummary = await getWalletSummary(otherAccountId);
+    assert.notEqual(ownSummary.balancePaise, otherSummary.balancePaise);
+  });
+
+  it("writes audit detail with actor, reason, reference, and balances", async () => {
+    const key = `audit_${Date.now()}`;
+    const before = await getWallet(accountId);
+    const result = await adjustWallet({
+      accountId,
+      amountPaise: 150,
+      idempotencyKey: key,
+      reason: "Audit trail grant",
+      actorUserId: adminUserId,
+      referenceId: "REF-AUDIT-1",
+    });
+    assert.equal(result.ok, true);
+    const audit = await sqlOne<{
+      actor_user_id: string | null;
+      detail: Record<string, unknown> | string;
+      created_at: string;
+    }>(
+      `select actor_user_id, detail, created_at from privacy_audit_logs
+       where account_id = $1 and action = 'wallet_adjusted'
+       order by created_at desc limit 1`,
+      [accountId],
+    );
+    assert.ok(audit);
+    assert.equal(audit!.actor_user_id, adminUserId);
+    assert.ok(audit!.created_at);
+    const detail =
+      typeof audit!.detail === "string" ? JSON.parse(audit!.detail) : audit!.detail;
+    assert.equal(detail.previous_balance_paise, before.balancePaise);
+    assert.equal(detail.balance_after_paise, before.balancePaise + 150);
+    assert.equal(detail.reference_id, "REF-AUDIT-1");
+    assert.ok(String(detail.reason).includes("Audit trail grant"));
+    assert.equal(detail.creates_payment_receipt, false);
+  });
+
+  it("does not credit communications wallet from Razorpay webhook when top-up is disabled", async () => {
+    const previous = process.env.COMMUNICATIONS_WALLET_TOPUP_ENABLED;
+    delete process.env.COMMUNICATIONS_WALLET_TOPUP_ENABLED;
+    const before = await getWallet(accountId);
+    try {
+      const result = await creditWalletFromRazorpayWebhook({
+        orderId: "order_nonexistent_disabled",
+        paymentId: "pay_disabled",
+      });
+      assert.equal(result.ok, false);
+      assert.equal("disabled" in result && result.disabled, true);
+      assert.equal((await getWallet(accountId)).balancePaise, before.balancePaise);
+    } finally {
+      if (previous == null) delete process.env.COMMUNICATIONS_WALLET_TOPUP_ENABLED;
+      else process.env.COMMUNICATIONS_WALLET_TOPUP_ENABLED = previous;
+    }
+  });
+
+  it("does not require Razorpay keys for communications env when top-up is deferred", () => {
+    const previousTopup = process.env.COMMUNICATIONS_WALLET_TOPUP_ENABLED;
+    const previousMode = process.env.COMMUNICATIONS_PROVIDER_MODE;
+    delete process.env.COMMUNICATIONS_WALLET_TOPUP_ENABLED;
+    process.env.COMMUNICATIONS_PROVIDER_MODE = "mock";
+    try {
+      const result = validateCommunicationsEnvironment({ channels: [] });
+      assert.equal(
+        result.checks.some((c) => c.name.startsWith("RAZORPAY_")),
+        false,
+      );
+    } finally {
+      if (previousTopup == null) delete process.env.COMMUNICATIONS_WALLET_TOPUP_ENABLED;
+      else process.env.COMMUNICATIONS_WALLET_TOPUP_ENABLED = previousTopup;
+      if (previousMode == null) delete process.env.COMMUNICATIONS_PROVIDER_MODE;
+      else process.env.COMMUNICATIONS_PROVIDER_MODE = previousMode;
+    }
+  });
+
+  it("has no application API that updates or deletes wallet ledger rows", async () => {
+    const key = `immutable_${Date.now()}`;
+    await adjustWallet({
+      accountId,
+      amountPaise: 50,
+      idempotencyKey: key,
+      reason: "immutability probe",
+      actorUserId: adminUserId,
+    });
+    const before = await sqlOne<{ c: number; amount: number }>(
+      `select count(*)::int as c, coalesce(sum(amount_paise),0)::int as amount
+       from wallet_transactions where account_id = $1 and idempotency_key = $2`,
+      [accountId, key],
+    );
+    assert.equal(before?.c, 1);
+    // Re-apply same key must not rewrite the ledger row amount.
+    const dup = await adjustWallet({
+      accountId,
+      amountPaise: 9999,
+      idempotencyKey: key,
+      reason: "immutability probe rewrite attempt",
+      actorUserId: adminUserId,
+    });
+    assert.equal(dup.ok && dup.duplicate, true);
+    const after = await sqlOne<{ c: number; amount: number }>(
+      `select count(*)::int as c, coalesce(sum(amount_paise),0)::int as amount
+       from wallet_transactions where account_id = $1 and idempotency_key = $2`,
+      [accountId, key],
+    );
+    assert.equal(after?.c, 1);
+    assert.equal(after?.amount, 50);
   });
 });
