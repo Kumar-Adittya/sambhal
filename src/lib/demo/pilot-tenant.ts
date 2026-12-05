@@ -113,22 +113,32 @@ export async function ensurePilotTenant(opts?: { reset?: boolean; skipSeed?: boo
   let account = await getPilotAccount();
   if (account) {
     const counts = await pilotCounts(account.id);
-    return {
-      ok: true as const,
-      created: false,
-      account,
-      user: await sqlOne<{ id: string; email: string }>(
-        `select id, email from portal_users where account_id=$1 and lower(email)=lower($2)`,
-        [account.id, PILOT_EMAIL],
-      ),
-      counts,
-      credentials: {
-        email: PILOT_EMAIL,
-        password: PILOT_PASSWORD,
-        slug: PILOT_SLUG,
-        microsite: `/site/${PILOT_SLUG}`,
-      },
-    };
+    // Shell account from ensurePilotLogin has login but no sample inventory —
+    // drop and recreate with the full pilot dataset.
+    if ((counts?.listings ?? 0) === 0 && account.is_demo) {
+      await sql(`delete from accounts where id=$1 and is_demo=true and slug=$2`, [
+        account.id,
+        PILOT_SLUG,
+      ]);
+      account = null;
+    } else {
+      return {
+        ok: true as const,
+        created: false,
+        account,
+        user: await sqlOne<{ id: string; email: string }>(
+          `select id, email from portal_users where account_id=$1 and lower(email)=lower($2)`,
+          [account.id, PILOT_EMAIL],
+        ),
+        counts,
+        credentials: {
+          email: PILOT_EMAIL,
+          password: PILOT_PASSWORD,
+          slug: PILOT_SLUG,
+          microsite: `/site/${PILOT_SLUG}`,
+        },
+      };
+    }
   }
 
   account = await sqlOne<{
