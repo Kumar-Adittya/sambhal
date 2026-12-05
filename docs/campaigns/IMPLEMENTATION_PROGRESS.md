@@ -1,6 +1,6 @@
 # Implementation progress
 
-Updated: 2026-12-05 (Phase 13 merge readiness PASS for code; staging/live provider proof still Blocked).
+Updated: 2026-12-05 (Phase 14: merged to main `23cb21f`; staging deploy PASS WITH BLOCKERS — host/DB missing).
 
 Status words: Not started, In progress, Blocked, Implemented, Tested, Verified, Complete.
 
@@ -20,6 +20,7 @@ Status words: Not started, In progress, Blocked, Implemented, Tested, Verified, 
 | 11 | Marketing automation | Medium | Complete | Journey planners + consent gates + lead triggers; no visual builder ([`PHASE_11_MARKETING_AUTOMATION.md`](./PHASE_11_MARKETING_AUTOMATION.md)) |
 | 12 | Automation safety review | Critical | Complete | Tenant/consent/idempotency/preview/retry hardenings — [`PHASE_12_AUTOMATION_SAFETY_REPORT.md`](./PHASE_12_AUTOMATION_SAFETY_REPORT.md) |
 | 13 | Final merge readiness | Critical | Complete | Allowlist fail-closed, demo seed gated, migration 023 reviewed — [`PHASE_13_MERGE_READINESS_REPORT.md`](./PHASE_13_MERGE_READINESS_REPORT.md) |
+| 14 | Merge + staging deploy readiness | Critical | Complete | Merged to `main` (`23cb21f`); staging infra BLOCKED — [`PHASE_14_STAGING_DEPLOYMENT_REPORT.md`](./PHASE_14_STAGING_DEPLOYMENT_REPORT.md) |
 | 12b | QA and production readiness | Critical | Blocked | Local QA PASS; staging host/credentials MISSING — see owner handoff |
 
 ## Channel verification
