@@ -3,7 +3,8 @@
 Purpose: controlled staging checks for SMS, Email, WhatsApp, wallet top-up, and pricing.  
 **No unrestricted promotional campaigns. No production deploy from this guide.**
 
-Execution evidence for this milestone: [`STAGING_EXECUTION_REPORT.md`](./STAGING_EXECUTION_REPORT.md).  
+Execution evidence: [`STAGING_EXECUTION_REPORT.md`](./STAGING_EXECUTION_REPORT.md).  
+**Final staging attempt STOPPED** — missing host/credentials: [`STAGING_INFRASTRUCTURE_OWNER_HANDOFF.md`](./STAGING_INFRASTRUCTURE_OWNER_HANDOFF.md).  
 Live proof steps: [`LIVE_PROVIDER_PROOF_PROCEDURES.md`](./LIVE_PROVIDER_PROOF_PROCEDURES.md).  
 Migration recovery: [`MIGRATION_022_ROLLBACK.md`](./MIGRATION_022_ROLLBACK.md).
 
@@ -150,10 +151,11 @@ Recommended env (staging host only):
 
 ```bash
 COMMUNICATIONS_PROVIDER_MODE=live
-COMMUNICATIONS_ENABLED_CHANNELS=sms,email,whatsapp   # or subset
-COMM_STAGING_MAX_BATCH=5
+COMMUNICATIONS_ENABLED_CHANNELS=   # empty until a channel is Live Provider Verified; then add only that channel
+COMM_STAGING_MAX_BATCH=1
 COMM_STAGING_ALLOWLIST_EMAILS=qa@yourcompany.com
 COMM_STAGING_ALLOWLIST_PHONES=9198XXXXXXXX
+WHATSAPP_REQUIRE_SIGNATURE=1
 ```
 
 Operational rules:

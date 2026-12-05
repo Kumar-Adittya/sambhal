@@ -2,6 +2,9 @@
 
 This change is not a production launch. Apply it only with a reviewed database backup.
 
+For controlled staging (host, secrets, cron, live proofs): see [`STAGING_INFRASTRUCTURE_OWNER_HANDOFF.md`](./STAGING_INFRASTRUCTURE_OWNER_HANDOFF.md).  
+Final staging status: [`STAGING_EXECUTION_REPORT.md`](./STAGING_EXECUTION_REPORT.md) — live proofs **BLOCKED** until credentials exist.
+
 ## Database
 
 For Postgres:
@@ -29,7 +32,7 @@ MSG91_TEMPLATE_ID=
 MSG91_WEBHOOK_SECRET=
 ```
 
-Live email is intentionally disabled in code even if these are present:
+Live email (SES SDK wired; requires verified identity + staging proof before enable):
 
 ```bash
 SES_FROM_EMAIL=
@@ -38,6 +41,8 @@ AWS_ACCESS_KEY_ID=
 AWS_SECRET_ACCESS_KEY=
 AWS_REGION=
 ```
+
+Keep channels out of `COMMUNICATIONS_ENABLED_CHANNELS` until Live Provider Verified.
 
 WhatsApp signature:
 

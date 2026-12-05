@@ -1,6 +1,6 @@
 # Implementation progress
 
-Updated: 2026-12-05 (staging execution pass).
+Updated: 2026-12-05 (final staging attempt — BLOCKED on missing infra).
 
 Status words: Not started, In progress, Blocked, Implemented, Tested, Verified, Complete.
 
@@ -18,7 +18,7 @@ Status words: Not started, In progress, Blocked, Implemented, Tested, Verified, 
 | 9 | Analytics | Medium | Tested | Overview + CSV |
 | 10 | Compliance and security | Critical | Tested | Prod WA signatures; allowlist/batch; env startup gate |
 | 11 | Marketing automation | Medium | Implemented | Welcome journey foundation only |
-| 12 | QA and production readiness | Critical | In progress | Staging execution PASS (local); live proofs BLOCKED |
+| 12 | QA and production readiness | Critical | Blocked | Local QA PASS; staging host/credentials MISSING — see owner handoff |
 
 ## Channel verification
 
