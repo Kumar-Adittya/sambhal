@@ -232,7 +232,7 @@ export default async function InboxPage({
           />
         </aside>
 
-        <section className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-[var(--card)]">
+        <section className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-[var(--card)]">
           {activeId && active ? (
             <InboxClient
               conversationId={activeId}

@@ -10,6 +10,7 @@ import {
   Flag,
   MessageCircle,
   MoreVertical,
+  NotebookPen,
   Paperclip,
   Send,
   UserRound,
@@ -119,6 +120,7 @@ export function InboxClient({
   const [modal, setModal] = useState<"templates" | "brochures" | "quotations" | null>(null);
   const [leadOpen, setLeadOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
 
   useEffect(() => {
     const t = setInterval(() => router.refresh(), 8000);
@@ -135,6 +137,7 @@ export function InboxClient({
     setModal(null);
     setLeadOpen(false);
     setMoreOpen(false);
+    setNoteOpen(false);
   }, [conversationId]);
 
   const composedExtras = useMemo(() => {
@@ -207,7 +210,10 @@ export function InboxClient({
         setSelectedBrochures([]);
         setSelectedQuotations([]);
       }
-      if (action === "note") setNote("");
+      if (action === "note") {
+        setNote("");
+        setNoteOpen(false);
+      }
       router.refresh();
     } finally {
       setPending(false);
@@ -384,7 +390,7 @@ export function InboxClient({
         </div>
       </div>
 
-      <div className="min-h-[240px] flex-1 space-y-2.5 overflow-y-auto bg-[var(--muted)]/35 px-4 py-3 md:min-h-[320px] md:px-5">
+      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto bg-[var(--muted)]/35 px-4 py-3 md:px-5">
         {messages.length === 0 && (
           <p className="text-sm text-[var(--muted-foreground)]">No messages in this thread.</p>
         )}
@@ -433,13 +439,13 @@ export function InboxClient({
         ))}
       </div>
 
-      <div className="shrink-0 border-t border-[var(--border)] bg-[var(--card)] px-3 py-2 md:px-4">
-        <div className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--background)] p-2">
+      <div className="sticky bottom-0 z-10 shrink-0 border-t border-[var(--border)] bg-[var(--card)] px-3 py-2.5 md:px-4">
+        <div className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 shadow-sm">
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
               onClick={() => setModal("templates")}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium ${
                 selectedTemplates.length
                   ? "border-[var(--primary)] bg-[var(--brand-soft)] text-[var(--primary)]"
                   : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)]"
@@ -452,7 +458,7 @@ export function InboxClient({
             <button
               type="button"
               onClick={() => setModal("brochures")}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium ${
                 selectedBrochures.length
                   ? "border-[var(--primary)] bg-[var(--brand-soft)] text-[var(--primary)]"
                   : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)]"
@@ -465,7 +471,7 @@ export function InboxClient({
             <button
               type="button"
               onClick={() => setModal("quotations")}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium ${
                 selectedQuotations.length
                   ? "border-[var(--primary)] bg-[var(--brand-soft)] text-[var(--primary)]"
                   : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)]"
@@ -475,7 +481,38 @@ export function InboxClient({
               Quotes
               {selectedQuotations.length > 0 ? ` · ${selectedQuotations.length}` : ""}
             </button>
+            <button
+              type="button"
+              onClick={() => setNoteOpen((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium ${
+                noteOpen || note.trim()
+                  ? "border-[var(--warning)] bg-[var(--warning-soft)] text-[var(--warning)]"
+                  : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)]"
+              }`}
+            >
+              <NotebookPen className="h-3.5 w-3.5" />
+              Internal note
+            </button>
           </div>
+
+          {noteOpen ? (
+            <div className="flex items-center gap-2">
+              <input
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Internal note (team only)…"
+                className="h-8 min-w-0 flex-1 rounded-md border border-dashed border-[var(--warning)]/50 bg-[var(--warning-soft)]/40 px-2.5 text-xs outline-none focus:border-[var(--warning)]"
+              />
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={pending || !note.trim()}
+                onClick={() => act("note", { body: note.trim() })}
+              >
+                + Add note
+              </Button>
+            </div>
+          ) : null}
 
           {composedExtras ? (
             <div className="rounded-md border border-dashed border-[var(--border)] bg-[var(--muted)]/40 px-2.5 py-1.5">
@@ -543,23 +580,6 @@ export function InboxClient({
         </div>
 
         {lastError && <p className="mt-1.5 text-sm text-[var(--destructive)]">{lastError}</p>}
-
-        <div className="mt-1.5 flex items-center gap-2">
-          <input
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Internal note (team only)…"
-            className="h-8 min-w-0 flex-1 rounded-md border border-dashed border-[var(--border)] bg-[var(--muted)]/30 px-2.5 text-xs outline-none focus:border-[var(--primary)]"
-          />
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={pending || !note.trim()}
-            onClick={() => act("note", { body: note.trim() })}
-          >
-            + Note
-          </Button>
-        </div>
       </div>
 
       {modal === "templates" ? (
