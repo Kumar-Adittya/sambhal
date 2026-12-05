@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, FileText, MessageCircle, Paperclip, Send } from "lucide-react";
+import { BookOpen, Bot, FileText, MessageCircle, Paperclip, Send, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDateTime, formatInr } from "@/lib/utils";
 import {
@@ -33,6 +33,14 @@ function siteOrigin() {
   return window.location.origin;
 }
 
+function statusTone(status: string | null | undefined) {
+  const s = (status || "open").toLowerCase();
+  if (s === "pending") return "bg-[var(--warning-soft)] text-[var(--warning)]";
+  if (s === "assigned") return "bg-[var(--brand-soft)] text-[var(--brand-soft-foreground)]";
+  if (s === "resolved") return "bg-[var(--muted)] text-[var(--muted-foreground)]";
+  return "bg-[var(--success-soft)] text-[var(--success)]";
+}
+
 export function InboxClient({
   conversationId,
   messages,
@@ -43,6 +51,11 @@ export function InboxClient({
   accountSlug,
   brochures,
   quotations,
+  customerName,
+  waId,
+  propertyTitle,
+  propertyLocality,
+  assigneeName,
 }: {
   conversationId: string;
   messages: Message[];
@@ -53,6 +66,11 @@ export function InboxClient({
   accountSlug: string;
   brochures: BrochureOption[];
   quotations: QuotationOption[];
+  customerName?: string | null;
+  waId?: string;
+  propertyTitle?: string | null;
+  propertyLocality?: string | null;
+  assigneeName?: string | null;
 }) {
   const router = useRouter();
   const [text, setText] = useState("");
@@ -114,6 +132,7 @@ export function InboxClient({
 
   const draftCount =
     selectedTemplates.length + selectedBrochures.length + selectedQuotations.length;
+  const currentStatus = inboxStatus || (status === "human" ? "open" : status);
 
   function mergeIntoDraft(extra: string) {
     setText((prev) => [prev.trim(), extra.trim()].filter(Boolean).join("\n\n"));
@@ -159,76 +178,114 @@ export function InboxClient({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        {status !== "human" ? (
-          <Button size="sm" disabled={pending} onClick={() => act("takeover")}>
-            Take over
-          </Button>
-        ) : (
-          <Button size="sm" variant="secondary" disabled={pending} onClick={() => act("release")}>
-            Release to bot
-          </Button>
-        )}
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={pending}
-          onClick={() => act("follow_up", { follow_up_required: !followUpRequired })}
-        >
-          {followUpRequired ? "Clear follow-up" : "Mark follow-up"}
-        </Button>
-        <Button size="sm" variant="secondary" disabled={pending} onClick={() => act("mark_read")}>
-          Mark read
-        </Button>
-      </div>
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="shrink-0 border-b border-[var(--border)] px-4 py-3 md:px-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="truncate text-base font-semibold text-[var(--foreground)]">
+                {customerName || waId || "Conversation"}
+              </h2>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${statusTone(currentStatus)}`}
+              >
+                {currentStatus}
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
+              {[waId, propertyLocality || propertyTitle].filter(Boolean).join(" · ")}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {status !== "human" ? (
+              <Button size="sm" disabled={pending} onClick={() => act("takeover")}>
+                <UserRound className="h-3.5 w-3.5" />
+                Take over
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={pending}
+                onClick={() => act("release")}
+              >
+                <Bot className="h-3.5 w-3.5" />
+                Release to bot
+              </Button>
+            )}
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--muted)]/50 px-2.5 py-1.5 text-xs text-[var(--foreground)]">
+              <UserRound className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+              {assigneeName || "Unassigned"}
+            </span>
+          </div>
+        </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-[var(--muted-foreground)]">Status</span>
-        {INBOX_STATUSES.map((s) => (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
+            Status
+            <select
+              value={INBOX_STATUSES.includes(currentStatus as (typeof INBOX_STATUSES)[number]) ? currentStatus : "open"}
+              disabled={pending}
+              onChange={(e) => act("status", { inbox_status: e.target.value })}
+              className="h-7 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-[11px] capitalize text-[var(--foreground)]"
+            >
+              {INBOX_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
           <button
-            key={s}
             type="button"
             disabled={pending}
-            onClick={() => act("status", { inbox_status: s })}
-            className={`rounded-md border px-2 py-1 text-xs capitalize ${
-              (inboxStatus || status) === s
-                ? "border-[var(--primary)] bg-[var(--brand-soft)] text-[var(--primary)]"
-                : "border-[var(--border)] hover:bg-[var(--muted)]"
+            onClick={() => act("follow_up", { follow_up_required: !followUpRequired })}
+            className={`h-7 rounded-md border px-2.5 text-[11px] ${
+              followUpRequired
+                ? "border-[var(--hot)] bg-[var(--hot-soft)] text-[var(--hot)]"
+                : "border-[var(--border)] text-[var(--muted-foreground)] hover:bg-[var(--muted)]"
             }`}
           >
-            {s}
+            {followUpRequired ? "Clear follow-up" : "Mark follow-up"}
           </button>
-        ))}
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => act("mark_read")}
+            className="h-7 rounded-md border border-[var(--border)] px-2.5 text-[11px] text-[var(--muted-foreground)] hover:bg-[var(--muted)]"
+          >
+            Mark read
+          </button>
+        </div>
       </div>
 
-      <div className="max-h-[420px] space-y-3 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--muted)]/60 p-4">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[var(--muted)]/35 p-4 md:p-5">
         {messages.length === 0 && (
           <p className="text-sm text-[var(--muted-foreground)]">No messages in this thread.</p>
         )}
         {messages.map((m) => (
           <div
             key={m.id}
-            className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${
+            className={`max-w-[78%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs ${
               m.direction === "outbound"
-                ? "ml-auto bg-[var(--brand-soft)] text-[var(--foreground)]"
+                ? "ml-auto rounded-br-md bg-[var(--brand-soft)] text-[var(--foreground)]"
                 : m.direction === "note"
-                  ? "mx-auto w-full max-w-none border border-dashed border-amber-300/70 bg-amber-50 text-[var(--muted-foreground)]"
-                  : "border border-[var(--border)] bg-card"
+                  ? "mx-auto w-full max-w-none rounded-xl border border-dashed border-[var(--warning)]/40 bg-[var(--warning-soft)] text-[var(--muted-foreground)]"
+                  : "rounded-bl-md border border-[var(--border)] bg-[var(--card)]"
             }`}
           >
             {m.direction === "note" && (
-              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700/80">
+              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--warning)]">
                 Internal note
               </p>
             )}
-            <p className="whitespace-pre-wrap">{m.body}</p>
+            <p className="whitespace-pre-wrap leading-relaxed">{m.body}</p>
             {m.attachment_url && (
               <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">
                 Attachment ({m.attachment_type || "file"}): {m.attachment_url}
               </p>
             )}
-            <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">
+            <p className="mt-1.5 text-[10px] text-[var(--muted-foreground)]">
               {formatDateTime(m.created_at)}
               {m.is_automated ? " · bot" : ""}
               {m.delivery_status ? ` · ${m.delivery_status}` : ""}
@@ -245,136 +302,140 @@ export function InboxClient({
               </Button>
             )}
             {m.error_message && (
-              <p className="mt-1 text-[10px] text-[var(--destructive-soft)] text-red-200">
-                {m.error_message}
-              </p>
+              <p className="mt-1 text-[10px] text-[var(--destructive)]">{m.error_message}</p>
             )}
           </div>
         ))}
       </div>
 
-      <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-3">
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => setModal("templates")}
-            className={selectedTemplates.length ? "border-[var(--primary)] bg-[var(--brand-soft)]" : ""}
-          >
-            <MessageCircle className="h-4 w-4" />
-            Templates
-            {selectedTemplates.length > 0 ? ` · ${selectedTemplates.length}` : ""}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => setModal("brochures")}
-            className={selectedBrochures.length ? "border-[var(--primary)] bg-[var(--brand-soft)]" : ""}
-          >
-            <BookOpen className="h-4 w-4" />
-            Brochures
-            {selectedBrochures.length > 0 ? ` · ${selectedBrochures.length}` : ""}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => setModal("quotations")}
-            className={
-              selectedQuotations.length ? "border-[var(--primary)] bg-[var(--brand-soft)]" : ""
-            }
-          >
-            <FileText className="h-4 w-4" />
-            Quotes
-            {selectedQuotations.length > 0 ? ` · ${selectedQuotations.length}` : ""}
-          </Button>
-        </div>
+      <div className="shrink-0 border-t border-[var(--border)] bg-[var(--card)] p-3 md:p-4">
+        <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setModal("templates")}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium ${
+                selectedTemplates.length
+                  ? "border-[var(--primary)] bg-[var(--brand-soft)] text-[var(--primary)]"
+                  : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)]"
+              }`}
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              Templates
+              {selectedTemplates.length > 0 ? ` · ${selectedTemplates.length}` : ""}
+            </button>
+            <button
+              type="button"
+              onClick={() => setModal("brochures")}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium ${
+                selectedBrochures.length
+                  ? "border-[var(--primary)] bg-[var(--brand-soft)] text-[var(--primary)]"
+                  : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)]"
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              Brochures
+              {selectedBrochures.length > 0 ? ` · ${selectedBrochures.length}` : ""}
+            </button>
+            <button
+              type="button"
+              onClick={() => setModal("quotations")}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium ${
+                selectedQuotations.length
+                  ? "border-[var(--primary)] bg-[var(--brand-soft)] text-[var(--primary)]"
+                  : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)]"
+              }`}
+            >
+              <FileText className="h-3.5 w-3.5" />
+              Quotes
+              {selectedQuotations.length > 0 ? ` · ${selectedQuotations.length}` : ""}
+            </button>
+          </div>
 
-        {composedExtras ? (
-          <div className="rounded-lg border border-dashed border-[var(--border)] bg-[var(--muted)]/50 p-3">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-medium text-[var(--foreground)]">
-                Draft attachments · {draftCount} selected
-              </p>
-              <button
+          {composedExtras ? (
+            <div className="rounded-lg border border-dashed border-[var(--border)] bg-[var(--muted)]/40 p-3">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-medium text-[var(--foreground)]">
+                  Draft preview · {draftCount} selected
+                </p>
+                <button
+                  type="button"
+                  className="text-xs text-[var(--primary)] underline-offset-2 hover:underline"
+                  onClick={() => {
+                    setSelectedTemplates([]);
+                    setSelectedBrochures([]);
+                    setSelectedQuotations([]);
+                  }}
+                >
+                  Clear selections
+                </button>
+              </div>
+              <pre className="max-h-28 overflow-y-auto whitespace-pre-wrap font-sans text-xs text-[var(--muted-foreground)]">
+                {composedExtras}
+              </pre>
+            </div>
+          ) : null}
+
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={3}
+            placeholder="Write a reply…"
+            className="w-full resize-none rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--ring)]/25"
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="inline-flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+              <Paperclip className="h-3.5 w-3.5" />
+              Enter a reply, then review before sending.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
                 type="button"
-                className="text-xs text-[var(--primary)] underline-offset-2 hover:underline"
+                size="sm"
+                disabled={!composedExtras}
                 onClick={() => {
+                  if (!composedExtras) return;
+                  mergeIntoDraft(composedExtras);
                   setSelectedTemplates([]);
                   setSelectedBrochures([]);
                   setSelectedQuotations([]);
                 }}
               >
-                Clear selections
-              </button>
+                <Send className="h-4 w-4" />
+                Add to preview
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={pending || (!text.trim() && !composedExtras)}
+                onClick={() => void sendComposed()}
+              >
+                Send on WhatsApp
+              </Button>
             </div>
-            <pre className="max-h-28 overflow-y-auto whitespace-pre-wrap font-sans text-xs text-[var(--muted-foreground)]">
-              {composedExtras}
-            </pre>
-          </div>
-        ) : null}
-
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          rows={3}
-          placeholder="Write a reply…"
-          className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--ring)]/30"
-        />
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="inline-flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
-            <Paperclip className="h-3.5 w-3.5" />
-            Enter a reply, then review before sending.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="sm"
-              disabled={!composedExtras}
-              onClick={() => {
-                if (!composedExtras) return;
-                mergeIntoDraft(composedExtras);
-                setSelectedTemplates([]);
-                setSelectedBrochures([]);
-                setSelectedQuotations([]);
-              }}
-            >
-              <Send className="h-4 w-4" />
-              Add to preview
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={pending || (!text.trim() && !composedExtras)}
-              onClick={() => void sendComposed()}
-            >
-              Send on WhatsApp
-            </Button>
           </div>
         </div>
-      </div>
 
-      {lastError && <p className="text-sm text-[var(--destructive)]">{lastError}</p>}
+        {lastError && <p className="mt-2 text-sm text-[var(--destructive)]">{lastError}</p>}
 
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <textarea
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          rows={2}
-          placeholder="Internal note (team only)…"
-          className="flex-1 rounded-md border border-dashed border-[var(--border)] bg-card px-3 py-2 text-sm"
-        />
-        <Button
-          variant="secondary"
-          disabled={pending || !note.trim()}
-          onClick={() => act("note", { body: note.trim() })}
-          className="sm:self-end"
-        >
-          + Add note
-        </Button>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={2}
+            placeholder="Internal note (team only)…"
+            className="flex-1 rounded-lg border border-dashed border-[var(--border)] bg-[var(--muted)]/30 px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+          />
+          <Button
+            variant="secondary"
+            disabled={pending || !note.trim()}
+            onClick={() => act("note", { body: note.trim() })}
+            className="sm:self-end"
+          >
+            + Add note
+          </Button>
+        </div>
       </div>
 
       {modal === "templates" ? (

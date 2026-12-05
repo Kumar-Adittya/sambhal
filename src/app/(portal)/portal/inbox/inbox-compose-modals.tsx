@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BookOpen, ChevronRight, FileText, MessageCircle, Search, X } from "lucide-react";
+import { Building2, ChevronRight, FileText, MessageCircle, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatInr } from "@/lib/utils";
 
@@ -31,7 +31,9 @@ function templateCategory(title: string) {
   const t = title.toLowerCase();
   if (t.includes("brochure") || t.includes("quotation") || t.includes("share")) return "Sharing";
   if (t.includes("visit") || t.includes("follow")) return "Follow-up";
-  if (t.includes("budget") || t.includes("qualify") || t.includes("payment")) return "Getting to know you";
+  if (t.includes("budget") || t.includes("qualify") || t.includes("payment")) {
+    return "Getting to know you";
+  }
   return "General";
 }
 
@@ -161,7 +163,7 @@ export function TemplatesModal({
           />
         </label>
       </div>
-      <div className="grid min-h-0 flex-1 md:grid-cols-[240px_1fr]" style={{ maxHeight: "52vh" }}>
+      <div className="grid min-h-0 flex-1 md:grid-cols-[260px_1fr]" style={{ maxHeight: "52vh" }}>
         <div className="overflow-y-auto border-b border-[var(--border)] md:border-b-0 md:border-r">
           {filtered.map((item) => {
             const on = selected.includes(item.id);
@@ -213,7 +215,7 @@ export function TemplatesModal({
               </p>
               <div>
                 <p className="font-medium text-[var(--foreground)]">{preview.title}</p>
-                <p className="text-xs text-[var(--muted-foreground)]">
+                <p className="mt-0.5 inline-flex rounded-full bg-[var(--muted)] px-2 py-0.5 text-xs text-[var(--muted-foreground)]">
                   {preview.category || templateCategory(preview.title)}
                 </p>
               </div>
@@ -270,7 +272,7 @@ export function BrochuresModal({
       open={open}
       title="Select brochures"
       subtitle="Search the property library and add selections to this draft."
-      icon={<BookOpen className="h-5 w-5" />}
+      icon={<Building2 className="h-5 w-5" />}
       onClose={onClose}
       footer={
         <>
@@ -323,7 +325,7 @@ export function BrochuresModal({
         </p>
       </div>
       <div className="max-h-[48vh] overflow-y-auto border-t border-[var(--border)]">
-        {filtered.map((b) => {
+        {filtered.map((b, idx) => {
           const on = selected.includes(b.id);
           const place = [b.locality, b.city].filter(Boolean).join(", ") || "—";
           const meta = [
@@ -351,8 +353,14 @@ export function BrochuresModal({
                   )
                 }
               />
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--brand-soft)] text-[var(--primary)]">
-                <BookOpen className="h-4 w-4" />
+              <div
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+                  idx % 2 === 0
+                    ? "bg-[var(--brand-soft)] text-[var(--primary)]"
+                    : "bg-[var(--success-soft)] text-[var(--success)]"
+                }`}
+              >
+                <Building2 className="h-4 w-4" />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-[var(--foreground)]">
@@ -367,7 +375,7 @@ export function BrochuresModal({
               </div>
               <div className="shrink-0 text-right">
                 <p className="text-sm font-semibold text-[var(--foreground)]">
-                  {b.price != null ? `From ${formatInr(b.price)}` : "PDF brochure"}
+                  {b.price != null ? `From ${formatInr(Number(b.price))}` : "PDF brochure"}
                 </p>
                 <p className="text-[10px] text-[var(--muted-foreground)]">PDF brochure</p>
               </div>
@@ -465,14 +473,14 @@ export function QuotationsModal({
           {filtered.length} quotations · {selected.length} selected
         </p>
       </div>
-      <div className="max-h-[48vh] overflow-y-auto border-t border-[var(--border)]">
+      <div className="max-h-[48vh] overflow-y-auto border-t border-[var(--border)] bg-[var(--muted)]/20">
         {filtered.map((item) => {
           const on = selected.includes(item.id);
           return (
             <label
               key={item.id}
               className={`flex cursor-pointer items-start gap-3 border-b border-[var(--border)] px-5 py-3 ${
-                on ? "bg-[var(--brand-soft)]" : "hover:bg-[var(--muted)]"
+                on ? "bg-[var(--brand-soft)]" : "bg-[var(--card)] hover:bg-[var(--muted)]"
               }`}
             >
               <input
@@ -504,7 +512,7 @@ export function QuotationsModal({
                 </p>
               </div>
               <p className="shrink-0 text-sm font-semibold text-[var(--foreground)]">
-                {formatInr(item.total)}
+                {formatInr(Number(item.total))}
               </p>
             </label>
           );

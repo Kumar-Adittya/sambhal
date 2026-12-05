@@ -1,5 +1,3 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ListFilters } from "@/components/portal/list-toolbar";
 import { matchesQuery, spGet } from "@/lib/list-query";
 import { getDealerContext } from "@/lib/session";
 import {
@@ -11,10 +9,10 @@ import {
 } from "@/lib/queries";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { ensureInboxDemoData } from "@/lib/inbox-demo";
-import { formatDateTime } from "@/lib/utils";
 import { InboxClient } from "./inbox-client";
 import { ThreadsPanel } from "./threads-panel";
 import Link from "next/link";
+import { MessageCircle } from "lucide-react";
 
 export default async function InboxPage({
   searchParams,
@@ -30,12 +28,30 @@ export default async function InboxPage({
 
   await ensureInboxDemoData(account.id);
 
-  const [conversations, quickReplies, brochures, quotationsRaw] = await Promise.all([
+  const [conversationsRaw, quickReplies, brochures, quotationsRaw] = await Promise.all([
     getConversations(account.id),
     getQuickReplies(account.id),
     getBrochures(account.id),
     getQuotations(account.id),
   ]);
+
+  const assigneeIds = [
+    ...new Set(conversationsRaw.map((row) => row.assigned_to_user_id).filter(Boolean) as string[]),
+  ];
+  const assignees =
+    assigneeIds.length > 0
+      ? await sql<{ id: string; name: string }>(
+          `select id, name from portal_users where account_id=$1 and id = any($2::uuid[])`,
+          [account.id, assigneeIds],
+        )
+      : [];
+  const assigneeById = new Map(assignees.map((a) => [a.id, a.name]));
+  const conversations = conversationsRaw.map((row) => ({
+    ...row,
+    assignee_name: row.assigned_to_user_id
+      ? assigneeById.get(row.assigned_to_user_id) || null
+      : null,
+  }));
 
   const listingIds = [
     ...new Set(
@@ -89,6 +105,13 @@ export default async function InboxPage({
     };
   });
 
+  const counts = {
+    all: conversations.length,
+    mine: conversations.filter((conv) => conv.assigned_to_user_id === user.id).length,
+    unassigned: conversations.filter((conv) => !conv.assigned_to_user_id).length,
+    unread: conversations.filter((conv) => conv.unread_count > 0).length,
+  };
+
   const filtered = conversations.filter((conv) => {
     const inbox = conv.inbox_status || conv.status;
     if (filter === "unassigned" && conv.assigned_to_user_id) return false;
@@ -96,10 +119,7 @@ export default async function InboxPage({
     if (filter === "unread" && conv.unread_count <= 0) return false;
     if (filter === "follow_up" && !conv.follow_up_required) return false;
     if (status !== "all" && inbox !== status && conv.status !== status) return false;
-    return matchesQuery(
-      [conv.customer_name, conv.wa_id, conv.status, conv.inbox_status, ...(conv.labels || [])],
-      q,
-    );
+    return matchesQuery([conv.customer_name, conv.wa_id, conv.status, conv.inbox_status], q);
   });
 
   const activeId =
@@ -110,128 +130,109 @@ export default async function InboxPage({
   const active = conversations.find((x) => x.id === activeId) || null;
 
   let propertyTitle: string | null = null;
+  let propertyLocality: string | null = null;
   if (active?.property_context_id) {
-    const listing = await sqlOne<{ title: string }>(
-      `select title from listings where account_id=$1 and id=$2`,
+    const listing = await sqlOne<{ title: string; locality: string | null }>(
+      `select title, locality from listings where account_id=$1 and id=$2`,
       [account.id, active.property_context_id],
     );
     propertyTitle = listing?.title || null;
+    propertyLocality = listing?.locality || null;
   }
   if (!propertyTitle && active?.lead_id) {
     await ensureSeeded();
-    const leadListing = await sqlOne<{ title: string }>(
-      `select l.title from leads ld
+    const leadListing = await sqlOne<{ title: string; locality: string | null }>(
+      `select l.title, l.locality from leads ld
        join listings l on l.id = ld.listing_id and l.account_id = ld.account_id
        where ld.account_id=$1 and ld.id=$2`,
       [account.id, active.lead_id],
     );
     propertyTitle = leadListing?.title || null;
+    propertyLocality = leadListing?.locality || null;
   }
 
   const unreadTotal = conversations.reduce((n, conv) => n + (conv.unread_count || 0), 0);
 
   return (
-    <div className="space-y-6 animate-rise">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-display text-3xl text-[var(--foreground)]">WhatsApp inbox</h1>
-          <p className="text-[var(--muted-foreground)]">
-            Real-time threads (8s refresh), delivery status, and notes.{" "}
-            {filtered.length} matching · {unreadTotal} unread.
-          </p>
+    <div className="inbox-shell animate-rise -mx-4 -mb-6 -mt-2 flex h-[calc(100vh-4.5rem)] flex-col overflow-hidden md:-mx-6">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--muted)]/50 px-4 py-3 md:px-6">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--inbox-accent-soft)] text-[var(--inbox-accent-ink)]">
+            <MessageCircle className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-lg font-semibold text-[var(--foreground)]">WhatsApp Inbox</h1>
+            <p className="text-xs text-[var(--muted-foreground)]">
+              {conversations.length} conversations · {unreadTotal} unread
+            </p>
+          </div>
         </div>
-        <Link
-          href="/portal/whatsapp"
-          className="text-sm text-[var(--primary)] underline-offset-2 hover:underline"
-        >
-          WhatsApp Cloud API setup
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <form action="/portal/inbox" method="get" className="flex flex-wrap items-center gap-2">
+            {filter !== "all" ? <input type="hidden" name="filter" value={filter} /> : null}
+            <select
+              name="status"
+              defaultValue={status}
+              className="h-8 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-xs"
+            >
+              <option value="all">All statuses</option>
+              <option value="open">Open</option>
+              <option value="pending">Pending</option>
+              <option value="assigned">Assigned</option>
+              <option value="resolved">Resolved</option>
+            </select>
+            <button
+              type="submit"
+              className="h-8 rounded-md border border-[var(--border)] bg-[var(--card)] px-3 text-xs font-medium hover:bg-[var(--muted)]"
+            >
+              Refresh
+            </button>
+          </form>
+          <Link
+            href="/portal/whatsapp"
+            className="text-xs text-[var(--primary)] underline-offset-2 hover:underline"
+          >
+            Cloud API setup
+          </Link>
+        </div>
       </div>
 
-      <ListFilters
-        action="/portal/inbox"
-        searchParams={sp}
-        searchPlaceholder="Search name, WhatsApp id, status"
-        filters={[
-          {
-            name: "filter",
-            label: "View",
-            options: [
-              { value: "all", label: "All conversations" },
-              { value: "unassigned", label: "Unassigned" },
-              { value: "mine", label: "My conversations" },
-              { value: "unread", label: "Unread" },
-              { value: "follow_up", label: "Follow-up required" },
-            ],
-          },
-          {
-            name: "status",
-            label: "Status",
-            options: [
-              { value: "all", label: "All statuses" },
-              { value: "open", label: "Open" },
-              { value: "pending", label: "Pending" },
-              { value: "assigned", label: "Assigned" },
-              { value: "resolved", label: "Resolved" },
-            ],
-          },
-        ]}
-      />
+      <div className="grid min-h-0 flex-1 lg:grid-cols-[340px_1fr]">
+        <aside className="min-h-0 border-b border-[var(--border)] lg:border-b-0 lg:border-r">
+          <ThreadsPanel
+            conversations={filtered}
+            activeId={activeId}
+            searchParams={sp}
+            filter={filter}
+            counts={counts}
+          />
+        </aside>
 
-      {filtered.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center text-sm text-[var(--muted-foreground)]">
-            No conversations match these filters.
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
-          <Card className="overflow-hidden">
-            <CardHeader>
-              <CardTitle>Threads</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-0 p-2 pt-0">
-              <ThreadsPanel
-                conversations={filtered}
-                activeId={activeId}
-                searchParams={sp}
-              />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex-row items-center justify-between">
-              <div>
-                <CardTitle>{active?.customer_name || active?.wa_id || "Conversation"}</CardTitle>
-                <p className="text-xs text-[var(--muted-foreground)]">
-                  {active?.inbox_status || active?.status}
-                  {propertyTitle ? ` · ${propertyTitle}` : ""}
-                  {active?.human_takeover_until
-                    ? ` · takeover until ${formatDateTime(active.human_takeover_until)}`
-                    : ""}
-                </p>
-              </div>
-            </CardHeader>
-            <CardContent>
-              {activeId ? (
-                <InboxClient
-                  conversationId={activeId}
-                  messages={messages}
-                  quickReplies={quickReplies}
-                  status={active?.status || "bot"}
-                  inboxStatus={active?.inbox_status}
-                  followUpRequired={active?.follow_up_required}
-                  accountSlug={account.slug}
-                  brochures={brochureOptions}
-                  quotations={quotations}
-                />
-              ) : (
-                <p className="text-sm text-[var(--muted-foreground)]">Select a thread.</p>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      )}
+        <section className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-[var(--card)]">
+          {activeId && active ? (
+            <InboxClient
+              conversationId={activeId}
+              messages={messages}
+              quickReplies={quickReplies}
+              status={active.status || "bot"}
+              inboxStatus={active.inbox_status}
+              followUpRequired={active.follow_up_required}
+              accountSlug={account.slug}
+              brochures={brochureOptions}
+              quotations={quotations}
+              customerName={active.customer_name}
+              waId={active.wa_id}
+              propertyTitle={propertyTitle}
+              propertyLocality={propertyLocality}
+              assigneeName={active.assignee_name}
+            />
+          ) : (
+            <div className="flex flex-1 items-center justify-center p-8 text-sm text-[var(--muted-foreground)]">
+              Select a conversation to reply.
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }
