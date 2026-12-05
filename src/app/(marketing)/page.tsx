@@ -465,9 +465,9 @@ export default function HomePage() {
                 <BookDemoButton className="mk-btn bg-white text-[var(--mk-ink)] hover:bg-white/90" placement="pricing">
                   Book a demo
                 </BookDemoButton>
-                <Link href="/pricing" className="mk-btn border border-white/30 text-white hover:border-white/60">
+                <BookDemoButton className="mk-btn border border-white/30 text-white hover:border-white/60" placement="pricing-see-prices">
                   See prices
-                </Link>
+                </BookDemoButton>
               </div>
             </div>
             <ul className="rounded-2xl bg-white p-2 text-[var(--mk-ink)] shadow-[0_30px_60px_-30px_rgba(0,0,0,0.5)]">
@@ -575,7 +575,7 @@ export default function HomePage() {
           </div>
           <nav aria-label="Footer" className="grid grid-cols-2 gap-x-14 gap-y-2 text-[0.9rem] text-[var(--mk-soft)] sm:grid-cols-3">
             <a href="#product" className="hover:text-[var(--mk-ink)]">Product</a>
-            <a href="#pricing" className="hover:text-[var(--mk-ink)]">Pricing</a>
+            <BookDemoButton className="text-left hover:text-[var(--mk-ink)]" placement="footer-pricing">Pricing</BookDemoButton>
             <Link href="/privacy" className="hover:text-[var(--mk-ink)]">Privacy policy</Link>
             <a href="#solutions" className="hover:text-[var(--mk-ink)]">Solutions</a>
             <Link href="/login" className="hover:text-[var(--mk-ink)]">Login</Link>

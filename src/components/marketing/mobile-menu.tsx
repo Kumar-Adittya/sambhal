@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useRef } from "react";
+import { BookDemoButton } from "./demo-request";
 import { NAV_LINKS } from "./nav-links";
 
 /** Small-screen menu. <details> keeps it usable without JavaScript; the script only closes it after a link is chosen. */
 export function MobileMenu() {
   const ref = useRef<HTMLDetailsElement>(null);
   const close = (e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest("a") && ref.current) ref.current.open = false;
+    if ((e.target as HTMLElement).closest("a,button") && ref.current) ref.current.open = false;
   };
   return (
     <details ref={ref} className="mk-menu relative">
@@ -30,10 +31,19 @@ export function MobileMenu() {
       >
         <ul className="text-[1rem]">
           {NAV_LINKS.map((l) => (
-            <li key={l.href}>
-              <a href={l.href} className="block rounded-lg px-3 py-2.5 hover:bg-[var(--mk-canvas)]">
-                {l.label}
-              </a>
+            <li key={l.label}>
+              {l.action === "demo" ? (
+                <BookDemoButton
+                  className="block w-full rounded-lg px-3 py-2.5 text-left hover:bg-[var(--mk-canvas)]"
+                  placement={`nav-mobile-${l.label.toLowerCase()}`}
+                >
+                  {l.label}
+                </BookDemoButton>
+              ) : (
+                <a href={l.href} className="block rounded-lg px-3 py-2.5 hover:bg-[var(--mk-canvas)]">
+                  {l.label}
+                </a>
+              )}
             </li>
           ))}
           <li className="my-2 border-t border-[var(--mk-line)]" aria-hidden="true" />

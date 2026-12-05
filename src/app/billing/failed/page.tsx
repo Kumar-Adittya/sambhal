@@ -25,7 +25,7 @@ export default async function BillingFailedPage({
           >
             Retry in billing
           </Link>
-          <Link href="/pricing" className="rounded-md border border-[var(--border)] px-4 py-2 text-sm">
+          <Link href="/?book-demo=billing-failed" className="rounded-md border border-[var(--border)] px-4 py-2 text-sm">
             View plans
           </Link>
         </div>

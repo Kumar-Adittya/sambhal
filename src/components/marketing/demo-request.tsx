@@ -82,6 +82,17 @@ export function DemoRequestDialog({ scopeClassName = "" }: { scopeClassName?: st
     return () => window.removeEventListener(OPEN_EVENT, onOpen);
   }, []);
 
+  // /pricing and other entry points redirect here with ?book-demo=…
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("book-demo")) return;
+    const placement = params.get("book-demo") || "pricing";
+    window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: { placement } }));
+    params.delete("book-demo");
+    const next = `${window.location.pathname}${params.toString() ? `?${params}` : ""}${window.location.hash}`;
+    window.history.replaceState({}, "", next);
+  }, []);
+
   useEffect(() => {
     const d = dialogRef.current;
     if (!d) return;

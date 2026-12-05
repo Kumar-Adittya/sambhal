@@ -19,10 +19,19 @@ export function SiteHeader() {
         <nav aria-label="Main" className="hidden flex-1 justify-center lg:flex">
           <ul className="flex items-center gap-1 text-[0.9rem] text-[var(--mk-soft)]">
             {NAV_LINKS.map((l) => (
-              <li key={l.href}>
-                <a href={l.href} className="rounded-full px-3 py-1.5 transition-colors hover:bg-[var(--mk-canvas)] hover:text-[var(--mk-ink)]">
-                  {l.label}
-                </a>
+              <li key={l.label}>
+                {l.action === "demo" ? (
+                  <BookDemoButton
+                    className="rounded-full px-3 py-1.5 transition-colors hover:bg-[var(--mk-canvas)] hover:text-[var(--mk-ink)]"
+                    placement={`nav-${l.label.toLowerCase()}`}
+                  >
+                    {l.label}
+                  </BookDemoButton>
+                ) : (
+                  <a href={l.href} className="rounded-full px-3 py-1.5 transition-colors hover:bg-[var(--mk-canvas)] hover:text-[var(--mk-ink)]">
+                    {l.label}
+                  </a>
+                )}
               </li>
             ))}
           </ul>

@@ -173,8 +173,6 @@ export async function ensureSeeded() {
         await ensurePortalUsers();
         await ensurePortalIntegrations();
       }
-      // Pilot Demo Realty is seeded via `npm run demo:pilot` (too heavy for
-      // request-path bootstrap on serverless — hangs cold starts).
       const { ensureSubscriptionPlans } = await import("@/lib/billing/plans");
       await ensureSubscriptionPlans();
       const { ensureDemoSubscription } = await import("@/lib/billing/subscriptions");
@@ -191,6 +189,11 @@ export async function ensureSeeded() {
       );
       for (const d of dealers) {
         await ensureDefaultBrand(d.id);
+      }
+      // Demo Realty pilot tenant (login: pilot@demo-realty.example) — create once if missing.
+      const { getPilotAccount, ensurePilotTenant } = await import("@/lib/demo/pilot-tenant");
+      if (!(await getPilotAccount())) {
+        await ensurePilotTenant({ skipSeed: true });
       }
     })().catch((error: unknown) => {
       g.__sambhalSeed = undefined;
