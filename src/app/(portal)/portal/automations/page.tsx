@@ -13,6 +13,10 @@ import {
 } from "@/lib/automation-install";
 import { matchesQuery, paginate, parsePage, spGet } from "@/lib/list-query";
 import { listAutomationJobs } from "@/lib/automations/engine";
+import {
+  planCommunicationJourney,
+  summarizeJourneySteps,
+} from "@/lib/communications/journey";
 import { getAutomationLogs, getAutomationRules } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
 import { AutomationJobsPanel } from "./jobs-panel";
@@ -55,6 +59,25 @@ export default async function AutomationsPage({
   const logsPageData = paginate(filteredLogs, logPage, pageSize);
 
   const enabledCount = rules.filter((r) => r.enabled).length;
+  const welcomePreview = summarizeJourneySteps(
+    planCommunicationJourney({
+      trigger: "new_property_lead",
+      status: "new",
+      whatsappConsent: true,
+      smsConsent: false,
+      emailConsent: false,
+      sourceEligible: true,
+    }),
+  );
+  const visitPreview = summarizeJourneySteps(
+    planCommunicationJourney({
+      trigger: "site_visit_completed",
+      status: "new",
+      whatsappConsent: false,
+      smsConsent: true,
+      emailConsent: false,
+    }),
+  );
 
   return (
     <div className="space-y-6 animate-rise">
@@ -62,9 +85,39 @@ export default async function AutomationsPage({
         <h1 className="font-display text-3xl text-[var(--foreground)]">Automations</h1>
         <p className="text-[var(--muted-foreground)]">
           Standard follow-up rules for leads, WhatsApp, visits, callbacks, quotations, inventory,
-          campaigns, and conversions. {enabledCount}/{rules.length} enabled.
+          campaigns, and conversions. {enabledCount}/{rules.length} enabled. Journey plans are
+          preview-only until consent and channel send rules allow a message.
         </p>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Communication journey foundation</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm text-[var(--muted-foreground)]">
+          <p>
+            Event-driven planners cover new leads, enquiries, site visits, status changes,
+            preference matches, price reductions, and campaign replies. There is no visual journey
+            builder yet — plans are generated in code and enforced with consent at send time.
+          </p>
+          <div>
+            <p className="font-medium text-[var(--foreground)]">Example · new lead (WhatsApp consent)</p>
+            <ol className="mt-1 list-decimal pl-5">
+              {welcomePreview.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </div>
+          <div>
+            <p className="font-medium text-[var(--foreground)]">Example · site visit completed (SMS consent)</p>
+            <ol className="mt-1 list-decimal pl-5">
+              {visitPreview.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </div>
+        </CardContent>
+      </Card>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[

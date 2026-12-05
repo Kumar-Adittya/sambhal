@@ -1,6 +1,15 @@
+import { hasPromotionalChannelConsent } from "@/lib/communications/consent";
+import {
+  planCommunicationJourney,
+  type JourneyTrigger,
+} from "@/lib/communications/journey";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { sendWhatsAppText } from "@/lib/whatsapp/cloud-api";
-import { renderWelcomeMessage, leadHasWhatsAppConsent } from "@/lib/automations/welcome";
+import {
+  isWelcomeEligibleSource,
+  renderWelcomeMessage,
+  leadHasWhatsAppConsent,
+} from "@/lib/automations/welcome";
 
 export type AutomationTrigger =
   | "lead_created"
@@ -16,19 +25,34 @@ export type AutomationTrigger =
   | "enquiry_no_reply"
   | "lead_score_hot"
   | "callback_due"
-  | "visit_reminder";
+  | "visit_reminder"
+  | "lead_status_changed"
+  | "property_match"
+  | "price_reduction"
+  | "campaign_reply";
 
 const TRIGGER_ALIASES: Record<string, string[]> = {
-  lead_created: ["lead_created", "new_lead"],
+  lead_created: [
+    "lead_created",
+    "new_lead",
+    "new_property_lead",
+    "new_contact",
+    "property_enquiry",
+  ],
   lead_assigned: ["lead_assigned"],
   agent_no_response: ["agent_no_response"],
   follow_up_overdue: ["follow_up_overdue"],
-  site_visit_scheduled: ["site_visit_scheduled", "visit_scheduled"],
+  site_visit_scheduled: ["site_visit_scheduled", "visit_scheduled", "site_visit_requested"],
   site_visit_completed: ["site_visit_completed", "visit_completed"],
   quotation_generated: ["quotation_generated"],
   quotation_not_accepted: ["quotation_not_accepted"],
   property_status_changed: ["property_status_changed"],
   lead_converted: ["lead_converted"],
+  lead_status_changed: ["lead_status_changed"],
+  property_match: ["property_match", "property_matching_preference"],
+  price_reduction: ["price_reduction"],
+  campaign_reply: ["campaign_reply", "campaign_reply_received"],
+  enquiry_no_reply: ["enquiry_no_reply"],
 };
 
 /**
@@ -192,9 +216,12 @@ async function executeJob(job: {
         id: string;
         name: string | null;
         mobile: string;
+        email: string | null;
         status: string;
         consent: boolean;
         whatsapp_consent: boolean | null;
+        sms_consent: boolean | null;
+        email_consent: boolean | null;
         listing_id: string | null;
         preferred_location: string | null;
       }>(`select * from leads where id=$1 and account_id=$2`, [job.lead_id, job.account_id])
@@ -212,6 +239,31 @@ async function executeJob(job: {
     rule?.template_name || job.payload.template_name || job.trigger_key,
   );
 
+  // Phase 11: plan journey for logging / skip decisions (no auto side effects here).
+  if (lead) {
+    const journeyTrigger = (job.trigger_key || "lead_created") as JourneyTrigger;
+    const plan = planCommunicationJourney({
+      trigger: journeyTrigger,
+      status: lead.status,
+      smsConsent: lead.sms_consent === true,
+      emailConsent: lead.email_consent === true,
+      whatsappConsent: leadHasWhatsAppConsent(lead),
+      sourceEligible:
+        typeof job.payload.source === "string"
+          ? isWelcomeEligibleSource(String(job.payload.source))
+          : true,
+      hasAssignedRep: Boolean(job.payload.assigned_to_user_id),
+    });
+    const first = plan[0];
+    if (first?.action === "skip" && channel !== "internal") {
+      await markJob(job.id, job.account_id, "skipped", {
+        last_error: first.reason,
+        result_meta: { journey_plan: plan },
+      });
+      return;
+    }
+  }
+
   // Consent gate for customer WhatsApp
   if (channel === "whatsapp" && lead) {
     const allowed = leadHasWhatsAppConsent(lead);
@@ -228,6 +280,36 @@ async function executeJob(job: {
           job.rule_id,
           "Blocked: WhatsApp consent / eligibility not satisfied",
           job.trigger_key,
+          lead.name,
+        ],
+      );
+      return;
+    }
+  }
+
+  // Consent gate for SMS / email automation channels (promotional journeys)
+  if ((channel === "sms" || channel === "email") && lead) {
+    const allowed = await hasPromotionalChannelConsent({
+      accountId: job.account_id,
+      channel,
+      leadId: lead.id,
+      phone: lead.mobile,
+      email: lead.email,
+    });
+    if (!allowed) {
+      await markJob(job.id, job.account_id, "skipped", {
+        last_error: `${channel}_consent_missing`,
+      });
+      await sql(
+        `insert into automation_execution_logs
+          (account_id, rule_id, status, detail, trigger_event, channel, lead_name)
+         values ($1,$2,'skipped',$3,$4,$5,$6)`,
+        [
+          job.account_id,
+          job.rule_id,
+          `Blocked: ${channel} consent not satisfied`,
+          job.trigger_key,
+          channel,
           lead.name,
         ],
       );

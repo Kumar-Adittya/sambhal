@@ -4,7 +4,12 @@ import { before, describe, it } from "node:test";
 import { previewAudience } from "@/lib/communications/audience";
 import { dispatchQueuedCampaign, estimateMessageCost } from "@/lib/communications/dispatch";
 import { applyProviderEvent } from "@/lib/communications/events";
-import { planLeadWelcome } from "@/lib/communications/journey";
+import {
+  journeyWouldMessageCustomer,
+  planCommunicationJourney,
+  planLeadWelcome,
+  summarizeJourneySteps,
+} from "@/lib/communications/journey";
 import { webhookSecretMatches, verifyMetaWebhookSignature } from "@/lib/communications/meta-signature";
 import { insertPriceVersion } from "@/lib/communications/pricing";
 import { sendEmailMessage, sendSmsMessage } from "@/lib/communications/providers";
@@ -87,6 +92,39 @@ describe("communication pricing and policy", () => {
       converted.some((step) => step.action === "create_callback_task"),
       false,
     );
+  });
+
+  it("plans Phase 11 event journeys without side effects", () => {
+    const visit = planCommunicationJourney({
+      trigger: "site_visit_completed",
+      status: "new",
+      whatsappConsent: true,
+      smsConsent: false,
+      emailConsent: false,
+    });
+    assert.equal(visit[0].action, "send_whatsapp_template");
+    assert.ok(visit.some((s) => s.action === "create_callback_task"));
+    assert.equal(journeyWouldMessageCustomer(visit), true);
+
+    const optedOut = planCommunicationJourney({
+      trigger: "price_reduction",
+      status: "opted_out",
+      whatsappConsent: true,
+      smsConsent: true,
+      emailConsent: true,
+    });
+    assert.equal(optedOut[0].action, "skip");
+    assert.equal(journeyWouldMessageCustomer(optedOut), false);
+
+    const reply = planCommunicationJourney({
+      trigger: "campaign_reply_received",
+      status: "new",
+      whatsappConsent: false,
+      smsConsent: false,
+      emailConsent: false,
+    });
+    assert.ok(reply.some((s) => s.action === "notify_sales_rep"));
+    assert.ok(summarizeJourneySteps(reply).length >= 2);
   });
 
   it("refuses live SMS without a DLT template and does not pretend SES delivered", async () => {

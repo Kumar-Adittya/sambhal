@@ -1,6 +1,6 @@
 # Implementation progress
 
-Updated: 2026-12-05 (final staging attempt — BLOCKED on missing infra).
+Updated: 2026-12-05 (Phase 11 marketing automation foundation complete).
 
 Status words: Not started, In progress, Blocked, Implemented, Tested, Verified, Complete.
 
@@ -17,7 +17,7 @@ Status words: Not started, In progress, Blocked, Implemented, Tested, Verified, 
 | 8 | Wallet and billing | Critical | Tested | Admin-managed credits; Razorpay top-up deferred; SaaS Razorpay preserved |
 | 9 | Analytics | Medium | Tested | Overview + CSV |
 | 10 | Compliance and security | Critical | Tested | Prod WA signatures; allowlist/batch; env startup gate |
-| 11 | Marketing automation | Medium | Implemented | Welcome journey foundation only |
+| 11 | Marketing automation | Medium | Complete | Journey planners + consent gates + lead triggers; no visual builder ([`PHASE_11_MARKETING_AUTOMATION.md`](./PHASE_11_MARKETING_AUTOMATION.md)) |
 | 12 | QA and production readiness | Critical | Blocked | Local QA PASS; staging host/credentials MISSING — see owner handoff |
 
 ## Channel verification
