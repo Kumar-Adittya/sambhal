@@ -190,11 +190,8 @@ export async function ensureSeeded() {
       for (const d of dealers) {
         await ensureDefaultBrand(d.id);
       }
-      // Demo Realty pilot tenant (login: pilot@demo-realty.example) — create once if missing.
-      const { getPilotAccount, ensurePilotTenant } = await import("@/lib/demo/pilot-tenant");
-      if (!(await getPilotAccount())) {
-        await ensurePilotTenant({ skipSeed: true });
-      }
+      // Pilot Demo Realty is created via POST /api/demo/ensure-pilot (not here —
+      // full pilot seed is too heavy for every cold-start request path).
     })().catch((error: unknown) => {
       g.__sambhalSeed = undefined;
       throw error;

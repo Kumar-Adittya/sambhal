@@ -23,6 +23,7 @@ export function isCsrfExemptPath(pathname: string): boolean {
   if (pathname === "/api/auth/login") return true;
   if (pathname === "/api/auth/password-reset") return true;
   if (pathname === "/api/register") return true;
+  if (pathname === "/api/demo/ensure-pilot") return true;
   // Public microsite enquiry / analytics — tenant via slug only
   if (pathname === "/api/cta") return true;
   if (pathname === "/api/leads") return true; // POST public; GET still needs session (auth middleware)
