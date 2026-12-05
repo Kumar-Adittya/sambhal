@@ -10,8 +10,6 @@ import { OverallExtract } from "@/components/reports/overall-extract";
 import { spGet } from "@/lib/list-query";
 import { getDealerContext } from "@/lib/session";
 import { REPORT_CATALOG, getOverallReport } from "@/lib/reports";
-import { formatInr } from "@/lib/utils";
-
 export default async function ReportsPage({
   searchParams,
 }: {
@@ -55,8 +53,6 @@ export default async function ReportsPage({
         ["Visits completed", kpis.visits_completed],
         ["Pending callbacks", kpis.pending_callbacks],
         ["Quotations sent", kpis.quotations_sent],
-        ["Attribution spend", formatInr(kpis.attribution_spend)],
-        ["Campaign leads", kpis.attribution_leads],
         ["QR scans", kpis.qr_scans],
         ["QR enquiries", kpis.qr_enquiries],
         ["WhatsApp chats", kpis.conversations],

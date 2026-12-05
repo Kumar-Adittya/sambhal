@@ -1,6 +1,20 @@
+import {
+  planCommunicationJourney,
+  type JourneyTrigger,
+} from "@/lib/communications/journey";
+import {
+  assertChannelSendAllowed,
+  assertLeadOwnedByAccount,
+  automationEventDedupeKey,
+  type SendChannel,
+} from "@/lib/communications/send-guards";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { sendWhatsAppText } from "@/lib/whatsapp/cloud-api";
-import { renderWelcomeMessage, leadHasWhatsAppConsent } from "@/lib/automations/welcome";
+import {
+  isWelcomeEligibleSource,
+  renderWelcomeMessage,
+  leadHasWhatsAppConsent,
+} from "@/lib/automations/welcome";
 
 export type AutomationTrigger =
   | "lead_created"
@@ -16,20 +30,43 @@ export type AutomationTrigger =
   | "enquiry_no_reply"
   | "lead_score_hot"
   | "callback_due"
-  | "visit_reminder";
+  | "visit_reminder"
+  | "lead_status_changed"
+  | "property_match"
+  | "price_reduction"
+  | "campaign_reply";
 
 const TRIGGER_ALIASES: Record<string, string[]> = {
-  lead_created: ["lead_created", "new_lead"],
+  lead_created: [
+    "lead_created",
+    "new_lead",
+    "new_property_lead",
+    "new_contact",
+    "property_enquiry",
+  ],
   lead_assigned: ["lead_assigned"],
   agent_no_response: ["agent_no_response"],
   follow_up_overdue: ["follow_up_overdue"],
-  site_visit_scheduled: ["site_visit_scheduled", "visit_scheduled"],
+  site_visit_scheduled: ["site_visit_scheduled", "visit_scheduled", "site_visit_requested"],
   site_visit_completed: ["site_visit_completed", "visit_completed"],
   quotation_generated: ["quotation_generated"],
   quotation_not_accepted: ["quotation_not_accepted"],
   property_status_changed: ["property_status_changed"],
   lead_converted: ["lead_converted"],
+  lead_status_changed: ["lead_status_changed"],
+  property_match: ["property_match", "property_matching_preference"],
+  price_reduction: ["price_reduction"],
+  campaign_reply: ["campaign_reply", "campaign_reply_received"],
+  enquiry_no_reply: ["enquiry_no_reply"],
 };
+
+/** Canonicalize Phase 11 aliases onto stable trigger keys for event dedupe. */
+function canonicalTriggerKey(triggerKey: string): string {
+  for (const [canonical, aliases] of Object.entries(TRIGGER_ALIASES)) {
+    if (canonical === triggerKey || aliases.includes(triggerKey)) return canonical;
+  }
+  return triggerKey;
+}
 
 /**
  * Enqueue an automation job with duplicate prevention via dedupe_key.
@@ -47,9 +84,23 @@ export async function enqueueAutomationJob(input: {
   dedupeKey?: string | null;
 }) {
   await ensureSeeded();
+
+  if (input.leadId) {
+    const owned = await assertLeadOwnedByAccount(input.accountId, input.leadId);
+    if (!owned.ok) {
+      return { ok: false as const, error: "lead_not_found" as const, queued: false as const };
+    }
+  }
+
+  const triggerKey = canonicalTriggerKey(input.triggerKey);
   const dedupe =
     input.dedupeKey ??
-    `${input.triggerKey}:${input.leadId || ""}:${input.visitId || ""}:${input.ruleId || "any"}`;
+    automationEventDedupeKey({
+      triggerKey,
+      ruleId: input.ruleId,
+      leadId: input.leadId,
+      visitId: input.visitId,
+    });
 
   try {
     const row = await sqlOne<{ id: string }>(
@@ -61,7 +112,7 @@ export async function enqueueAutomationJob(input: {
       [
         input.accountId,
         input.ruleId ?? null,
-        input.triggerKey,
+        triggerKey,
         input.leadId ?? null,
         input.conversationId ?? null,
         input.visitId ?? null,
@@ -92,7 +143,20 @@ export async function fireAutomationTrigger(input: {
   demo?: boolean;
 }) {
   await ensureSeeded();
-  const aliases = TRIGGER_ALIASES[input.triggerKey] || [input.triggerKey];
+
+  if (input.leadId) {
+    const owned = await assertLeadOwnedByAccount(input.accountId, input.leadId);
+    if (!owned.ok) {
+      return {
+        matched: 0,
+        results: [],
+        error: "lead_not_found" as const,
+      };
+    }
+  }
+
+  const triggerKey = canonicalTriggerKey(input.triggerKey);
+  const aliases = TRIGGER_ALIASES[triggerKey] || [triggerKey];
   const rules = await sql<{
     id: string;
     trigger_key: string;
@@ -107,7 +171,7 @@ export async function fireAutomationTrigger(input: {
     [input.accountId],
   );
 
-  const matched = rules.filter((r) => aliases.includes(r.trigger_key) || r.trigger_key === input.triggerKey);
+  const matched = rules.filter((r) => aliases.includes(r.trigger_key) || r.trigger_key === triggerKey);
   const results = [];
   for (const rule of matched) {
     const waitMs = Math.max(0, Number(rule.wait_hours || 0)) * 60 * 60 * 1000;
@@ -115,7 +179,7 @@ export async function fireAutomationTrigger(input: {
     results.push(
       await enqueueAutomationJob({
         accountId: input.accountId,
-        triggerKey: input.triggerKey,
+        triggerKey,
         ruleId: rule.id,
         leadId: input.leadId,
         conversationId: input.conversationId,
@@ -123,7 +187,12 @@ export async function fireAutomationTrigger(input: {
         payload: { ...input.payload, template_name: rule.template_name, channel: rule.channel },
         demo: input.demo,
         availableAt,
-        dedupeKey: `${input.triggerKey}:${rule.id}:${input.leadId || ""}:${input.visitId || ""}`,
+        dedupeKey: automationEventDedupeKey({
+          triggerKey,
+          ruleId: rule.id,
+          leadId: input.leadId,
+          visitId: input.visitId,
+        }),
       }),
     );
   }
@@ -140,7 +209,7 @@ async function markJob(
     `update automation_jobs set
        status=$3,
        last_error=$4,
-       result_meta=coalesce($5::jsonb, result_meta),
+       result_meta=coalesce(result_meta, '{}'::jsonb) || coalesce($5::jsonb, '{}'::jsonb),
        finished_at=case when $3 in ('completed','failed','skipped','cancelled') then now() else finished_at end,
        updated_at=now()
      where id=$1 and account_id=$2`,
@@ -192,13 +261,24 @@ async function executeJob(job: {
         id: string;
         name: string | null;
         mobile: string;
+        email: string | null;
         status: string;
         consent: boolean;
         whatsapp_consent: boolean | null;
+        sms_consent: boolean | null;
+        email_consent: boolean | null;
         listing_id: string | null;
         preferred_location: string | null;
       }>(`select * from leads where id=$1 and account_id=$2`, [job.lead_id, job.account_id])
     : null;
+
+  // Cross-tenant or deleted lead referenced on the job — do not send.
+  if (job.lead_id && !lead) {
+    await markJob(job.id, job.account_id, "failed", {
+      last_error: "lead_not_found",
+    });
+    return;
+  }
 
   if (lead && ["converted", "lost", "opted_out"].includes(lead.status)) {
     await markJob(job.id, job.account_id, "skipped", {
@@ -212,22 +292,57 @@ async function executeJob(job: {
     rule?.template_name || job.payload.template_name || job.trigger_key,
   );
 
-  // Consent gate for customer WhatsApp
-  if (channel === "whatsapp" && lead) {
-    const allowed = leadHasWhatsAppConsent(lead);
-    if (!allowed) {
+  // Phase 11/12: plan journey for logging / skip decisions (no auto side effects here).
+  if (lead) {
+    const journeyTrigger = (job.trigger_key || "lead_created") as JourneyTrigger;
+    const plan = planCommunicationJourney({
+      trigger: journeyTrigger,
+      status: lead.status,
+      smsConsent: lead.sms_consent === true,
+      emailConsent: lead.email_consent === true,
+      whatsappConsent: leadHasWhatsAppConsent(lead),
+      sourceEligible:
+        typeof job.payload.source === "string"
+          ? isWelcomeEligibleSource(String(job.payload.source))
+          : true,
+      hasAssignedRep: Boolean(job.payload.assigned_to_user_id),
+    });
+    const first = plan[0];
+    if (first?.action === "skip" && channel !== "internal") {
       await markJob(job.id, job.account_id, "skipped", {
-        last_error: "whatsapp_consent_missing",
+        last_error: first.reason,
+        result_meta: { journey_plan: plan },
+      });
+      return;
+    }
+  }
+
+  // Early consent gates (still re-checked immediately before provider send).
+  if ((channel === "whatsapp" || channel === "sms" || channel === "email") && lead) {
+    const gate = await assertChannelSendAllowed({
+      accountId: job.account_id,
+      channel: channel as SendChannel,
+      leadId: lead.id,
+      phone: lead.mobile,
+      email: lead.email,
+      leadStatus: lead.status,
+      whatsappConsent: lead.whatsapp_consent,
+      legacyConsent: lead.consent,
+    });
+    if (!gate.allowed) {
+      await markJob(job.id, job.account_id, "skipped", {
+        last_error: gate.reason,
       });
       await sql(
         `insert into automation_execution_logs
           (account_id, rule_id, status, detail, trigger_event, channel, lead_name)
-         values ($1,$2,'skipped',$3,$4,'whatsapp',$5)`,
+         values ($1,$2,'skipped',$3,$4,$5,$6)`,
         [
           job.account_id,
           job.rule_id,
-          "Blocked: WhatsApp consent / eligibility not satisfied",
+          `Blocked: ${gate.reason}`,
           job.trigger_key,
+          channel,
           lead.name,
         ],
       );
@@ -236,6 +351,25 @@ async function executeJob(job: {
   }
 
   if (channel === "whatsapp" && lead?.mobile) {
+    // Authoritative re-check immediately before provider call.
+    const preSend = await assertChannelSendAllowed({
+      accountId: job.account_id,
+      channel: "whatsapp",
+      leadId: lead.id,
+      phone: lead.mobile,
+      email: lead.email,
+      leadStatus: lead.status,
+      whatsappConsent: lead.whatsapp_consent,
+      legacyConsent: lead.consent,
+    });
+    if (!preSend.allowed) {
+      await markJob(job.id, job.account_id, "skipped", {
+        last_error: preSend.reason,
+        result_meta: { blocked_at: "pre_send" },
+      });
+      return;
+    }
+
     const account = await sqlOne<{ business_name: string | null; slug: string }>(
       `select business_name, slug from accounts where id=$1`,
       [job.account_id],
@@ -397,6 +531,28 @@ async function executeJob(job: {
     return;
   }
 
+  // SMS/email automation channels: consent already gated; no live provider send in this path.
+  if ((channel === "sms" || channel === "email") && lead) {
+    await sql(
+      `insert into automation_execution_logs
+        (account_id, rule_id, status, detail, trigger_event, channel, lead_name)
+       values ($1,$2,'skipped',$3,$4,$5,$6)`,
+      [
+        job.account_id,
+        job.rule_id,
+        `${channel} automation send deferred (use campaigns/dispatch for billable sends)`,
+        job.trigger_key,
+        channel,
+        lead.name,
+      ],
+    );
+    await markJob(job.id, job.account_id, "skipped", {
+      last_error: `${channel}_send_not_enabled_on_automation_path`,
+      result_meta: { action: "deferred_to_campaign_dispatch" },
+    });
+    return;
+  }
+
   await sql(
     `insert into automation_execution_logs
       (account_id, rule_id, status, detail, trigger_event, channel)
@@ -507,19 +663,61 @@ export async function processAutomationJobs(opts?: {
 }
 
 export async function retryAutomationJob(accountId: string, jobId: string) {
-  const job = await sqlOne<{ id: string; status: string }>(
-    `select id, status from automation_jobs where account_id=$1 and id=$2`,
+  const job = await sqlOne<{
+    id: string;
+    status: string;
+    attempts: number;
+    max_attempts: number;
+    last_error: string | null;
+    result_meta: Record<string, unknown> | null;
+  }>(
+    `select id, status, attempts, max_attempts, last_error, result_meta
+     from automation_jobs where account_id=$1 and id=$2`,
     [accountId, jobId],
   );
   if (!job) return { ok: false as const, error: "not_found" };
-  if (!["failed", "skipped", "cancelled"].includes(job.status)) {
+  // Consent / planner skips are terminal for this event key — do not re-blast.
+  if (job.status === "skipped") {
+    return { ok: false as const, error: "not_retryable_skipped" };
+  }
+  if (!["failed", "cancelled"].includes(job.status)) {
     return { ok: false as const, error: "not_retryable" };
   }
+  if (job.attempts >= job.max_attempts) {
+    return { ok: false as const, error: "max_attempts_exhausted" };
+  }
+
+  const prevMeta =
+    typeof job.result_meta === "string"
+      ? (JSON.parse(job.result_meta) as Record<string, unknown>)
+      : job.result_meta || {};
+  const history = Array.isArray(prevMeta.retry_history)
+    ? [...(prevMeta.retry_history as unknown[])]
+    : [];
+  history.push({
+    at: new Date().toISOString(),
+    previous_status: job.status,
+    last_error: job.last_error,
+    attempts: job.attempts,
+  });
+
   await sql(
     `update automation_jobs set
-       status='queued', available_at=now(), last_error=null, updated_at=now()
+       status='queued',
+       available_at=now(),
+       finished_at=null,
+       result_meta=$3::jsonb,
+       updated_at=now()
      where account_id=$1 and id=$2`,
-    [accountId, jobId],
+    [
+      accountId,
+      jobId,
+      JSON.stringify({
+        ...prevMeta,
+        retry_history: history,
+        previous_last_error: job.last_error,
+      }),
+    ],
   );
   return { ok: true as const };
 }

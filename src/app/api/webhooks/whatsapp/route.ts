@@ -5,6 +5,8 @@ import {
   normalizeWaId,
   verifyMetaWebhookChallenge,
 } from "@/lib/whatsapp/cloud-api";
+import { applyProviderEvent } from "@/lib/communications/events";
+import { verifyMetaWebhookSignature } from "@/lib/communications/meta-signature";
 import { maybeAutoBotReply, upsertLeadFromWhatsApp } from "@/lib/whatsapp/inbound";
 
 export const runtime = "nodejs";
@@ -106,9 +108,29 @@ async function resolveAccountByPhoneNumberId(phoneNumberId: string | undefined) 
 
 export async function POST(request: Request) {
   await ensureSeeded();
+  const raw = await request.text();
+  const appSecret = process.env.WHATSAPP_APP_SECRET?.trim();
+  const requireSignature =
+    process.env.NODE_ENV === "production" ||
+    process.env.VERCEL_ENV === "production" ||
+    process.env.COMMUNICATIONS_PROVIDER_MODE === "live" ||
+    process.env.WHATSAPP_REQUIRE_SIGNATURE === "1";
+  if (requireSignature && !appSecret) {
+    return NextResponse.json({ error: "webhook_secret_not_configured" }, { status: 401 });
+  }
+  if (appSecret) {
+    const valid = verifyMetaWebhookSignature(
+      raw,
+      request.headers.get("x-hub-signature-256"),
+      appSecret,
+    );
+    if (!valid) return NextResponse.json({ error: "invalid_signature" }, { status: 401 });
+  } else if (process.env.WHATSAPP_REQUIRE_SIGNATURE === "1") {
+    return NextResponse.json({ error: "webhook_secret_not_configured" }, { status: 401 });
+  }
   let body: WaWebhookPayload;
   try {
-    body = (await request.json()) as WaWebhookPayload;
+    body = JSON.parse(raw) as WaWebhookPayload;
   } catch {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 });
   }
@@ -150,6 +172,16 @@ export async function POST(request: Request) {
             st.errors?.[0]?.message || null,
           ],
         );
+        await applyProviderEvent({
+          provider: "meta_whatsapp",
+          externalEventId: `${st.id}:${mapped}:${st.timestamp || "0"}`,
+          providerMessageId: st.id,
+          status: mapped,
+          accountId,
+          payload: {
+            errors: st.errors || [],
+          },
+        });
       }
 
       const contactName = value.contacts?.[0]?.profile?.name || null;

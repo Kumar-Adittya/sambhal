@@ -163,30 +163,37 @@ async function startLocal(): Promise<PGlite> {
 export async function ensureSeeded() {
   if (!g.__sambhalSeed) {
     g.__sambhalSeed = (async () => {
+      const { isDemoBootstrapAllowed } = await import("@/lib/security/demo-bootstrap");
+      const demoOk = isDemoBootstrapAllowed();
       const row = await sqlOne<{ c: number }>("select count(*)::int as c from accounts");
       if ((row?.c ?? 0) === 0) {
-        const { seedDemoData } = await import("./seed");
-        await seedDemoData();
+        if (demoOk) {
+          const { seedDemoData } = await import("./seed");
+          await seedDemoData();
+        }
+        // Production-like empty DB: skip fictional dealers; plans/brands still run below.
       } else {
-        // Existing DBs (e.g. Vercel Postgres) still get demo logins if missing
-        const { ensurePortalUsers, ensurePortalIntegrations } = await import("./seed");
-        await ensurePortalUsers();
+        const { ensurePortalIntegrations } = await import("./seed");
+        if (demoOk) {
+          const { ensurePortalUsers } = await import("./seed");
+          await ensurePortalUsers();
+        }
         await ensurePortalIntegrations();
       }
+      // Retired platform placeholder tenant. Super admin is a user role, not an account.
+      await sql(`delete from accounts where slug = 'sambhal-admin'`);
       const { ensureSubscriptionPlans } = await import("@/lib/billing/plans");
       await ensureSubscriptionPlans();
       const { ensureDemoSubscription } = await import("@/lib/billing/subscriptions");
       const demos = await sql<{ id: string }>(
-        `select id from accounts where is_demo=true and slug <> 'sambhal-admin'`,
+        `select id from accounts where is_demo=true`,
       );
       for (const d of demos) {
         await ensureDemoSubscription(d.id, "growth");
       }
       // Phase 8: ensure Tenant → default Brand for every dealer account
       const { ensureDefaultBrand } = await import("@/lib/brands");
-      const dealers = await sql<{ id: string }>(
-        `select id from accounts where slug <> 'sambhal-admin'`,
-      );
+      const dealers = await sql<{ id: string }>(`select id from accounts`);
       for (const d of dealers) {
         await ensureDefaultBrand(d.id);
       }

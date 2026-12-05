@@ -11,6 +11,9 @@ import { getApiDealerContext } from "@/lib/session";
 import { getCampaigns } from "@/lib/queries";
 import { slugify } from "@/lib/utils";
 import { processWhatsAppCampaignQueue } from "@/lib/whatsapp/campaign-send";
+import { hasPromotionalChannelConsent } from "@/lib/communications/consent";
+import { dispatchQueuedCampaign, estimateMessageCost } from "@/lib/communications/dispatch";
+import { isClock, normalizeClock } from "@/lib/communications/sms";
 
 export async function GET() {
   await ensureSeeded();
@@ -26,13 +29,25 @@ export async function POST(request: Request) {
   const _apiCtx = await getApiDealerContext();
   if (!_apiCtx.ok) return _apiCtx.response;
   const { account } = _apiCtx;
-  const body = (await request.json()) as Record<string, unknown>;
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "invalid_json" }, { status: 400 });
+  }
 
-  const kind = String(body.kind || "attribution");
+  const kind = String(body.kind || "message");
+  if (kind === "attribution") {
+    return NextResponse.json(
+      { error: "Attribution campaigns have been removed" },
+      { status: 410 },
+    );
+  }
   if (kind === "message" || ["whatsapp", "email", "sms"].includes(String(body.channel || ""))) {
-    if (String(body.channel || "") === "whatsapp") {
-      const { assertCanCreateCampaign } = await import("@/lib/billing/entitlements");
-      const gate = await assertCanCreateCampaign(account.id);
+    const channel = String(body.channel || "") as "whatsapp" | "email" | "sms";
+    if (channel === "whatsapp" || channel === "email" || channel === "sms") {
+      const { assertCanCreateMessageCampaign } = await import("@/lib/billing/entitlements");
+      const gate = await assertCanCreateMessageCampaign(account.id, channel);
       if (!gate.allowed) {
         return NextResponse.json(
           {
@@ -48,33 +63,10 @@ export async function POST(request: Request) {
     return createMessageCampaign(account, body);
   }
 
-  const name = String(body.name || "").trim();
-  if (!name) return NextResponse.json({ error: "name required" }, { status: 400 });
-
-  const campaign_key =
-    String(body.campaign_key || "").trim() ||
-    slugify(name) ||
-    `campaign_${Date.now()}`;
-
-  const campaign = await sqlOne(
-    `insert into marketing_campaigns (
-      account_id, name, source, medium, campaign_key, listing_id, landing_path, spend_inr, channel, status
-    ) values ($1,$2,$3,$4,$5,$6,$7,$8,'attribution','draft')
-    returning *`,
-    [
-      account.id,
-      name,
-      String(body.source || "other"),
-      body.medium ?? null,
-      campaign_key,
-      body.listing_id ?? null,
-      body.landing_path ?? `/site/${account.slug}`,
-      Number(body.spend_inr || 0),
-    ],
+  return NextResponse.json(
+    { error: "Only WhatsApp, Email, or SMS message campaigns are supported" },
+    { status: 400 },
   );
-
-  revalidatePath("/portal/campaigns");
-  return NextResponse.json({ campaign }, { status: 201 });
 }
 
 async function createMessageCampaign(
@@ -83,10 +75,51 @@ async function createMessageCampaign(
 ) {
   const channel = String(body.channel || "") as CampaignChannel;
   const sendNow = Boolean(body.send_now);
-  const audienceRaw = Array.isArray(body.audience) ? (body.audience as AudienceRow[]) : [];
+  let audienceRaw = Array.isArray(body.audience) ? (body.audience as AudienceRow[]) : [];
   const messageBody = String(body.message_body || "").trim();
   const messageSubject = body.message_subject != null ? String(body.message_subject).trim() : "";
   const scheduledAt = body.scheduled_at ? String(body.scheduled_at) : null;
+  const requestedSource = String(body.audience_source || "import");
+  const segmentId = body.segment_id ? String(body.segment_id) : "";
+  let segmentMeta: { id: string; name: string } | null = null;
+
+  if (requestedSource === "segment" || segmentId) {
+    if (!segmentId) {
+      return NextResponse.json({ error: "segment_id required" }, { status: 400 });
+    }
+    if (!["whatsapp", "email", "sms"].includes(channel)) {
+      return NextResponse.json({ error: "Channel must be WhatsApp, Email, or SMS" }, { status: 400 });
+    }
+    const { getSegment, listAudienceContacts, parseAudienceFilter } = await import(
+      "@/lib/communications/audience"
+    );
+    const segment = await getSegment(account.id, segmentId);
+    if (!segment) {
+      return NextResponse.json({ error: "Segment not found" }, { status: 404 });
+    }
+    const filters = parseAudienceFilter(segment.filters);
+    if (!filters) {
+      return NextResponse.json({ error: "Segment filters are invalid" }, { status: 400 });
+    }
+    const contacts = await listAudienceContacts(
+      account.id,
+      channel as "whatsapp" | "email" | "sms",
+      filters,
+    );
+    audienceRaw = contacts.map((c) => ({
+      lead_id: c.id,
+      name: c.name,
+      phone: c.whatsapp_number || c.mobile,
+      email: c.email,
+    }));
+    segmentMeta = { id: segment.id, name: segment.name };
+    if (!audienceRaw.length) {
+      return NextResponse.json(
+        { error: "No eligible contacts in this segment for the selected channel" },
+        { status: 400 },
+      );
+    }
+  }
 
   const errors = validateCampaignCreate({
     name: String(body.name || ""),
@@ -109,11 +142,44 @@ async function createMessageCampaign(
     );
   }
 
-  let audienceSource = String(body.audience_source || "import");
+  // DB check allows system_leads | import | mixed; segment resolves to CRM leads.
+  let audienceSource = requestedSource === "segment" ? "system_leads" : requestedSource;
   if (!["system_leads", "import", "mixed"].includes(audienceSource)) {
     const hasLead = audience.some((a) => a.lead_id);
     const hasImport = audience.some((a) => !a.lead_id);
     audienceSource = hasLead && hasImport ? "mixed" : hasLead ? "system_leads" : "import";
+  }
+
+  if (body.confirm_launch !== true) {
+    return NextResponse.json(
+      { error: "Confirm the audience, consent, and wallet cost before launching" },
+      { status: 400 },
+    );
+  }
+
+  const launchOptions: Record<string, unknown> = {};
+  if (segmentMeta) {
+    launchOptions.segment_id = segmentMeta.id;
+    launchOptions.segment_name = segmentMeta.name;
+  }
+  if (body.quiet_start || body.quiet_end) {
+    const start = normalizeClock(String(body.quiet_start || ""));
+    const end = normalizeClock(String(body.quiet_end || ""));
+    if (!isClock(start) || !isClock(end)) {
+      return NextResponse.json({ error: "Quiet hours must use HH:MM" }, { status: 400 });
+    }
+    launchOptions.quiet_hours = {
+      start,
+      end,
+      timeZone: String(body.timezone || "Asia/Kolkata"),
+    };
+  }
+  if (body.expires_at) {
+    const expires = String(body.expires_at);
+    if (Number.isNaN(Date.parse(expires))) {
+      return NextResponse.json({ error: "Campaign expiry is invalid" }, { status: 400 });
+    }
+    launchOptions.expires_at = new Date(expires).toISOString();
   }
 
   const skipNoConsent = body.skip_no_consent !== false;
@@ -171,6 +237,24 @@ async function createMessageCampaign(
     return NextResponse.json({ error: "Failed to create campaign" }, { status: 500 });
   }
 
+  const estimate = await estimateMessageCost({
+    channel,
+    body: messageBody,
+    recipients: audience.length,
+  });
+  await sql(
+    `update marketing_campaigns
+     set options = $3::jsonb,
+         estimated_cost_paise = $4
+     where account_id = $1 and id = $2`,
+    [
+      account.id,
+      campaign.id,
+      JSON.stringify(launchOptions),
+      estimate.error ? 0 : estimate.totalPaise,
+    ],
+  );
+
   let skipped = 0;
   let queued = 0;
 
@@ -178,23 +262,17 @@ async function createMessageCampaign(
     let rowStatus = "queued";
     let skipReason: string | null = null;
 
-    if (skipNoConsent && row.lead_id) {
-      const lead = await sqlOne<{ consent: boolean; whatsapp_consent: boolean | null }>(
-        `select consent, whatsapp_consent from leads where account_id=$1 and id=$2`,
-        [account.id, row.lead_id],
-      );
-      const ok =
-        channel !== "whatsapp" ||
-        lead?.whatsapp_consent === true ||
-        (lead?.whatsapp_consent == null && lead?.consent === true) ||
-        (channel !== "whatsapp" && lead?.consent === true);
-      if (channel === "whatsapp" && !ok) {
+    if (skipNoConsent) {
+      const ok = await hasPromotionalChannelConsent({
+        accountId: account.id,
+        channel,
+        leadId: row.lead_id,
+        phone: row.phone,
+        email: row.email,
+      });
+      if (!ok) {
         rowStatus = "skipped";
-        skipReason = "no_consent";
-        skipped += 1;
-      } else if (channel !== "whatsapp" && lead && !lead.consent) {
-        rowStatus = "skipped";
-        skipReason = "no_consent";
+        skipReason = "no_channel_consent";
         skipped += 1;
       }
     }
@@ -219,7 +297,13 @@ async function createMessageCampaign(
     );
   }
 
-  let sendStats = { sent: 0, failed: 0, skipped, demo: 0, processed: 0 };
+  let sendStats: Record<string, unknown> = {
+    sent: 0,
+    failed: 0,
+    skipped,
+    demo: 0,
+    processed: 0,
+  };
 
   if (sendNow && channel === "whatsapp") {
     await sql(
@@ -234,9 +318,11 @@ async function createMessageCampaign(
     });
     sendStats = {
       sent: result.sent,
+      accepted: result.sent + result.demo,
       failed: result.failed,
       skipped: skipped + result.skipped,
       demo: result.demo,
+      blocked: result.blocked,
       processed: result.processed,
     };
     await sql(
@@ -255,7 +341,6 @@ async function createMessageCampaign(
       ],
     );
   } else if (sendNow && channel !== "whatsapp") {
-    // Email/SMS: queue only — no fake delivery confirmation
     await sql(
       `update marketing_campaigns set
          status='sending',
@@ -274,18 +359,35 @@ async function createMessageCampaign(
           queued,
           skipped,
           audience: audience.length,
-          note: "Recipients queued; delivery depends on configured provider",
+          note: "Recipients queued. Acceptance is not delivery.",
         }),
       ],
     );
+    sendStats = await dispatchQueuedCampaign(account.id, campaign.id);
   }
 
-  const fresh = await sqlOne(`select * from marketing_campaigns where id=$1`, [campaign.id]);
+  const priced = await estimateMessageCost({
+    channel,
+    body: messageBody,
+    recipients: queued,
+  });
+  await sql(
+    `update marketing_campaigns
+     set estimated_cost_paise = $3
+     where account_id = $1 and id = $2`,
+    [account.id, campaign.id, priced.error ? 0 : priced.totalPaise],
+  );
+
+  const fresh = await sqlOne(
+    `select * from marketing_campaigns where account_id=$1 and id=$2`,
+    [account.id, campaign.id],
+  );
   revalidatePath("/portal/campaigns");
   return NextResponse.json(
     {
       campaign: fresh,
       stats: { ...sendStats, queued, audience: audience.length },
+      estimate: priced.error ? { error: priced.error } : priced,
     },
     { status: 201 },
   );
@@ -296,13 +398,18 @@ export async function PATCH(request: Request) {
   const _apiCtx = await getApiDealerContext();
   if (!_apiCtx.ok) return _apiCtx.response;
   const { account } = _apiCtx;
-  const body = (await request.json()) as Record<string, unknown>;
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "invalid_json" }, { status: 400 });
+  }
   if (!body.id) return NextResponse.json({ error: "id required" }, { status: 400 });
 
   if (body.action === "cancel") {
     const campaign = await sqlOne(
       `update marketing_campaigns set status='cancelled'
-       where account_id=$1 and id=$2 and status in ('draft','scheduled','sending')
+       where account_id=$1 and id=$2 and status in ('draft','scheduled','sending','paused')
        returning *`,
       [account.id, body.id],
     );
@@ -316,6 +423,82 @@ export async function PATCH(request: Request) {
     );
     revalidatePath("/portal/campaigns");
     return NextResponse.json({ campaign });
+  }
+
+  if (body.action === "pause" || body.action === "resume") {
+    if (body.action === "pause") {
+      const campaign = await sqlOne(
+        `update marketing_campaigns set status = 'paused'
+         where account_id = $1 and id = $2 and status in ('scheduled', 'sending')
+         returning *`,
+        [account.id, body.id],
+      );
+      if (!campaign) {
+        return NextResponse.json({ error: "Campaign cannot change status" }, { status: 400 });
+      }
+      revalidatePath("/portal/campaigns");
+      return NextResponse.json({ campaign });
+    }
+    const existing = await sqlOne<{ scheduled_at: string | null }>(
+      `select scheduled_at from marketing_campaigns
+       where account_id = $1 and id = $2 and status = 'paused'`,
+      [account.id, body.id],
+    );
+    if (!existing) {
+      return NextResponse.json({ error: "Campaign cannot change status" }, { status: 400 });
+    }
+    const next =
+      existing.scheduled_at && Date.parse(existing.scheduled_at) > Date.now()
+        ? "scheduled"
+        : "sending";
+    const campaign = await sqlOne(
+      `update marketing_campaigns set status = $3
+       where account_id = $1 and id = $2 and status = 'paused'
+       returning *`,
+      [account.id, body.id, next],
+    );
+    revalidatePath("/portal/campaigns");
+    return NextResponse.json({ campaign });
+  }
+
+  if (body.action === "duplicate") {
+    const source = await sqlOne<{ id: string; channel: string | null }>(
+      `select id, channel from marketing_campaigns where account_id = $1 and id = $2`,
+      [account.id, body.id],
+    );
+    if (!source) return NextResponse.json({ error: "not_found" }, { status: 404 });
+    if (!["whatsapp", "email", "sms"].includes(source.channel || "")) {
+      return NextResponse.json(
+        { error: "Only message campaigns can be duplicated" },
+        { status: 400 },
+      );
+    }
+    const copy = await sqlOne(
+      `insert into marketing_campaigns (
+         account_id, name, source, medium, campaign_key, listing_id, landing_path, spend_inr,
+         channel, template_id, status, message_subject, message_body, audience_source,
+         audience_count, skip_no_consent, options
+       )
+       select account_id, name || ' copy', source, medium, campaign_key || '_copy_' || substr(gen_random_uuid()::text, 1, 8),
+              listing_id, landing_path, 0, channel, template_id, 'draft', message_subject, message_body,
+              audience_source, audience_count, skip_no_consent, options
+       from marketing_campaigns
+       where account_id = $1 and id = $2
+         and coalesce(channel,'') in ('whatsapp','email','sms')
+       returning *`,
+      [account.id, body.id],
+    );
+    if (copy && typeof copy === "object" && "id" in copy) {
+      await sql(
+        `insert into campaign_audience (account_id, campaign_id, lead_id, name, phone, email, status, skip_reason)
+         select account_id, $3, lead_id, name, phone, email, 'queued', null
+         from campaign_audience
+         where account_id = $1 and campaign_id = $2 and status <> 'skipped'`,
+        [account.id, body.id, (copy as { id: string }).id],
+      );
+    }
+    revalidatePath("/portal/campaigns");
+    return NextResponse.json({ campaign: copy }, { status: 201 });
   }
 
   const campaign = await sqlOne(
@@ -349,12 +532,18 @@ export async function DELETE(request: Request) {
   const _apiCtx = await getApiDealerContext();
   if (!_apiCtx.ok) return _apiCtx.response;
   const { account } = _apiCtx;
-  const body = (await request.json()) as { id?: string };
+  let body: { id?: string };
+  try {
+    body = (await request.json()) as { id?: string };
+  } catch {
+    return NextResponse.json({ error: "invalid_json" }, { status: 400 });
+  }
   if (!body.id) return NextResponse.json({ error: "id required" }, { status: 400 });
-  await sql(`delete from marketing_campaigns where account_id=$1 and id=$2`, [
-    account.id,
-    body.id,
-  ]);
+  const deleted = await sqlOne(
+    `delete from marketing_campaigns where account_id=$1 and id=$2 returning id`,
+    [account.id, body.id],
+  );
+  if (!deleted) return NextResponse.json({ error: "not_found" }, { status: 404 });
   revalidatePath("/portal/campaigns");
   return NextResponse.json({ ok: true });
 }

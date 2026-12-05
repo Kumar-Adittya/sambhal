@@ -527,9 +527,11 @@ export async function getCampaigns(accountId: string) {
     template_id: string | null;
     event_count: number;
     lead_count: number;
+    estimated_cost_paise?: number | string | null;
+    actual_cost_paise?: number | string | null;
   }>(
     `select c.*,
-      coalesce(c.channel, 'attribution') as channel,
+      coalesce(c.channel, 'whatsapp') as channel,
       coalesce(c.status, 'draft') as status,
       coalesce(c.audience_count, 0) as audience_count,
       coalesce(c.sent_count, 0) as sent_count,
@@ -538,6 +540,7 @@ export async function getCampaigns(accountId: string) {
       (select count(*)::int from leads ld where ld.campaign_id=c.id) as lead_count
      from marketing_campaigns c
      where c.account_id=$1
+       and coalesce(c.channel, 'whatsapp') in ('whatsapp', 'email', 'sms')
      order by c.created_at desc`,
     [accountId],
   );

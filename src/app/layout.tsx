@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "sonner";
+import { AuthSessionSync } from "@/components/auth/session-sync";
 import { themeInitScript } from "@/components/portal/theme-toggle";
 import { SITE_URL } from "@/components/marketing/site-config";
 
@@ -23,6 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="antialiased">
         {children}
+        <AuthSessionSync />
         <Toaster richColors position="top-right" />
       </body>
     </html>

@@ -8,7 +8,7 @@ Flow:
 
 1. Event fires (`fireAutomationTrigger`)
 2. Enabled rules matching the trigger are selected
-3. One job per rule is inserted with a **dedupe key** (unique while queued/processing/completed)
+3. One job per rule is inserted with a stable **`event:` dedupe key** (unique per `account_id` + key for all statuses — migration 023)
 4. `processAutomationJobs` claims queued rows and executes actions
 5. Failures retry with exponential backoff up to `max_attempts`
 

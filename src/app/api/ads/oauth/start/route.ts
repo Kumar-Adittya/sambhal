@@ -27,18 +27,6 @@ export async function POST(request: Request) {
   if (!ctx.ok) return ctx.response;
   const { account, user } = ctx;
 
-  // Super Admin may inspect tenants but must not initiate OAuth into a dealer tenant by accident
-  // unless they are operating as that dealer session account.
-  if (user.role === "super_admin" && account.slug === "sambhal-admin") {
-    return NextResponse.json(
-      {
-        error: "super_admin_tenant_required",
-        message: "Switch into a dealer account before connecting Meta.",
-      },
-      { status: 403 },
-    );
-  }
-
   const gate = await requireFeature(account.id, "ad_manager");
   if (!gate.allowed) {
     return NextResponse.json(gate, { status: 402 });

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
+import { fireAutomationTrigger } from "@/lib/automations/engine";
+import { isWelcomeEligibleSource } from "@/lib/automations/welcome";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { getAccountBySlug, getApiDealerContext } from "@/lib/session";
 import { getLeads } from "@/lib/queries";
@@ -212,6 +214,24 @@ export async function POST(request: Request) {
         JSON.stringify({ lead_id: lead.id }),
       ],
     );
+
+    // Phase 11: enqueue journey jobs for eligible sources. Engine still enforces consent.
+    if (isWelcomeEligibleSource(source)) {
+      await fireAutomationTrigger({
+        accountId,
+        triggerKey: "lead_created",
+        leadId: lead.id,
+        payload: { source, channel: source },
+      });
+      if (isSiteVisit) {
+        await fireAutomationTrigger({
+          accountId,
+          triggerKey: "site_visit_scheduled",
+          leadId: lead.id,
+          payload: { source },
+        });
+      }
+    }
   }
 
   revalidatePath("/portal/leads");

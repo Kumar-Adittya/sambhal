@@ -70,6 +70,26 @@ export async function processRazorpayWebhook(input: {
   );
 
   try {
+    // Communication wallet top-ups use communication_wallet_payments, not SaaS payments.
+    if (eventType === "payment.captured" && orderId && paymentId) {
+      const { creditWalletFromRazorpayWebhook } = await import(
+        "@/lib/communications/wallet-topup"
+      );
+      const walletCredit = await creditWalletFromRazorpayWebhook({
+        orderId,
+        paymentId,
+      });
+      if (walletCredit.ok) {
+        await sql(`update billing_events set processed=true where id=$1`, [eventRow?.id]);
+        return {
+          ok: true as const,
+          duplicate: Boolean(walletCredit.duplicate),
+          event: eventType,
+          purpose: "communication_wallet",
+        };
+      }
+    }
+
     if (eventType === "payment.captured" && orderId && paymentId && accountId) {
       // Webhook path: signature already verified at webhook level; mint internal verify
       // using stored verification by accepting provider payment id with order HMAC when keys exist.

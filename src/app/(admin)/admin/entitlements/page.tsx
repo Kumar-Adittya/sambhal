@@ -29,7 +29,6 @@ export default async function AdminEntitlementsPage({
             dp.business_name
      from accounts a
      left join dealer_profiles dp on dp.account_id=a.id
-     where a.slug <> 'sambhal-admin'
      order by coalesce(dp.business_name, a.slug)`,
   );
 

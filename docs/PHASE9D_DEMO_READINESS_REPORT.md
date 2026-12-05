@@ -11,7 +11,7 @@
 | Slug | `demo-realty` |
 | Account | Unique UUID per create/reset (`is_demo=true`) |
 | Email | `pilot@demo-realty.example` |
-| Password | `DemoPilot1234!` |
+| Password | Not published — local `ensure-pilot` response / pilot-tenant constant only |
 | Brand | Demo Realty Properties |
 | Projects | Green Valley Residency, Urban Heights, Premium Villas |
 | Listings | 25 (marked `[FICTIONAL DEMO DATA]`) |
@@ -26,7 +26,7 @@ Commands: `npm run demo:pilot` / `npm run demo:pilot:reset`
 2. `npm run demo:pilot:reset`  
 3. Open `/login` → pilot credentials above.  
 4. Incognito: `/site/demo-realty`  
-5. Super Admin for approvals: `admin@sambhalhub.in` / `admin1234` (seed only).
+5. Super Admin for approvals: `admin@sambhalhub.in` (local seed password only; blocked on production-like hosts).
 
 Full script: [`DEALER_DEMO_GUIDE.md`](./DEALER_DEMO_GUIDE.md). Feedback form: [`DEALER_PILOT_FEEDBACK.md`](./DEALER_PILOT_FEEDBACK.md).
 

@@ -18,12 +18,12 @@ Safe reset: only deletes `accounts.slug = 'demo-realty'` when `is_demo = true`. 
 
 ## Credentials (demo only)
 
-| Role | Email | Password |
-|---|---|---|
-| Pilot dealer | `pilot@demo-realty.example` | `DemoPilot1234!` |
-| Super Admin (platform seed) | `admin@sambhalhub.in` | `admin1234` |
+| Role | Email |
+|---|---|
+| Pilot dealer | `pilot@demo-realty.example` |
+| Super Admin (platform seed) | `admin@sambhalhub.in` |
 
-Treat these as shared demo secrets — rotate on any long-lived staging host. Never reuse for real dealers.
+Passwords are **not published** here. On localhost, `POST /api/demo/ensure-pilot` returns the pilot password in the JSON body; otherwise read the local seed / pilot-tenant constants. Staging and production-like hosts require `ALLOW_DEMO_SEED=1` plus `DEMO_PILOT_SETUP_SECRET`, and never return passwords in API responses.
 
 ## URLs
 

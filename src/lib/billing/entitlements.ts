@@ -154,6 +154,16 @@ export async function assertCanCreateCampaign(accountId: string) {
   return requireWithinLimit(accountId, "max_campaigns_per_month", usage.campaigns);
 }
 
+/** Message blasts: WhatsApp still needs the WhatsApp campaign feature; SMS/email use the monthly campaign limit. */
+export async function assertCanCreateMessageCampaign(
+  accountId: string,
+  channel: "whatsapp" | "email" | "sms",
+) {
+  if (channel === "whatsapp") return assertCanCreateCampaign(accountId);
+  const usage = await getUsageSnapshot(accountId);
+  return requireWithinLimit(accountId, "max_campaigns_per_month", usage.campaigns);
+}
+
 export async function assertCanUseAutomations(accountId: string) {
   return requireFeature(accountId, "automations");
 }

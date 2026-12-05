@@ -86,6 +86,10 @@ const DEALERS: DealerSeed[] = [
 ];
 
 export async function seedDemoData() {
+  const { isDemoBootstrapAllowed } = await import("@/lib/security/demo-bootstrap");
+  if (!isDemoBootstrapAllowed()) {
+    throw new Error("demo_seed_blocked_on_production_like_host");
+  }
   for (const d of DEALERS) {
     const [account] = await sql<{ id: string }>(
       `insert into accounts (slug, product_name, status, owner_email, is_demo, subscription_plan)
@@ -253,13 +257,6 @@ export async function seedDemoData() {
       [accountId, `/site/${d.slug}`],
     );
 
-    const [campaign] = await sql<{ id: string }>(
-      `insert into marketing_campaigns (account_id, name, source, medium, campaign_key, listing_id, landing_path, spend_inr, channel, status)
-       values ($1,$2,'facebook','cpc','fb_spring_26',$3,$4,18500,'attribution','draft')
-       returning id`,
-      [accountId, `${d.city} Spring Homes`, listingIds[0], `/site/${d.slug}`],
-    );
-
     const leadDefs = [
       { name: "Neha Gupta", status: "new", score: 72, label: "hot", intent: "buy", budget: 18000000, loc: listings[0].locality, source: "website" },
       { name: "Rohit Malhotra", status: "qualified", score: 55, label: "warm", intent: "buy", budget: 9500000, loc: listings[1].locality, source: "whatsapp" },
@@ -290,7 +287,7 @@ export async function seedDemoData() {
           "Looking for a suitable property soon.",
           listingIds[i % listingIds.length],
           ld.source,
-          ld.source === "facebook" ? campaign.id : null,
+          null,
           ld.status,
           ld.label === "hot" ? "high" : "medium",
           ld.score,
@@ -397,12 +394,6 @@ export async function seedDemoData() {
       [accountId, listingIds[0]],
     );
 
-    await sql(
-      `insert into campaign_events (account_id, campaign_id, event_type, listing_id)
-       values ($1,$2,'impression',$3), ($1,$2,'enquiry',$3), ($1,$2,'visit',$3)`,
-      [accountId, campaign.id, listingIds[0]],
-    );
-
     const [waTpl] = await sql<{ id: string }>(
       `insert into campaign_message_templates (account_id, channel, name, body, description)
        values ($1,'whatsapp','Inventory welcome',
@@ -472,12 +463,6 @@ export async function seedDemoData() {
     );
   }
 
-  await sql(
-    `insert into accounts (slug, product_name, status, owner_email, is_demo)
-     values ('sambhal-admin', 'Sambhal Super Admin', 'active', 'admin@sambhalhub.in', true)
-     on conflict (slug) do nothing`,
-  );
-
   await ensurePortalUsers();
 
   await sql(
@@ -541,6 +526,10 @@ export async function ensurePortalIntegrations() {
 
 /** Demo logins — architecture: dealer_admin locked to account_id; super_admin has no tenant. */
 export async function ensurePortalUsers() {
+  const { isDemoBootstrapAllowed } = await import("@/lib/security/demo-bootstrap");
+  if (!isDemoBootstrapAllowed()) {
+    return;
+  }
   const dealers = [
     {
       slug: "aura-estates",
@@ -603,6 +592,10 @@ export async function ensurePortalUsers() {
 
 /** Minimal pilot account + login so every serverless instance can authenticate. */
 export async function ensurePilotLogin() {
+  const { isDemoBootstrapAllowed } = await import("@/lib/security/demo-bootstrap");
+  if (!isDemoBootstrapAllowed()) {
+    return;
+  }
   const {
     PILOT_SLUG,
     PILOT_EMAIL,

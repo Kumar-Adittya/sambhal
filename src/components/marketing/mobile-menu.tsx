@@ -6,7 +6,13 @@ import { BookDemoButton } from "./demo-request";
 import { NAV_LINKS } from "./nav-links";
 
 /** Small-screen menu. <details> keeps it usable without JavaScript; the script only closes it after a link is chosen. */
-export function MobileMenu() {
+export function MobileMenu({
+  accountHref = "/login",
+  accountLabel = "Login",
+}: {
+  accountHref?: string;
+  accountLabel?: string;
+}) {
   const ref = useRef<HTMLDetailsElement>(null);
   const close = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest("a,button") && ref.current) ref.current.open = false;
@@ -48,8 +54,8 @@ export function MobileMenu() {
           ))}
           <li className="my-2 border-t border-[var(--mk-line)]" aria-hidden="true" />
           <li>
-            <Link href="/login" className="block rounded-lg px-3 py-2.5 hover:bg-[var(--mk-canvas)]">
-              Login
+            <Link href={accountHref} className="block rounded-lg px-3 py-2.5 hover:bg-[var(--mk-canvas)]">
+              {accountLabel}
             </Link>
           </li>
         </ul>

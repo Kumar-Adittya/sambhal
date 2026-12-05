@@ -41,6 +41,12 @@ export type AudienceRow = {
   lead_id?: string | null;
 };
 
+export const AUDIENCE_CSV_TEMPLATE = [
+  "name,phone,email",
+  "Riya Sharma,9876543210,riya@example.com",
+  "Amit Patel,9123456780,amit@example.com",
+].join("\n");
+
 export function normalizePhone(value: string | null | undefined) {
   if (!value) return "";
   return String(value).replace(/[^\d+]/g, "").trim();

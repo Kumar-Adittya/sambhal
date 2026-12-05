@@ -1,11 +1,18 @@
+import { hasPromotionalChannelConsent } from "@/lib/communications/consent";
+import { channelEnabled } from "@/lib/communications/env";
+import { stagingMaxBatch, stagingRecipientBlocked } from "@/lib/communications/staging-controls";
+import { getActivePrice } from "@/lib/communications/pricing";
+import { quoteUsage } from "@/lib/communications/sms";
+import { releaseWallet, reserveWallet } from "@/lib/communications/wallet";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
-import { sendWhatsAppText, isWaOptedOut } from "@/lib/whatsapp/cloud-api";
+import { isWaOptedOut, sendWhatsAppText } from "@/lib/whatsapp/cloud-api";
 
 const DEFAULT_RATE_PER_MINUTE = 20;
 
 /**
- * Process queued WhatsApp campaign audience rows with consent, opt-out,
- * rate limiting, and honest delivery statuses (no fake "delivered").
+ * Process queued WhatsApp campaign audience rows with explicit channel consent,
+ * wallet reservation, opt-out, rate limiting, and honest delivery statuses.
+ * Simulated Meta demos are not deliveries.
  */
 export async function processWhatsAppCampaignQueue(input: {
   accountId: string;
@@ -14,7 +21,18 @@ export async function processWhatsAppCampaignQueue(input: {
   ratePerMinute?: number;
 }) {
   await ensureSeeded();
-  const limit = Math.min(50, Math.max(1, input.limit ?? 10));
+  if (!channelEnabled("whatsapp")) {
+    return {
+      processed: 0,
+      sent: 0,
+      failed: 0,
+      skipped: 0,
+      demo: 0,
+      blocked: 0,
+      channel_disabled: true as const,
+    };
+  }
+  const limit = stagingMaxBatch(Math.min(50, Math.max(1, input.limit ?? 10)));
   const rate = input.ratePerMinute ?? DEFAULT_RATE_PER_MINUTE;
 
   const recent = await sqlOne<{ c: number }>(
@@ -30,11 +48,13 @@ export async function processWhatsAppCampaignQueue(input: {
       failed: 0,
       skipped: 0,
       demo: 0,
+      blocked: 0,
       rate_limited: true as const,
     };
   }
 
   const remaining = Math.min(limit, rate - (recent?.c || 0));
+  const price = await getActivePrice("whatsapp", "template");
 
   const rows = input.campaignId
     ? await sql<{
@@ -76,6 +96,7 @@ export async function processWhatsAppCampaignQueue(input: {
   let failed = 0;
   let skipped = 0;
   let demo = 0;
+  let blocked = 0;
 
   for (const row of rows) {
     const campaign = await sqlOne<{
@@ -83,6 +104,7 @@ export async function processWhatsAppCampaignQueue(input: {
       message_body: string | null;
       skip_no_consent: boolean;
       account_id: string;
+      status: string;
     }>(`select * from marketing_campaigns where id=$1 and account_id=$2`, [
       row.campaign_id,
       input.accountId,
@@ -96,18 +118,35 @@ export async function processWhatsAppCampaignQueue(input: {
       failed += 1;
       continue;
     }
-
-    if (campaign.skip_no_consent && row.lead_id) {
-      const lead = await sqlOne<{ consent: boolean; whatsapp_consent: boolean | null }>(
-        `select consent, whatsapp_consent from leads where account_id=$1 and id=$2`,
-        [input.accountId, row.lead_id],
+    const stagingBlock = stagingRecipientBlocked({
+      channel: "whatsapp",
+      phone: row.phone,
+      email: null,
+    });
+    if (stagingBlock) {
+      await sql(
+        `update campaign_audience set status='skipped', skip_reason=$3
+         where id=$1 and account_id=$2`,
+        [row.id, input.accountId, stagingBlock.slice(0, 120)],
       );
-      const ok =
-        lead?.whatsapp_consent === true ||
-        (lead?.whatsapp_consent == null && lead?.consent === true);
+      skipped += 1;
+      continue;
+    }
+    if (campaign.status === "paused" || campaign.status === "cancelled") {
+      blocked += 1;
+      break;
+    }
+
+    if (campaign.skip_no_consent) {
+      const ok = await hasPromotionalChannelConsent({
+        accountId: input.accountId,
+        channel: "whatsapp",
+        leadId: row.lead_id,
+        phone: row.phone,
+      });
       if (!ok) {
         await sql(
-          `update campaign_audience set status='skipped', skip_reason='no_consent'
+          `update campaign_audience set status='skipped', skip_reason='no_channel_consent'
            where id=$1 and account_id=$2`,
           [row.id, input.accountId],
         );
@@ -127,7 +166,6 @@ export async function processWhatsAppCampaignQueue(input: {
       continue;
     }
 
-    // Duplicate prevention: same campaign + phone already sent
     const dup = await sqlOne(
       `select id from campaign_audience
        where account_id=$1 and campaign_id=$2 and phone=$3
@@ -145,6 +183,66 @@ export async function processWhatsAppCampaignQueue(input: {
       continue;
     }
 
+    if (!price) {
+      await sql(
+        `update campaign_audience set status='failed', skip_reason='pricing_not_configured'
+         where id=$1 and account_id=$2`,
+        [row.id, input.accountId],
+      );
+      failed += 1;
+      continue;
+    }
+
+    const quote = quoteUsage({
+      providerPaisePerUnit: price.providerPaise,
+      markupPaisePerUnit: price.markupPaise,
+      taxBps: price.taxBps,
+      units: 1,
+    });
+    const idempotencyKey = `${row.campaign_id}:${row.id}`;
+    let message = await sqlOne<{ id: string; status: string }>(
+      `insert into campaign_messages (
+         account_id, campaign_id, audience_id, channel, idempotency_key, provider, status,
+         delivery_state, billing_state, cost_paise, units
+       ) values ($1,$2,$3,'whatsapp',$4,'meta_whatsapp','reserved','queued','reserved',$5,1)
+       on conflict (account_id, idempotency_key) do nothing
+       returning id, status`,
+      [input.accountId, row.campaign_id, row.id, idempotencyKey, quote.totalPaise],
+    );
+    if (!message) {
+      message = await sqlOne<{ id: string; status: string }>(
+        `select id, status from campaign_messages
+         where account_id = $1 and idempotency_key = $2`,
+        [input.accountId, idempotencyKey],
+      );
+      if (!message || message.status !== "reserved") {
+        if (message?.status === "accepted") {
+          await sql(
+            `update campaign_audience set status = 'sent', sent_at = coalesce(sent_at, now())
+             where id = $1 and account_id = $2 and status = 'queued'`,
+            [row.id, input.accountId],
+          );
+        }
+        continue;
+      }
+    }
+
+    const reserved = await reserveWallet({
+      accountId: input.accountId,
+      amountPaise: quote.totalPaise,
+      idempotencyKey: `reserve:${idempotencyKey}`,
+      campaignId: row.campaign_id,
+      reason: "whatsapp message",
+    });
+    if (!reserved.ok) {
+      blocked += 1;
+      break;
+    }
+
+    await sql(`update campaign_messages set status = 'calling', updated_at = now() where id = $1`, [
+      message.id,
+    ]);
+
     const body = campaign.message_body.replace(/\{\{name\}\}/gi, row.name || "there");
     const result = await sendWhatsAppText({
       accountId: input.accountId,
@@ -152,29 +250,120 @@ export async function processWhatsAppCampaignQueue(input: {
       body,
     });
 
-    if (result.ok && result.simulated) {
+    if (!result.ok) {
+      await releaseWallet({
+        accountId: input.accountId,
+        amountPaise: quote.totalPaise,
+        idempotencyKey: `release:${idempotencyKey}`,
+        campaignId: row.campaign_id,
+        reason: result.error || "provider_rejected",
+      });
       await sql(
-        `update campaign_audience set
-           status='demo_simulated', sent_at=now(),
-           skip_reason='demo_not_delivered_to_meta'
-         where id=$1 and account_id=$2`,
-        [row.id, input.accountId],
+        `update campaign_messages
+         set status = 'failed',
+             delivery_state = 'failed',
+             billing_state = 'released',
+             error_detail = $2,
+             simulated = $3,
+             updated_at = now()
+         where id = $1`,
+        [message.id, (result.error || "provider_rejected").slice(0, 200), result.simulated],
       );
-      demo += 1;
-    } else if (result.ok) {
-      await sql(
-        `update campaign_audience set status='sent', sent_at=now(), skip_reason=null
-         where id=$1 and account_id=$2`,
-        [row.id, input.accountId],
-      );
-      sent += 1;
-    } else {
       await sql(
         `update campaign_audience set status='failed', skip_reason=$3
          where id=$1 and account_id=$2`,
-        [row.id, input.accountId, result.error.slice(0, 120)],
+        [row.id, input.accountId, (result.error || "provider_rejected").slice(0, 120)],
       );
       failed += 1;
+      continue;
+    }
+
+    const providerMessageId =
+      result.provider_message_id ||
+      (result.simulated ? `mock_meta_whatsapp_${idempotencyKey}` : null);
+
+    if (result.simulated) {
+      await releaseWallet({
+        accountId: input.accountId,
+        amountPaise: quote.totalPaise,
+        idempotencyKey: `release:${idempotencyKey}`,
+        campaignId: row.campaign_id,
+        reason: "simulated_not_billable",
+      });
+      await sql(
+        `update campaign_messages set
+           status = 'accepted',
+           delivery_state = 'simulated',
+           billing_state = 'not_billable',
+           provider_message_id = $2,
+           simulated = true,
+           updated_at = now()
+         where id = $1`,
+        [message.id, providerMessageId],
+      );
+      await sql(
+        `update campaign_audience set
+           status='demo_simulated', sent_at=now(),
+           skip_reason='demo_not_delivered_to_meta',
+           meta = $3::jsonb
+         where id=$1 and account_id=$2`,
+        [
+          row.id,
+          input.accountId,
+          JSON.stringify({
+            simulated: true,
+            delivery: "simulated",
+            billing: "not_billable",
+            provider_message_id: providerMessageId,
+          }),
+        ],
+      );
+      demo += 1;
+    } else {
+      await sql(
+        `insert into communication_usage (
+           account_id, campaign_id, message_id, channel, units,
+           provider_paise, markup_paise, tax_paise, total_paise, pricing_id
+         ) values ($1,$2,$3,'whatsapp',1,$4,$5,$6,$7,$8)`,
+        [
+          input.accountId,
+          row.campaign_id,
+          message.id,
+          quote.providerPaise,
+          quote.markupPaise,
+          quote.taxPaise,
+          quote.totalPaise,
+          price.id,
+        ],
+      );
+      await sql(
+        `update campaign_messages set
+           status = 'accepted',
+           delivery_state = 'accepted',
+           billing_state = 'settled',
+           provider_message_id = $2,
+           simulated = false,
+           updated_at = now()
+         where id = $1`,
+        [message.id, providerMessageId],
+      );
+      await sql(
+        `update campaign_audience set
+           status='sent', sent_at=now(), skip_reason=null,
+           meta = $3::jsonb
+         where id=$1 and account_id=$2`,
+        [
+          row.id,
+          input.accountId,
+          JSON.stringify({
+            simulated: false,
+            delivery: "accepted",
+            billing: "settled",
+            provider_message_id: providerMessageId,
+          }),
+        ],
+      );
+      sent += 1;
     }
 
     await sql(
@@ -184,7 +373,6 @@ export async function processWhatsAppCampaignQueue(input: {
     );
   }
 
-  // Close campaigns with no remaining queued rows
   if (input.campaignId) {
     const left = await sqlOne<{ c: number }>(
       `select count(*)::int as c from campaign_audience
@@ -192,10 +380,13 @@ export async function processWhatsAppCampaignQueue(input: {
       [input.accountId, input.campaignId],
     );
     if ((left?.c || 0) === 0) {
-      const stats = await sqlOne<{ sent: number; failed: number }>(
+      const stats = await sqlOne<{ sent: number; failed: number; spent: number }>(
         `select
            count(*) filter (where status in ('sent','demo_simulated'))::int as sent,
-           count(*) filter (where status='failed')::int as failed
+           count(*) filter (where status='failed')::int as failed,
+           (select coalesce(-sum(amount_paise), 0) from wallet_transactions
+             where account_id = $1 and campaign_id = $2
+               and type in ('reserve', 'release')) as spent
          from campaign_audience where account_id=$1 and campaign_id=$2`,
         [input.accountId, input.campaignId],
       );
@@ -204,12 +395,27 @@ export async function processWhatsAppCampaignQueue(input: {
            status='sent',
            sent_count=$3,
            failed_count=$4,
+           actual_cost_paise=$5,
            completed_at=now()
          where account_id=$1 and id=$2`,
-        [input.accountId, input.campaignId, stats?.sent || 0, stats?.failed || 0],
+        [
+          input.accountId,
+          input.campaignId,
+          stats?.sent || 0,
+          stats?.failed || 0,
+          stats?.spent || 0,
+        ],
       );
     }
   }
 
-  return { processed: rows.length, sent, failed, skipped, demo, rate_limited: false as const };
+  return {
+    processed: rows.length,
+    sent,
+    failed,
+    skipped,
+    demo,
+    blocked,
+    rate_limited: false as const,
+  };
 }

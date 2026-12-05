@@ -10,6 +10,9 @@ import {
 } from "@/lib/billing/admin";
 import { formatDateTime } from "@/lib/utils";
 import { AdminBillingActions } from "./admin-billing-actions";
+import { ApiForm } from "@/components/portal/forms";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 export default async function AdminBillingPage() {
   await ensureSeeded();
@@ -121,6 +124,43 @@ export default async function AdminBillingPage() {
               />
             </div>
           ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Communication wallet</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-[var(--muted-foreground)]">
+            Prepaid messaging credits are admin-managed for launch. Razorpay self-serve top-up is
+            deferred. Use the dedicated console for search, history, filters, and CSV export.
+          </p>
+          <Link href="/admin/communications-wallet" className="text-sm text-[var(--primary)] underline">
+            Open communication credits console →
+          </Link>
+          <ApiForm
+            action="/api/admin/communications/wallet"
+            submitLabel="Quick adjust"
+            className="grid gap-3 sm:grid-cols-2"
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="account_slug">Account slug</Label>
+              <Input id="account_slug" name="account_slug" placeholder="aura-estates" required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="amount_inr">Amount (INR)</Label>
+              <Input id="amount_inr" name="amount_inr" type="number" step="0.01" required />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="wallet_reason">Reason</Label>
+              <Input id="wallet_reason" name="reason" required />
+            </div>
+            <div className="flex items-center gap-2 sm:col-span-2">
+              <input id="confirm_billing" name="confirm" type="checkbox" value="true" required />
+              <Label htmlFor="confirm_billing">Confirm admin credit adjustment</Label>
+            </div>
+          </ApiForm>
         </CardContent>
       </Card>
     </div>

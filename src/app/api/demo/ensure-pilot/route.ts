@@ -1,5 +1,14 @@
 import { NextResponse } from "next/server";
-import { ensurePilotTenant, getPilotAccount, PILOT_EMAIL, PILOT_PASSWORD, PILOT_SLUG } from "@/lib/demo/pilot-tenant";
+import {
+  ensurePilotTenant,
+  getPilotAccount,
+  PILOT_EMAIL,
+  PILOT_SLUG,
+} from "@/lib/demo/pilot-tenant";
+import {
+  isDemoBootstrapAllowed,
+  isProductionLikeHost,
+} from "@/lib/security/demo-bootstrap";
 import { logError, logInfo } from "@/lib/observability/logger";
 
 export const dynamic = "force-dynamic";
@@ -7,11 +16,30 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Idempotent setup for the Demo Realty pilot tenant on production/staging.
- * Safe to call repeatedly — creates only when slug=demo-realty is missing.
+ * Idempotent setup for the Demo Realty pilot tenant.
+ * Production-like hosts require DEMO_PILOT_SETUP_SECRET and ALLOW_DEMO_SEED=1.
+ * Never returns the pilot password on production-like hosts.
  */
 export async function POST(request: Request) {
+  if (!isDemoBootstrapAllowed()) {
+    return NextResponse.json(
+      {
+        error: "demo_seed_blocked",
+        message: "Set ALLOW_DEMO_SEED=1 and DEMO_PILOT_SETUP_SECRET to enable pilot setup on this host.",
+      },
+      { status: 403 },
+    );
+  }
+
   const secret = process.env.DEMO_PILOT_SETUP_SECRET?.trim();
+  if (isProductionLikeHost()) {
+    if (!secret) {
+      return NextResponse.json(
+        { error: "demo_pilot_secret_required" },
+        { status: 403 },
+      );
+    }
+  }
   if (secret) {
     const provided =
       request.headers.get("x-demo-pilot-secret")?.trim() ||
@@ -33,16 +61,21 @@ export async function POST(request: Request) {
       existed: Boolean(existing),
       account_id: result.account.id,
     });
-    return NextResponse.json({
+    const body: Record<string, unknown> = {
       ok: true,
       created: result.created,
       slug: PILOT_SLUG,
       email: PILOT_EMAIL,
-      password: PILOT_PASSWORD,
       microsite_path: `/site/${PILOT_SLUG}`,
       login_path: "/login",
       counts: result.counts,
-    });
+    };
+    // Password only returned on local/dev hosts — never on staging/production-like.
+    if (!isProductionLikeHost()) {
+      const { PILOT_PASSWORD } = await import("@/lib/demo/pilot-tenant");
+      body.password = PILOT_PASSWORD;
+    }
+    return NextResponse.json(body);
   } catch (error) {
     logError("demo.ensure_pilot_failed", {
       error: error instanceof Error ? error.message : "unknown",
@@ -60,6 +93,6 @@ export async function GET() {
     ok: true,
     exists: Boolean(existing),
     slug: PILOT_SLUG,
-    email: PILOT_EMAIL,
+    email: isProductionLikeHost() ? undefined : PILOT_EMAIL,
   });
 }

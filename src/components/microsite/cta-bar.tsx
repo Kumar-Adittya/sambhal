@@ -60,7 +60,9 @@ export function CtaBar({
   const path = typeof window !== "undefined" ? window.location.pathname : `/site/${slug}`;
 
   const stack = layout === "stack";
-  const secondary = stack ? "h-10 px-2 text-[13px]" : "";
+  const btn = stack
+    ? "h-auto min-h-11 w-full min-w-0 px-3 py-2.5 text-[12px] leading-snug whitespace-normal"
+    : "h-auto min-h-11 w-full min-w-0 px-3.5 py-2.5 text-[13px] leading-snug whitespace-normal sm:px-4";
 
   const waMessage = listingTitle
     ? `Hi ${businessName}, I'm interested in ${listingTitle}. Can we chat?`
@@ -68,10 +70,10 @@ export function CtaBar({
 
   return (
     <div className={className}>
-      <div className={stack ? "grid grid-cols-2 gap-2" : "grid gap-2 sm:grid-cols-2 lg:grid-cols-4"}>
+      <div className={stack ? "grid grid-cols-2 gap-3" : "grid grid-cols-1 gap-3 sm:grid-cols-2"}>
         <Button
           type="button"
-          className={cn("h-11 bg-[#25D366] text-white hover:opacity-90", secondary)}
+          className={cn("bg-[#25D366] text-white hover:opacity-90", btn)}
           disabled={isFictionalPhone(phone)}
           title={isFictionalPhone(phone) ? "WhatsApp is off on this demo site" : undefined}
           onClick={async () => {
@@ -79,49 +81,51 @@ export function CtaBar({
             window.open(whatsappLink(phone, waMessage), "_blank", "noopener,noreferrer");
           }}
         >
-          <MessageCircle className="h-4 w-4" />
+          <MessageCircle className="h-4 w-4 shrink-0" />
           Chat WhatsApp
         </Button>
         <Button
           type="button"
           variant="outline"
           className={cn(
-            "h-11 text-[var(--ms-ink)]",
-            stack ? secondary : "border-[var(--ms-accent)]",
+            "bg-white text-[var(--ms-ink)]",
+            stack ? btn : cn(btn, "border-[var(--ms-accent)]"),
           )}
           onClick={async () => {
             await trackCta({ accountId, slug, source: "cta_site_visit", listingId, path });
             setOpen("visit");
           }}
         >
-          <CalendarDays className="h-4 w-4" />
+          <CalendarDays className="h-4 w-4 shrink-0" />
           Schedule Site Visit
         </Button>
         <Button
           type="button"
           variant="outline"
-          className={cn("h-11", secondary)}
+          className={cn("bg-white text-[var(--ms-ink)]", btn)}
           onClick={async () => {
             await trackCta({ accountId, slug, source: "cta_callback", listingId, path });
             setOpen("callback");
           }}
         >
-          <Phone className="h-4 w-4" />
+          <Phone className="h-4 w-4 shrink-0" />
           Request Callback
         </Button>
         <Button
           type="button"
           variant={stack ? "outline" : undefined}
           className={cn(
-            "h-11",
-            stack ? cn(secondary, "text-[var(--ms-ink)]") : "bg-[var(--ms-primary)] text-white hover:opacity-90",
+            btn,
+            stack
+              ? "bg-white text-[var(--ms-ink)]"
+              : "border border-white/40 bg-[var(--ms-primary)] text-white hover:opacity-90",
           )}
           onClick={async () => {
             await trackCta({ accountId, slug, source: "cta_quotation", listingId, path });
             setOpen("quote");
           }}
         >
-          <FileText className="h-4 w-4" />
+          <FileText className="h-4 w-4 shrink-0" />
           Get Quotation
         </Button>
       </div>

@@ -47,7 +47,7 @@ npm run lint
 npm run build
 ```
 
-Sign in as `meera@auraestates.in` / `demo1234` → **Distribution**.
+Sign in as `meera@auraestates.in` (local seed password) → **Distribution**.
 
 ## Acceptance gates
 
