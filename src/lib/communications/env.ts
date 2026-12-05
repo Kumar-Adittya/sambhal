@@ -37,10 +37,19 @@ export function isCommunicationsProductionHost() {
   );
 }
 
+/**
+ * Per-channel kill switch.
+ * - Explicit list (e.g. `email` or `sms,whatsapp`) enables only those channels.
+ * - `none` / `off` / `disabled` disables all.
+ * - Empty/unset: fail-closed on live/production-like hosts (all off); open on local mock/dev.
+ */
 export function channelEnabled(channel: "sms" | "email" | "whatsapp") {
   const raw = process.env.COMMUNICATIONS_ENABLED_CHANNELS?.trim().toLowerCase();
-  if (!raw) return true;
-  return raw.split(",").map((s) => s.trim()).includes(channel);
+  if (!raw) {
+    return !isCommunicationsProductionHost();
+  }
+  if (raw === "none" || raw === "off" || raw === "disabled") return false;
+  return raw.split(",").map((s) => s.trim()).filter(Boolean).includes(channel);
 }
 
 /**

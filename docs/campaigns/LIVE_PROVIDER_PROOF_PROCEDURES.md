@@ -1,78 +1,98 @@
 # Live provider proof procedures
 
-**Purpose:** authorized, single-recipient (or tiny allowlisted) proofs on staging.  
-**Do not** send promotional blasts. **Do not** mark Live Provider Verified from mocks or load harnesses.  
-**Do not** deploy to production from these procedures.
+**Purpose:** authorized, **single-recipient** proofs on staging.  
+**Do not** send promotional blasts or message real customers.  
+**Do not** mark Live Provider Verified from mocks or load harnesses.  
+**Do not** deploy to production from these procedures.  
+**Razorpay wallet top-up is deferred** — use admin credits for wallet funding.
 
-Prerequisites: migration 022 applied; staging secrets loaded; `npm run verify:communications-staging`; allowlists set; test wallet funded; checklists in [`STAGING_VERIFICATION.md`](./STAGING_VERIFICATION.md).
+Prerequisites: migration 022; staging secrets; `npm run verify:communications-staging`; allowlists; admin-funded test wallet; [`PROVIDER_READINESS_MATRIX.md`](./PROVIDER_READINESS_MATRIX.md).
+
+Keep `COMMUNICATIONS_ENABLED_CHANNELS` empty or `none` until the channel under test is ready, then set **only that channel**.
+
+---
+
+## Operator approval gate (mandatory)
+
+Before **each** live send, record:
+
+| Field | Value |
+|---|---|
+| Operator name | |
+| UTC approval timestamp | |
+| Channel | email / sms / whatsapp |
+| Allowlisted recipient (last 4 / domain only) | |
+| Purpose | staging proof — not customer marketing |
+| Approval | **I authorize one test message** |
+
+Without written approval, leave status **BLOCKED**.
 
 ---
 
 ## Common evidence template (safe)
 
-Record in the staging execution report (no secrets / no full phones):
-
 | Field | Example |
 |---|---|
 | UTC timestamp | 2026-12-05T12:00:00Z |
-| Channel | ses / msg91 / meta / razorpay |
-| Campaign or order id | uuid prefix |
-| Provider message / payment id prefix | first 8 chars |
+| Channel | ses / msg91 / meta |
+| Campaign id | uuid prefix |
+| Provider message id prefix | first 8 chars |
 | Wallet balance before / after (paise) | 500000 → 499976 |
-| Webhook event status | delivered / paid |
-| Billing reconciliation | `billing_state=settled` + ledger rows |
+| Webhook event status | delivered |
+| Billing reconciliation | `billing_state=settled` + ledger |
 | Result | PASS / FAIL / BLOCKED |
 | Operator | name |
 
 ---
 
-## A. Amazon SES (email)
+## 1. One email recipient (SES)
 
-1. Confirm identity verified, SPF/DKIM/DMARC, region, and `SES_FROM_EMAIL`.
-2. Register event destination → staging `/api/webhooks/ses` with `SES_WEBHOOK_SECRET`.
-3. Allowlist one internal inbox via `COMM_STAGING_ALLOWLIST_EMAILS`.
-4. Launch **one** transactional/test campaign (not promotional blast).
-5. Confirm provider accept → MessageId stored; `simulated=false`; wallet reserved then settled.
-6. Confirm delivery (or bounce) webhook applied once; duplicate event_id is ignored.
-7. Confirm bounce/complaint updates suppression when tested.
-8. Sign **Live Provider Verified** only after steps 5–7 pass.
-
----
-
-## B. MSG91 (SMS)
-
-1. Confirm DLT PE ID, approved sender, and approved **test/transactional** template id.
-2. Point DLR callback at staging `/api/webhooks/msg91` with shared secret.
-3. Allowlist one internal MSISDN; `COMM_STAGING_MAX_BATCH=1`.
-4. Send one template message only.
-5. Confirm live API accept id; wallet settle on accept; release on hard fail.
-6. Confirm DLR 200 with secret; unauthorized 401; duplicate event no double-process.
-7. Sign **Live Provider Verified** only after delivery + billing reconcile.
+1. Operator approval signed.  
+2. Identity verified; SPF/DKIM/DMARC; region; `SES_FROM_EMAIL`.  
+3. Event destination → `/api/webhooks/ses` + `SES_WEBHOOK_SECRET`.  
+4. `COMM_STAGING_ALLOWLIST_EMAILS` = that inbox only; `COMM_STAGING_MAX_BATCH=1`.  
+5. Activate email pricing; set `COMMUNICATIONS_ENABLED_CHANNELS=email`.  
+6. Send **one** transactional/test campaign.  
+7. Record accept MessageId prefix; `simulated=false`; wallet reserve→settle.  
+8. Confirm delivery/bounce webhook once; duplicate ignored.  
+9. Set channels back to `none` unless continuing internal pilot.  
+10. Sign Live Provider Verified only after 7–8 pass.
 
 ---
 
-## C. Meta WhatsApp
+## 2. One SMS recipient (MSG91)
 
-1. Staging Meta app + WABA; Embedded Signup or manual `wa_credentials`.
-2. `account_wa.mode=live`, `connection_status=connected`.
-3. Approved **test** template; allowlisted recipient.
-4. Enforce signatures (`WHATSAPP_APP_SECRET` / `WHATSAPP_REQUIRE_SIGNATURE=1`).
-5. One template send; store wamid; reconcile delivery webhook.
-6. Confirm unsigned / bad HMAC → 401.
-7. Sign **Live Provider Verified** only after delivery + billing reconcile.
+1. Operator approval signed.  
+2. DLT PE + approved sender + **test/transactional** template id.  
+3. DLR → `/api/webhooks/msg91` + secret.  
+4. Allowlist one MSISDN; batch=1; `COMMUNICATIONS_ENABLED_CHANNELS=sms`.  
+5. Send **one** template message.  
+6. Record provider request id; wallet settle/release; DLR 200; unauthorized 401; duplicate ignored.  
+7. Disable channel (`none`) after proof unless pilot continues.  
+8. Sign Live Provider Verified only after delivery + billing reconcile.
 
 ---
 
-## D. Razorpay wallet top-up (test keys first)
+## 3. One WhatsApp recipient (Meta)
 
-1. Use `rzp_test_` keys only on staging until test PASS.
-2. Create order via `/api/communications/wallet/topup`.
-3. Complete Checkout test payment.
-4. Confirm single credit; failed payment no credit; invalid signature rejected; duplicate verify/webhook no double-credit.
-5. Repeat with live keys only after finance sign-off — that is Live Provider Verified for wallet.
+1. Operator approval signed.  
+2. Staging Meta app + WABA; HMAC enforced.  
+3. Approved **test** template; allowlisted recipient; batch=1.  
+4. `COMMUNICATIONS_ENABLED_CHANNELS=whatsapp`.  
+5. Send **one** template message; store wamid prefix.  
+6. Confirm delivery webhook; unsigned/bad HMAC → 401; wallet reconcile.  
+7. Disable channel (`none`) after proof unless pilot continues.  
+8. Sign Live Provider Verified only after delivery + billing reconcile.
+
+---
+
+## Wallet funding for proofs
+
+Use Super Admin `/admin/communications-wallet` (reason + reference + confirm).  
+Do **not** use Razorpay dealer top-up (deferred).
 
 ---
 
 ## Explicit blockers
 
-If any of AWS identity, MSG91 DLT template, Meta App Review / WABA, or Razorpay keys are missing, mark the channel **BLOCKED** and leave Live Provider Verified unchecked.
+If staging host, allowlist, credentials, or operator approval is missing → **BLOCKED**. Do not fabricate PASS.

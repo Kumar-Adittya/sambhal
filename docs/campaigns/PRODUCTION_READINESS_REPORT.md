@@ -1,7 +1,8 @@
 # Production readiness report
 
-Date: 2026-12-05 (admin-managed credits; Razorpay wallet top-up deferred)  
+Date: 2026-12-05 (Phase 10 staging pilot prep; admin credits; Razorpay top-up deferred)  
 Scope: SMS / Email / WhatsApp communications platform  
+Phase 10: [`PHASE_10_STAGING_PILOT_REPORT.md`](./PHASE_10_STAGING_PILOT_REPORT.md) · [`PROVIDER_READINESS_MATRIX.md`](./PROVIDER_READINESS_MATRIX.md)  
 Authoritative staging log: [`STAGING_EXECUTION_REPORT.md`](./STAGING_EXECUTION_REPORT.md)
 
 Statuses: **PASS** | **FAIL** | **BLOCKED**

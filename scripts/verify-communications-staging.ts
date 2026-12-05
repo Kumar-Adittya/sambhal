@@ -72,11 +72,22 @@ async function main() {
   const ses = await checkSesHealth();
 
   const previousChannels = process.env.COMMUNICATIONS_ENABLED_CHANNELS;
+  const previousMode = process.env.COMMUNICATIONS_PROVIDER_MODE;
   process.env.COMMUNICATIONS_ENABLED_CHANNELS = "email";
   const smsKill = channelEnabled("sms") === false;
   const emailOn = channelEnabled("email") === true;
+  process.env.COMMUNICATIONS_PROVIDER_MODE = "live";
+  delete process.env.COMMUNICATIONS_ENABLED_CHANNELS;
+  const emptyLiveAllOff =
+    channelEnabled("sms") === false &&
+    channelEnabled("email") === false &&
+    channelEnabled("whatsapp") === false;
+  process.env.COMMUNICATIONS_ENABLED_CHANNELS = "none";
+  const noneAllOff = channelEnabled("sms") === false;
   if (previousChannels == null) delete process.env.COMMUNICATIONS_ENABLED_CHANNELS;
   else process.env.COMMUNICATIONS_ENABLED_CHANNELS = previousChannels;
+  if (previousMode == null) delete process.env.COMMUNICATIONS_PROVIDER_MODE;
+  else process.env.COMMUNICATIONS_PROVIDER_MODE = previousMode;
 
   const previousPhones = process.env.COMM_STAGING_ALLOWLIST_PHONES;
   process.env.COMM_STAGING_ALLOWLIST_PHONES = "919800000001";
@@ -108,9 +119,12 @@ async function main() {
           Boolean(process.env.WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID?.trim()),
         ),
         channel_kill_switch_ok: smsKill && emailOn,
+        empty_live_channels_all_off: emptyLiveAllOff,
+        none_channels_all_off: noneAllOff,
         staging_allowlist_logic_ok: allowOk && allowBlock,
         dispatch_secret_compare_ok: dispatchAuthOk,
         staging_max_batch: stagingMaxBatch(),
+        razorpay_wallet_topup_required: false,
       },
       null,
       2,
@@ -125,7 +139,15 @@ async function main() {
     console.error("FAIL: signature verification helpers misbehave");
     process.exit(1);
   }
-  if (!smsKill || !emailOn || !allowOk || !allowBlock || !dispatchAuthOk) {
+  if (
+    !smsKill ||
+    !emailOn ||
+    !emptyLiveAllOff ||
+    !noneAllOff ||
+    !allowOk ||
+    !allowBlock ||
+    !dispatchAuthOk
+  ) {
     console.error("FAIL: staging control helpers misbehave");
     process.exit(1);
   }

@@ -72,8 +72,8 @@ DATABASE_URL=postgresql://…/sambhal_staging
 
 COMMUNICATIONS_PROVIDER_MODE=live
 # Enable ONLY channels with verified credentials + active pricing.
-# Start empty / omit until first channel is Live Provider Verified:
-COMMUNICATIONS_ENABLED_CHANNELS=
+# empty or "none" = all channels OFF on live hosts (fail-closed):
+COMMUNICATIONS_ENABLED_CHANNELS=none
 
 COMM_DISPATCH_SECRET=<openssl rand -hex 32>
 COMM_STAGING_MAX_BATCH=1

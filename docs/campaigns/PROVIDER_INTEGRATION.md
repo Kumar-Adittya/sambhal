@@ -23,11 +23,15 @@ Development status: verified. Live provider status: blocked.
 
 ## Amazon SES
 
-Live mode, which is any non-mock run with `SES_FROM_EMAIL` set, returns `ses_live_not_enabled`. The SES SDK is not a dependency, and domain identity, SPF, DKIM, and DMARC are not configured here.
+Live mode uses the AWS SES SDK (`SendEmailCommand`) when credentials and `SES_FROM_EMAIL` are present. Domain identity, SPF, DKIM, and DMARC must be configured in AWS/DNS (see readiness matrix).
 
-The SES webhook route can record delivery, bounce, complaint, open, and click events once a secret-authenticated payload arrives. That does not mean SES is emitting those events.
+The SES webhook route records delivery, bounce, complaint, open, and click events for secret-authenticated payloads. That does not mean SES is emitting those events until event destinations are registered.
 
-Development status: verified. Live provider status: blocked.
+Development status: verified. Live provider status: blocked until staging proof.
+
+## Channel enablement
+
+`COMMUNICATIONS_ENABLED_CHANNELS` controls dispatch. On live/production-like hosts, empty or `none` disables all channels. Enable one channel at a time after Live Provider Verified.
 
 ## Meta WhatsApp
 

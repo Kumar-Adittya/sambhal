@@ -452,6 +452,7 @@ describe("communication wallet, dispatch, and webhooks", () => {
 
   it("honours independent channel kill switches", async () => {
     const previous = process.env.COMMUNICATIONS_ENABLED_CHANNELS;
+    const previousMode = process.env.COMMUNICATIONS_PROVIDER_MODE;
     process.env.COMMUNICATIONS_ENABLED_CHANNELS = "email,whatsapp";
     try {
       const person = await lead(accountId, "919111000015", true);
@@ -472,9 +473,21 @@ describe("communication wallet, dispatch, and webhooks", () => {
       process.env.COMMUNICATIONS_ENABLED_CHANNELS = "sms,email";
       const waOff = await processWhatsAppCampaignQueue({ accountId });
       assert.equal("channel_disabled" in waOff && waOff.channel_disabled, true);
+
+      // Live/staging fail-closed: empty enabled list disables all dispatch.
+      process.env.COMMUNICATIONS_PROVIDER_MODE = "live";
+      delete process.env.COMMUNICATIONS_ENABLED_CHANNELS;
+      const emptyLive = await dispatchQueuedCampaign(accountId, created.id);
+      assert.equal("deferred" in emptyLive && emptyLive.deferred, true);
+      assert.equal("reason" in emptyLive && emptyLive.reason, "channel_disabled");
+      process.env.COMMUNICATIONS_ENABLED_CHANNELS = "none";
+      const none = await processWhatsAppCampaignQueue({ accountId });
+      assert.equal("channel_disabled" in none && none.channel_disabled, true);
     } finally {
       if (previous == null) delete process.env.COMMUNICATIONS_ENABLED_CHANNELS;
       else process.env.COMMUNICATIONS_ENABLED_CHANNELS = previous;
+      if (previousMode == null) delete process.env.COMMUNICATIONS_PROVIDER_MODE;
+      else process.env.COMMUNICATIONS_PROVIDER_MODE = previousMode;
     }
   });
 
