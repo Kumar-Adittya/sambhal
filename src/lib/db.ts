@@ -1,10 +1,37 @@
 import { readdir, readFile } from "node:fs/promises";
+import dns from "node:dns";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 
+// Prefer IPv4 on Vercel / serverless (Supabase direct hosts are often IPv6-only).
+try {
+  dns.setDefaultResultOrder("ipv4first");
+} catch {
+  // Older Node — ignore.
+}
+
 const databaseUrl = process.env.DATABASE_URL?.trim() ?? "";
 let pool: pg.Pool | undefined;
+
+function isLocalPgHost(connectionString: string): boolean {
+  try {
+    const host = new URL(connectionString.replace(/^postgresql:/i, "http:")).hostname;
+    return host === "localhost" || host === "127.0.0.1" || host === "::1";
+  } catch {
+    return false;
+  }
+}
+
+function createPool(): pg.Pool {
+  const local = isLocalPgHost(databaseUrl);
+  return new pg.Pool({
+    connectionString: databaseUrl,
+    max: 5,
+    connectionTimeoutMillis: 20_000,
+    ...(local ? {} : { ssl: { rejectUnauthorized: false } }),
+  });
+}
 
 type GlobalDb = typeof globalThis & {
   __sambhalPglite?: Promise<PGlite>;
@@ -17,7 +44,7 @@ export async function sql<T = Record<string, unknown>>(
   params: unknown[] = [],
 ): Promise<T[]> {
   if (databaseUrl !== "") {
-    pool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
+    pool ??= createPool();
     return (await pool.query(text, params)).rows as T[];
   }
   g.__sambhalPglite ??= startLocal().catch((error: unknown) => {
@@ -47,7 +74,7 @@ type TxSql = {
  */
 export async function withTransaction<T>(fn: (tx: TxSql) => Promise<T>): Promise<T> {
   if (databaseUrl !== "") {
-    pool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
+    pool ??= createPool();
     const client = await pool.connect();
     const txSql = async <R = Record<string, unknown>>(
       text: string,

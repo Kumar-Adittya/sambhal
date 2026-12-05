@@ -414,15 +414,19 @@ This project is set up for **Vercel** (`vercel.json` + `npm run build`).
 
 | Variable | Required on Vercel | Notes |
 |---|---|---|
-| `DATABASE_URL` | **Yes** | Postgres (Vercel Postgres, Neon, Supabase, etc.). Serverless cannot use PGlite. |
+| `DATABASE_URL` | **Yes** | Postgres (Vercel Postgres, Neon, Supabase, etc.). Serverless cannot use PGlite. Include `sslmode=require`. |
+| `DATABASE_URL_UNPOOLED` | Recommended | Session/direct URI for build-time SQL migrations (not transaction pooler `:6543`). |
 | `WHATSAPP_ACCESS_TOKEN` | Optional | WhatsApp API |
 | `N8N_WEBHOOK_SECRET` | Optional | n8n webhooks |
 | `NEXT_PUBLIC_SUPABASE_URL` / `ANON_KEY` | Optional | Only if using Supabase client |
 | `SUPABASE_SERVICE_ROLE_KEY` | Optional | Server-only |
+| `MIGRATE_STRICT` | Optional | Set `1` to fail the Vercel build when migrate cannot connect |
+| `SKIP_DB_MIGRATE` | Optional | Set `1` to skip SQL migrate during build (frontend-only emergency deploys) |
 
 4. Build command: `npm run build`  
    - `postinstall` → `prisma generate`  
-   - build → `scripts/migrate.mjs` (full `migrations/*.sql`) when `DATABASE_URL` is set, then `next build`
+   - build → `scripts/migrate.mjs` (full `migrations/*.sql`) when `DATABASE_URL` is set, then `next build`  
+   - Migrate uses TLS + IPv4-first DNS. Connection/auth failures soft-continue so marketing can still deploy; SQL errors still fail the build.
 5. Redeploy after setting env vars.
 6. Demo data: on first request, empty DBs are seeded automatically (`ensureSeeded`).  
    Optional Prisma seed (subset schema tooling): `DATABASE_URL="…" npm run prisma:seed`

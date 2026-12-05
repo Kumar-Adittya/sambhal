@@ -1,21 +1,53 @@
 import { readdir, readFile } from "node:fs/promises";
 import pg from "pg";
+import {
+  formatPgErrorHint,
+  isPgConnectionError,
+  pgClientConfig,
+} from "./pg-config.mjs";
 
 const url = process.env.DATABASE_URL?.trim() ?? "";
+const unpooled = process.env.DATABASE_URL_UNPOOLED?.trim() || url;
 const files = (await readdir("migrations").catch(() => []))
   .filter((f) => f.endsWith(".sql"))
   .sort();
+
 if (url === "" || files.length === 0) {
   console.log("migrate: nothing to do");
   process.exit(0);
 }
-const client = new pg.Client({
-  connectionString: process.env.DATABASE_URL_UNPOOLED?.trim() || url,
-});
-await client.connect();
+
+const client = new pg.Client(pgClientConfig(unpooled));
+
+try {
+  await client.connect();
+} catch (error) {
+  console.error(formatPgErrorHint(error));
+  // Soft signal for build.mjs: connection problems should not block a
+  // marketing-only deploy when the temporary DB URL is misconfigured.
+  process.exit(isPgConnectionError(error) ? 10 : 1);
+}
+
 try {
   await client.query("set lock_timeout = '60s'");
-  await client.query("select pg_advisory_lock(7272741)");
+  await client.query("set statement_timeout = '120s'");
+
+  // Prefer try-lock so a stuck parallel build cannot hang Vercel forever.
+  let locked = false;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const row = await client.query("select pg_try_advisory_lock(7272741) as ok");
+    if (row.rows[0]?.ok) {
+      locked = true;
+      break;
+    }
+    console.log(`migrate: waiting for advisory lock (attempt ${attempt + 1}/30)`);
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  if (!locked) {
+    console.error("migrate: could not acquire advisory lock after 60s");
+    process.exit(1);
+  }
+
   await client.query(
     "create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())",
   );
@@ -34,6 +66,15 @@ try {
       throw error;
     }
   }
+  console.log("migrate: up to date");
+} catch (error) {
+  console.error(formatPgErrorHint(error));
+  process.exit(isPgConnectionError(error) ? 10 : 1);
 } finally {
-  await client.end();
+  try {
+    await client.query("select pg_advisory_unlock(7272741)");
+  } catch {
+    // ignore unlock errors on dead connections
+  }
+  await client.end().catch(() => undefined);
 }
