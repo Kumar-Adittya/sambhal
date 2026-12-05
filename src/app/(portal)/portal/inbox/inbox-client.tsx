@@ -229,15 +229,15 @@ export function InboxClient({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="shrink-0 border-b border-[var(--border)] bg-[var(--muted)]/30 px-4 py-3 md:px-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 items-start gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--brand-soft)] text-sm font-semibold text-[var(--brand-soft-foreground)]">
+      <div className="shrink-0 border-b border-[var(--border)] bg-[var(--muted)]/30 px-3 py-2 md:px-4">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-soft)] text-xs font-semibold text-[var(--brand-soft-foreground)]">
               {initials(customerName, waId)}
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate text-base font-semibold text-[var(--foreground)]">
+                <h2 className="truncate text-sm font-semibold text-[var(--foreground)]">
                   {customerName || waId || "Conversation"}
                 </h2>
                 <span
@@ -247,15 +247,15 @@ export function InboxClient({
                 </span>
               </div>
               {subtitle ? (
-                <p className="mt-0.5 truncate text-xs text-[var(--muted-foreground)]">{subtitle}</p>
+                <p className="mt-0.5 truncate text-[11px] text-[var(--muted-foreground)]">{subtitle}</p>
               ) : null}
-              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
                 {status !== "human" ? (
                   <button
                     type="button"
                     disabled={pending}
                     onClick={() => act("takeover")}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-2.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--muted)]"
+                    className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-[11px] font-medium text-[var(--foreground)] hover:bg-[var(--muted)]"
                   >
                     <UserRound className="h-3.5 w-3.5" />
                     Take over
@@ -265,14 +265,14 @@ export function InboxClient({
                     type="button"
                     disabled={pending}
                     onClick={() => act("release")}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-2.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--muted)]"
+                    className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-[11px] font-medium text-[var(--foreground)] hover:bg-[var(--muted)]"
                   >
                     <Bot className="h-3.5 w-3.5" />
                     Release to bot
                   </button>
                 )}
-                <span className="hidden h-4 w-px bg-[var(--border)] sm:inline-block" aria-hidden />
-                <span className="inline-flex items-center gap-1.5 text-xs text-[var(--foreground)]">
+                <span className="hidden h-3.5 w-px bg-[var(--border)] sm:inline-block" aria-hidden />
+                <span className="inline-flex items-center gap-1 text-[11px] text-[var(--foreground)]">
                   <UserRound className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
                   {assigneeName || "Unassigned"}
                 </span>
@@ -384,14 +384,14 @@ export function InboxClient({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[var(--muted)]/35 p-4 md:p-5">
+      <div className="min-h-[240px] flex-1 space-y-2.5 overflow-y-auto bg-[var(--muted)]/35 px-4 py-3 md:min-h-[320px] md:px-5">
         {messages.length === 0 && (
           <p className="text-sm text-[var(--muted-foreground)]">No messages in this thread.</p>
         )}
         {messages.map((m) => (
           <div
             key={m.id}
-            className={`max-w-[78%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs ${
+            className={`max-w-[78%] rounded-2xl px-3 py-2 text-sm shadow-xs ${
               m.direction === "outbound"
                 ? "ml-auto rounded-br-md bg-[var(--brand-soft)] text-[var(--foreground)]"
                 : m.direction === "note"
@@ -410,7 +410,7 @@ export function InboxClient({
                 Attachment ({m.attachment_type || "file"}): {m.attachment_url}
               </p>
             )}
-            <p className="mt-1.5 text-[10px] text-[var(--muted-foreground)]">
+            <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">
               {formatDateTime(m.created_at)}
               {m.is_automated ? " · bot" : ""}
               {m.delivery_status ? ` · ${m.delivery_status}` : ""}
@@ -433,13 +433,13 @@ export function InboxClient({
         ))}
       </div>
 
-      <div className="shrink-0 border-t border-[var(--border)] bg-[var(--card)] p-3 md:p-4">
-        <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--background)] p-3">
-          <div className="flex flex-wrap gap-2">
+      <div className="shrink-0 border-t border-[var(--border)] bg-[var(--card)] px-3 py-2 md:px-4">
+        <div className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--background)] p-2">
+          <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
               onClick={() => setModal("templates")}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium ${
                 selectedTemplates.length
                   ? "border-[var(--primary)] bg-[var(--brand-soft)] text-[var(--primary)]"
                   : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)]"
@@ -452,7 +452,7 @@ export function InboxClient({
             <button
               type="button"
               onClick={() => setModal("brochures")}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium ${
                 selectedBrochures.length
                   ? "border-[var(--primary)] bg-[var(--brand-soft)] text-[var(--primary)]"
                   : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)]"
@@ -465,7 +465,7 @@ export function InboxClient({
             <button
               type="button"
               onClick={() => setModal("quotations")}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium ${
                 selectedQuotations.length
                   ? "border-[var(--primary)] bg-[var(--brand-soft)] text-[var(--primary)]"
                   : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)]"
@@ -478,24 +478,24 @@ export function InboxClient({
           </div>
 
           {composedExtras ? (
-            <div className="rounded-lg border border-dashed border-[var(--border)] bg-[var(--muted)]/40 p-3">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-medium text-[var(--foreground)]">
+            <div className="rounded-md border border-dashed border-[var(--border)] bg-[var(--muted)]/40 px-2.5 py-1.5">
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-medium text-[var(--foreground)]">
                   Draft preview · {draftCount} selected
                 </p>
                 <button
                   type="button"
-                  className="text-xs text-[var(--primary)] underline-offset-2 hover:underline"
+                  className="text-[11px] text-[var(--primary)] underline-offset-2 hover:underline"
                   onClick={() => {
                     setSelectedTemplates([]);
                     setSelectedBrochures([]);
                     setSelectedQuotations([]);
                   }}
                 >
-                  Clear selections
+                  Clear
                 </button>
               </div>
-              <pre className="max-h-28 overflow-y-auto whitespace-pre-wrap font-sans text-xs text-[var(--muted-foreground)]">
+              <pre className="max-h-14 overflow-y-auto whitespace-pre-wrap font-sans text-[11px] text-[var(--muted-foreground)]">
                 {composedExtras}
               </pre>
             </div>
@@ -504,17 +504,17 @@ export function InboxClient({
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
-            rows={3}
+            rows={2}
             placeholder="Write a reply…"
-            className="w-full resize-none rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--ring)]/25"
+            className="w-full resize-none rounded-md border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--ring)]/25"
           />
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="inline-flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
-              <Paperclip className="h-3.5 w-3.5" />
-              Enter a reply, then review before sending.
+            <p className="inline-flex items-center gap-1 text-[11px] text-[var(--muted-foreground)]">
+              <Paperclip className="h-3 w-3" />
+              Review before sending
             </p>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               <Button
                 type="button"
                 size="sm"
@@ -527,7 +527,7 @@ export function InboxClient({
                   setSelectedQuotations([]);
                 }}
               >
-                <Send className="h-4 w-4" />
+                <Send className="h-3.5 w-3.5" />
                 Add to preview
               </Button>
               <Button
@@ -536,29 +536,28 @@ export function InboxClient({
                 disabled={pending || (!text.trim() && !composedExtras)}
                 onClick={() => void sendComposed()}
               >
-                Send on WhatsApp
+                Send
               </Button>
             </div>
           </div>
         </div>
 
-        {lastError && <p className="mt-2 text-sm text-[var(--destructive)]">{lastError}</p>}
+        {lastError && <p className="mt-1.5 text-sm text-[var(--destructive)]">{lastError}</p>}
 
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <textarea
+        <div className="mt-1.5 flex items-center gap-2">
+          <input
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            rows={2}
             placeholder="Internal note (team only)…"
-            className="flex-1 rounded-lg border border-dashed border-[var(--border)] bg-[var(--muted)]/30 px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+            className="h-8 min-w-0 flex-1 rounded-md border border-dashed border-[var(--border)] bg-[var(--muted)]/30 px-2.5 text-xs outline-none focus:border-[var(--primary)]"
           />
           <Button
+            size="sm"
             variant="secondary"
             disabled={pending || !note.trim()}
             onClick={() => act("note", { body: note.trim() })}
-            className="sm:self-end"
           >
-            + Add note
+            + Note
           </Button>
         </div>
       </div>

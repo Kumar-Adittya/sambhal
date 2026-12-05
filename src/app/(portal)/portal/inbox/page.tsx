@@ -179,14 +179,14 @@ export default async function InboxPage({
 
   return (
     <div className="inbox-shell animate-rise -mx-4 -mb-6 -mt-2 flex h-[calc(100vh-4.5rem)] flex-col overflow-hidden md:-mx-6">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--muted)]/50 px-4 py-3 md:px-6">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--inbox-accent-soft)] text-[var(--inbox-accent-ink)]">
-            <MessageCircle className="h-5 w-5" />
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--muted)]/50 px-3 py-2 md:px-4">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--inbox-accent-soft)] text-[var(--inbox-accent-ink)]">
+            <MessageCircle className="h-4 w-4" />
           </div>
           <div>
-            <h1 className="text-lg font-semibold text-[var(--foreground)]">WhatsApp Inbox</h1>
-            <p className="text-xs text-[var(--muted-foreground)]">
+            <h1 className="text-base font-semibold text-[var(--foreground)]">WhatsApp Inbox</h1>
+            <p className="text-[11px] text-[var(--muted-foreground)]">
               {conversations.length} conversations · {unreadTotal} unread
             </p>
           </div>
