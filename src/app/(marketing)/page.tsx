@@ -17,9 +17,9 @@ import {
 } from "@/components/marketing/vignettes";
 import { CONTACT_EMAIL, PRODUCT_TOUR, SITE_URL } from "@/components/marketing/site-config";
 
-const TITLE = "Sambhaal: listings, enquiries and site visits for property dealers";
+const TITLE = "Sambhaal: intelligent real estate CRM and sales engagement platform";
 const DESCRIPTION =
-  "Sambhaal helps property dealers and agents in India keep every listing, enquiry, callback and site visit in one place.";
+  "Sambhaal is the intelligent real estate CRM for agents, property dealers, brokers and growing brokerage teams in India. Capture, understand, manage and convert every buyer enquiry through one connected platform.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -33,7 +33,7 @@ export const metadata: Metadata = {
     title: TITLE,
     description: DESCRIPTION,
     locale: "en_IN",
-    images: [{ url: "/marketing/og.png", width: 1200, height: 630, alt: "Sambhaal: keep every property and enquiry close at hand" }],
+    images: [{ url: "/marketing/og.png", width: 1200, height: 630, alt: "Sambhaal: every property and enquiry, closer to a deal" }],
   },
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/marketing/og.png"] },
 };
@@ -41,41 +41,46 @@ export const metadata: Metadata = {
 /* ---------------------------------------------------------------- content */
 
 const FEATURES = [
-  { n: "01", title: "List once", body: "Every flat, villa and office, with price and status.", Ill: InventoryVignette, wide: false },
-  { n: "02", title: "Every enquiry, one list", body: "Portals, WhatsApp, Meta, QR boards. Each with its source.", Ill: EnquiriesVignette, wide: true },
-  { n: "03", title: "Know who to call", body: "Callbacks and new leads, in order, every morning.", Ill: NextCallVignette, wide: true },
-  { n: "04", title: "Book the visit", body: "Slots, reminders and how it went.", Ill: VisitsVignette, wide: false },
-  { n: "05", title: "Share in a tap", body: "Your microsite, brochures, quotes and QR posters.", Ill: ShareVignette, wide: false },
-  { n: "06", title: "Hand off cleanly", body: "Give each buyer to the right agent.", Ill: HandoffVignette, wide: true },
+  { n: "01", title: "Centralised property inventory", body: "Every listing with price and status, matched to the buyers whose budget and location fit.", Ill: InventoryVignette, wide: false },
+  { n: "02", title: "Unified lead management", body: "Portals, WhatsApp, Meta forms, QR boards and calls in one list, de-duplicated and tagged with source and campaign.", Ill: EnquiriesVignette, wide: true },
+  { n: "03", title: "Intelligent follow-ups", body: "Lead scores, buyer activity and due callbacks decide who you call first, every morning.", Ill: NextCallVignette, wide: true },
+  { n: "04", title: "Site visit lifecycle", body: "Book, remind, record the outcome and move the buyer to negotiation.", Ill: VisitsVignette, wide: false },
+  { n: "05", title: "Share and engage", body: "Microsites, brochures, quotes and QR posters, and see which buyer opened what.", Ill: ShareVignette, wide: false },
+  { n: "06", title: "Smart lead distribution", body: "Route each buyer to the right agent by location, project or workload. Nobody calls twice.", Ill: HandoffVignette, wide: true },
 ];
 
 const AUDIENCES = [
-  { title: "Solo agents", body: "Your listings and callbacks, out of the notebook.", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8a7 7 0 0 1 14 0" },
-  { title: "Small teams", body: "One pool of buyers. Nobody calls twice.", icon: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm7-1a3 3 0 1 0 0-6M3 20a6 6 0 0 1 12 0m2-6a5 5 0 0 1 4 6" },
-  { title: "Multi-project agencies", body: "Brands and projects kept apart, under one login.", icon: "M4 20V8l6-4v16M10 20V10l10-3v13M3 20h18M14 12h2m-2 4h2" },
+  { title: "Independent agents", body: "Every buyer, listing and callback out of the notebook, with a clear next call each morning.", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8a7 7 0 0 1 14 0" },
+  { title: "Property dealers and brokers", body: "One shared buyer pool, smart distribution and clear owners. Nobody calls twice.", icon: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm7-1a3 3 0 1 0 0-6M3 20a6 6 0 0 1 12 0m2-6a5 5 0 0 1 4 6" },
+  { title: "Growing brokerage teams", body: "Projects kept apart, agent performance and pipeline in one view.", icon: "M4 20V8l6-4v16M10 20V10l10-3v13M3 20h18M14 12h2m-2 4h2" },
 ];
 
 /** Why switch: what a busy day does to enquiries, and what Sambhaal keeps in one place. */
 const PRESSURES = [
   {
     when: "Enquiries land in different apps",
-    then: "One list, each enquiry tagged with where it came from and the property it was about.",
+    then: "Unified lead management: one list, each enquiry tagged with its source, campaign and property.",
     icon: "M4 6h16M4 12h16M4 18h10",
   },
   {
     when: "The details live in someone's memory",
-    then: "Budget, area and what they asked for, saved on the buyer for whoever calls next.",
+    then: "360° buyer profile: budget, location, preferences and every call, chat and visit on one record.",
     icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8a7 7 0 0 1 14 0",
   },
   {
     when: "Follow-ups slip on a full day",
-    then: "Every buyer has a status and a next step, and today's calls come up in order.",
+    then: "Intelligent follow-ups: lead scores and activity put today's most promising buyers at the top.",
     icon: "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
   },
   {
     when: "Two people call the same buyer",
-    then: "Each buyer has one owner, and the whole team can see who it is.",
+    then: "Smart lead distribution: each buyer is routed to one owner, and the whole team can see who.",
     icon: "M16 11l2 2 4-4M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 9a7 7 0 0 1 14 0",
+  },
+  {
+    when: "Nobody knows which ads or portals pay off",
+    then: "Lead attribution: see which portals, ads and boards bring buyers who visit, book and close.",
+    icon: "M4 20V10m6 10V4m6 16v-7m4 7H3",
   },
 ];
 
@@ -86,8 +91,8 @@ const PRESSURES = [
  */
 type Channel = { name: string; body: string; brands?: BrandName[]; mark?: { d: string; bg: string } };
 const CHANNELS: Channel[] = [
-  { name: "WhatsApp", body: "Keep buyer chats next to their requirement and the next follow-up.", brands: ["whatsapp"] },
-  { name: "Facebook & Instagram lead forms", body: "Ad enquiries join the same list as everything else, with the form they came from.", brands: ["facebook", "instagram"] },
+  { name: "WhatsApp", body: "Two-way chats, templates and campaigns, right next to the buyer's requirement and next follow-up.", brands: ["whatsapp"] },
+  { name: "Facebook & Instagram lead forms", body: "Ad enquiries arrive instantly with their campaign, so you can see cost per qualified lead.", brands: ["facebook", "instagram"] },
   {
     name: "Property portals",
     body: "99acres, Housing.com and more: each portal enquiry kept with the listing it was about.",
@@ -95,7 +100,7 @@ const CHANNELS: Channel[] = [
   },
   {
     name: "Your microsite",
-    body: "Buyers enquire on your own listing pages, and it goes straight to your list.",
+    body: "Track which listings each buyer views, and get alerted when a hot buyer comes back.",
     mark: { d: "M4 5h16v14H4zM4 9h16M8 7h.01M11 7h.01", bg: "#0b0d12" },
   },
   {
@@ -104,16 +109,52 @@ const CHANNELS: Channel[] = [
     mark: { d: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2z", bg: "#d97706" },
   },
   {
-    name: "Calls and walk-ins",
-    body: "Add a phone or walk-in enquiry in a few taps, with what they asked for.",
+    name: "Calls, email and walk-ins",
+    body: "Log calls, send emails and add walk-ins, all on the same buyer timeline.",
     mark: { d: "M5 4h3l2 5-2 1.5a11 11 0 0 0 5.5 5.5L15 14l5 2v3a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z", bg: "#15803d" },
+  },
+];
+
+/** Capability map: the four stages of the sales lifecycle. */
+const CAPABILITIES = [
+  {
+    stage: "Capture",
+    items: [
+      { name: "Unified lead management", body: "Every enquiry from every source in one de-duplicated list." },
+      { name: "Lead attribution", body: "Know which portals, ads and boards bring buyers who close." },
+    ],
+  },
+  {
+    stage: "Understand",
+    items: [
+      { name: "360° buyer profile", body: "Budget, preferences, chats, calls and visits on one record." },
+      { name: "Lead intelligence", body: "Read buyer intent from replies, visits and listing views." },
+      { name: "Lead scoring", body: "Prioritise enquiries by engagement, intent and fit." },
+      { name: "Lead segmentation", body: "Group buyers by budget, location, property type and timeline." },
+    ],
+  },
+  {
+    stage: "Engage",
+    items: [
+      { name: "Intelligent follow-ups", body: "A ranked list of who to call next, and why." },
+      { name: "Omnichannel engagement", body: "WhatsApp, calls and email coordinated on one timeline." },
+      { name: "Inventory matching", body: "The right listings suggested for each buyer's requirement." },
+    ],
+  },
+  {
+    stage: "Convert",
+    items: [
+      { name: "Lifecycle management", body: "Enquiry to site visit, negotiation, booking and closure." },
+      { name: "Smart lead distribution", body: "Route buyers by location, project or agent workload." },
+      { name: "Sales performance analytics", body: "Agent productivity, conversion rates and pipeline health." },
+    ],
   },
 ];
 
 const PLANS = [
   { name: "Starter", line: "CRM, inventory, microsite" },
   { name: "Growth", line: "+ WhatsApp, visits, quotes, automations" },
-  { name: "Business", line: "+ Portals, bigger teams, reports" },
+  { name: "Business", line: "+ Portals, lead scoring, analytics, bigger teams" },
   { name: "Enterprise", line: "Custom limits and integrations" },
 ];
 
@@ -121,6 +162,10 @@ const FAQS = [
   {
     q: "How do I get started?",
     a: "Book a demo. We walk you through Sambhaal with the kind of properties you sell, then set up your account.",
+  },
+  {
+    q: "How does lead scoring work?",
+    a: "Each enquiry gets a score from real signals: how quickly the buyer replies, budget fit with your inventory, visits booked and how recently they engaged. You always see why a lead scored high, so there is no black box.",
   },
   {
     q: "Is my buyers' data private?",
@@ -195,17 +240,17 @@ export default function HomePage() {
               <span className="mk-pill-dot">
                 <Icon d={ICONS.home} className="h-3 w-3" />
               </span>
-              Built for property dealers in India
+              Intelligent real estate CRM for India
             </span>
             <h1 id="hero-title" className="mk-hero-title mx-auto mt-6 max-w-[16ch] lg:max-w-none">
               <span className="lg:whitespace-nowrap">
                 Every <PropertyIcon /> property and <EnquiryIcon /> enquiry,
               </span>{" "}
               <br className="hidden sm:block" />
-              <span className="mk-accent">close at hand.</span>
+              <span className="mk-accent">closer to a deal.</span>
             </h1>
             <p className="mx-auto mt-6 max-w-[30rem] text-[1.1rem] text-[var(--mk-soft)]">
-              Listings, leads, follow-ups and site visits for your desk, in one calm place.
+              Capture, understand, manage and convert every buyer enquiry through one connected platform, built for agents, dealers, brokers and growing teams.
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
               <BookDemoButton className="mk-btn mk-btn-primary" placement="hero">
@@ -241,10 +286,10 @@ export default function HomePage() {
               tag="Product"
               title={
                 <>
-                  Your whole day, <span className="mk-accent">in six moves</span>
+                  Enquiry to deal, <span className="mk-accent">in six moves</span>
                 </>
               }
-              sub="From a new listing to a booked visit, without the chasing."
+              sub="Manage the entire sales lifecycle, with your whole team working from the same buyer record."
             />
             <ul className="mt-14 grid gap-4 md:grid-cols-3">
               {FEATURES.map(({ n, title, body, Ill, wide }) => (
@@ -260,6 +305,38 @@ export default function HomePage() {
                 </li>
               ))}
             </ul>
+          </div>
+        </section>
+
+        {/* Capability map */}
+        <section id="platform" className="pb-20 md:pb-28" aria-labelledby="platform-title">
+          <div className="mx-auto max-w-[1120px] px-5">
+            <SectionHead
+              id="platform-title"
+              tag="Platform"
+              title={
+                <>
+                  One platform, <span className="mk-accent">four stages</span>
+                </>
+              }
+              sub="Everything a real estate business needs to capture, understand, engage and convert buyers."
+            />
+            <ol className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {CAPABILITIES.map((c, i) => (
+                <li key={c.stage} className="mk-card flex flex-col p-6">
+                  <span className="mk-display-font text-[0.8rem] font-semibold tabular-nums text-[var(--mk-blue)]">0{i + 1}</span>
+                  <h3 className="mt-2 text-[1.35rem] leading-tight">{c.stage}</h3>
+                  <ul className="mt-5 space-y-4 border-t border-[var(--mk-line)] pt-5">
+                    {c.items.map((it) => (
+                      <li key={it.name}>
+                        <p className="text-[0.95rem] font-medium leading-snug">{it.name}</p>
+                        <p className="mt-1 text-[0.88rem] text-[var(--mk-soft)]">{it.body}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ol>
           </div>
         </section>
 
@@ -299,8 +376,9 @@ export default function HomePage() {
                   phones, apps and memory. The busier the team, the easier it is for a buyer to slip through.
                 </p>
                 <p className="text-[var(--mk-ink)]">
-                  Sambhaal keeps every enquiry, what the buyer wants, where things stand and who does what next in one place your team
-                  shares. So a small team can take on more conversations, with confidence.
+                  Sambhaal connects the whole sales cycle in one place your team shares. Every enquiry is captured, every buyer&apos;s
+                  intent is understood, and every next step is owned by someone. So fewer enquiries are missed, follow-ups go out
+                  faster, agents stay coordinated and more enquiries become property transactions.
                 </p>
               </div>
               <BookDemoButton className="mk-btn mk-btn-primary mt-8" placement="why-switch">
@@ -344,9 +422,9 @@ export default function HomePage() {
           <div className="mx-auto max-w-[1120px] px-5">
             <SectionHead
               id="integrations-title"
-              tag="Connections"
-              title={<>Where your <span className="mk-accent">buyers already are</span></>}
-              sub="Bring enquiries from the places buyers reach you into one list, each with its source and the property it was about."
+              tag="Engagement"
+              title={<>Engage buyers <span className="mk-accent">where they already are</span></>}
+              sub="Omnichannel engagement: WhatsApp, calls, email, portals and your microsite, coordinated on one buyer timeline."
             />
             <ul className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {CHANNELS.map((c) => (
@@ -433,7 +511,7 @@ export default function HomePage() {
                     </svg>
                   </span>
                   <span className="absolute bottom-3 right-3 rounded-full bg-[rgba(11,13,18,0.72)] px-2.5 py-1 text-[0.75rem] font-medium tabular-nums text-white">
-                    0:40
+                    1:23
                   </span>
                 </span>
                 <span className="mt-4 flex items-center justify-between gap-3">
@@ -477,7 +555,7 @@ export default function HomePage() {
             <h2 id="cta-title" className="mk-h2 relative mx-auto max-w-[16ch] text-white">
               See Sambhaal with your own listings.
             </h2>
-            <p className="relative mx-auto mt-4 max-w-[26rem] text-white/70">A short call. We set up your account after.</p>
+            <p className="relative mx-auto mt-4 max-w-[26rem] text-white/70">A short call with the kind of properties you sell. We set up your account after.</p>
             <BookDemoButton className="mk-btn mk-btn-blue relative mt-8" placement="closing">
               Book a demo
               <Icon d="M5 12h14m-5-5l5 5-5 5" className="h-4 w-4" />
@@ -490,7 +568,7 @@ export default function HomePage() {
         <div className="mx-auto flex max-w-[1120px] flex-col gap-8 px-5 pb-6 pt-14 md:flex-row md:items-start md:justify-between">
           <div>
             <Wordmark uid="sl-foot" />
-            <p className="mt-3 max-w-[18rem] text-[0.9rem] text-[var(--mk-soft)]">Every property, every next step.</p>
+            <p className="mt-3 max-w-[18rem] text-[0.9rem] text-[var(--mk-soft)]">Capture, understand, manage and convert every enquiry.</p>
             <a href={`mailto:${CONTACT_EMAIL}`} className="mk-link mt-3 inline-block text-[0.9rem]">
               {CONTACT_EMAIL}
             </a>

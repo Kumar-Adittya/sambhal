@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Pricing · Sambhaal",
-  description: "Plans and prices for Sambhaal, the operating system for property dealers.",
+  description: "Plans and prices for Sambhaal, the real estate CRM for property dealers, brokers and growing teams.",
   alternates: { canonical: "/pricing" },
 };
 
@@ -41,8 +41,8 @@ export default async function PricingPage() {
       <main className="mx-auto max-w-6xl px-5 pb-20 pt-8">
         <h1 className="font-display text-4xl text-[var(--foreground)]">Plans for every dealer desk</h1>
         <p className="mt-3 max-w-2xl text-[var(--muted-foreground)]">
-          Prices are managed by Sambhaal admin — shown live from the subscription catalog. Demo mode
-          uses Razorpay test/demo checkout without activating on redirect alone.
+          Every plan includes the lead CRM, property inventory and your own microsite. Pay by UPI, bank
+          transfer or cash; features switch on once we verify the payment.
         </p>
 
         <div className="mt-10 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
