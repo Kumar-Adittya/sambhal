@@ -1,7 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
 import { matchesQuery, paginate, parsePage, spGet } from "@/lib/list-query";
 import { getDealerContext } from "@/lib/session";
@@ -9,12 +7,16 @@ import {
   getCampaignAudienceContacts,
   getCampaignMessageTemplates,
   getCampaigns,
-  getListings,
 } from "@/lib/queries";
-import { formatDate, formatDateTime, formatInr } from "@/lib/utils";
-import { ApiForm, StatusAction } from "@/components/portal/forms";
+import Link from "next/link";
+import { formatDate, formatDateTime } from "@/lib/utils";
+import { formatPaise } from "@/lib/communications/money";
+import { getCommunicationOverview } from "@/lib/communications/overview";
+import { StatusAction } from "@/components/portal/forms";
 import { TemplateStudio } from "@/components/campaigns/template-studio";
 import { MessageCampaignForm } from "@/components/campaigns/message-campaign-form";
+import { AudienceStudio } from "@/components/campaigns/audience-studio";
+import { WalletTopupForm } from "@/components/campaigns/wallet-topup";
 
 export default async function CampaignsPage({
   searchParams,
@@ -25,20 +27,19 @@ export default async function CampaignsPage({
   const q = spGet(sp, "q");
   const source = spGet(sp, "source", "all");
   const channelFilter = spGet(sp, "channel", "all");
-  const tab = spGet(sp, "tab", "messages");
+  const rawTab = spGet(sp, "tab", "overview");
+  const tab = rawTab === "messages" ? "campaigns" : rawTab;
   const { page, pageSize } = parsePage(sp);
   const { account, profile } = await getDealerContext();
-  const [campaigns, listings, templates, leads] = await Promise.all([
+  const [campaigns, templates, leads, communication] = await Promise.all([
     getCampaigns(account.id),
-    getListings(account.id),
     getCampaignMessageTemplates(account.id),
     getCampaignAudienceContacts(account.id),
+    getCommunicationOverview(account.id),
   ]);
 
   const filtered = campaigns.filter((c) => {
-    const ch = c.channel || "attribution";
-    if (tab === "attribution" && ch !== "attribution") return false;
-    if (tab === "messages" && channelFilter === "all" && ch === "attribution") return false;
+    const ch = c.channel || "";
     if (source !== "all" && c.source !== source) return false;
     if (channelFilter !== "all" && ch !== channelFilter) return false;
     return matchesQuery(
@@ -53,20 +54,43 @@ export default async function CampaignsPage({
   );
 
   const tabs = [
-    { id: "messages", label: "Message campaigns" },
+    { id: "overview", label: "Overview" },
+    { id: "campaigns", label: "Campaigns" },
+    { id: "audiences", label: "Audiences" },
+    { id: "credits", label: "Credits" },
     { id: "templates", label: "Templates" },
-    { id: "attribution", label: "Attribution" },
   ] as const;
 
   return (
     <div className="space-y-6 animate-rise">
       <div>
-        <h1 className="font-display text-3xl text-[var(--foreground)]">Campaigns</h1>
+        <h1 className="font-display text-3xl text-[var(--foreground)]">Communications</h1>
         <p className="text-[var(--muted-foreground)]">
-          Create WhatsApp, Email, and SMS templates, schedule blasts to your CRM customers or an
-          imported list, and track attribution spend. {messaging.length} message campaigns ·{" "}
-          {templates.length} templates.
+          One place for campaigns, CRM audiences, messaging templates, prepaid credits, subscription
+          limits, and channel performance. {messaging.length} message campaigns ·{" "}
+          {communication.audience.contacts} CRM contacts · {templates.length} templates.
         </p>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          ["Campaigns", communication.campaigns.total],
+          ["Wallet", formatPaise(communication.wallet.balancePaise)],
+          ["Spent", formatPaise(communication.spentPaise)],
+          [
+            "Plan",
+            `${communication.subscription.planName} · ${communication.subscription.campaignsUsed}/${
+              communication.subscription.campaignsLimit || "∞"
+            }`,
+          ],
+        ].map(([label, value]) => (
+          <Card key={String(label)}>
+            <CardContent className="p-4">
+              <p className="text-xs text-[var(--muted-foreground)]">{label}</p>
+              <p className="mt-1 text-xl font-semibold">{value}</p>
+            </CardContent>
+          </Card>
+        ))}
       </div>
 
       <div className="flex flex-wrap gap-2 border-b border-[var(--border)] pb-3">
@@ -89,6 +113,234 @@ export default async function CampaignsPage({
         })}
       </div>
 
+      {tab === "overview" && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle>Campaign performance</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-3">
+                {[
+                  ["Draft", communication.campaigns.draft],
+                  ["Scheduled", communication.campaigns.scheduled],
+                  ["Sending", communication.campaigns.sending],
+                  ["Sent", communication.campaigns.sent],
+                  ["Paused", communication.campaigns.paused],
+                  ["Failed", communication.campaigns.failed],
+                ].map(([label, value]) => (
+                  <div key={String(label)} className="rounded-md border border-[var(--border)] p-3">
+                    <p className="text-xs text-[var(--muted-foreground)]">{label}</p>
+                    <p className="text-lg font-semibold">{value}</p>
+                  </div>
+                ))}
+              </div>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Channel</th>
+                      <th>Accepted</th>
+                      <th>Delivered</th>
+                      <th>Failed</th>
+                      <th>Reads</th>
+                      <th>Clicks</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {communication.channels.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="text-sm text-[var(--muted-foreground)]">
+                          No message activity yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      communication.channels.map((row) => (
+                        <tr key={row.channel}>
+                          <td>
+                            <Badge>{row.channel}</Badge>
+                          </td>
+                          <td>{row.accepted}</td>
+                          <td>{row.delivered}</td>
+                          <td>{row.failed}</td>
+                          <td>{row.reads}</td>
+                          <td>{row.clicks}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-xs text-[var(--muted-foreground)]">
+                {communication.tracking.delivery} {communication.tracking.reads}{" "}
+                {communication.tracking.clicks}
+              </p>
+            </CardContent>
+          </Card>
+
+          <div className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>Subscription & messaging</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                <p>
+                  <span className="text-[var(--muted-foreground)]">Plan</span>
+                  <br />
+                  <strong>{communication.subscription.planName}</strong> ·{" "}
+                  {communication.subscription.status}
+                </p>
+                <p>
+                  Campaigns this month: {communication.subscription.campaignsUsed}/
+                  {communication.subscription.campaignsLimit || "∞"}
+                </p>
+                <p>
+                  WhatsApp campaigns feature:{" "}
+                  {communication.subscription.whatsappCampaigns ? "enabled" : "upgrade required"}
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  <Link href="/portal/billing" className="text-[var(--primary)] underline">
+                    Manage subscription
+                  </Link>
+                  <Link href="/portal/whatsapp" className="text-[var(--primary)] underline">
+                    WhatsApp connection
+                  </Link>
+                  <Link href="/portal/leads" className="text-[var(--primary)] underline">
+                    CRM contacts
+                  </Link>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Audience readiness</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <p>CRM contacts: {communication.audience.contacts}</p>
+                <p>SMS-ready: {communication.audience.smsReady}</p>
+                <p>Email-ready: {communication.audience.emailReady}</p>
+                <p>WhatsApp-ready: {communication.audience.whatsappReady}</p>
+                <p>Saved segments: {communication.audience.segments}</p>
+                <Link
+                  href="/portal/campaigns?tab=audiences"
+                  className="text-[var(--primary)] underline"
+                >
+                  Build audience
+                </Link>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Channel status</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <p>
+                  SMS · {communication.verification.sms.development} / live{" "}
+                  {communication.verification.sms.live}
+                </p>
+                <p>
+                  Email · {communication.verification.email.development} / live{" "}
+                  {communication.verification.email.live}
+                </p>
+                <p>
+                  WhatsApp · {communication.verification.whatsapp.development} / live{" "}
+                  {communication.verification.whatsapp.live}
+                </p>
+                {communication.wallet.lowBalance && (
+                  <p className="text-destructive">Wallet is below the low-balance mark.</p>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      )}
+
+      {tab === "audiences" && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Audience builder</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <AudienceStudio
+              initialSegments={communication.segments.map((segment) => ({
+                id: String(segment.id),
+                name: String(segment.name),
+                filters: segment.filters,
+                created_at: String(segment.created_at),
+              }))}
+            />
+          </CardContent>
+        </Card>
+      )}
+
+      {tab === "credits" && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Card>
+            <CardHeader>
+              <CardTitle>Prepaid wallet</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              <p className="text-3xl font-semibold">
+                {formatPaise(communication.wallet.balancePaise)}
+              </p>
+              <p className="text-[var(--muted-foreground)]">
+                Subscription pays for platform features. This wallet pays for accepted SMS, email,
+                and WhatsApp messages. Low-balance mark:{" "}
+                {formatPaise(communication.wallet.lowBalancePaise)}.
+              </p>
+              <p>
+                Spent on communications: {formatPaise(communication.spentPaise)}
+              </p>
+              <Link href="/portal/billing" className="text-[var(--primary)] underline">
+                Open billing for plan changes
+              </Link>
+              <WalletTopupForm />
+            </CardContent>
+          </Card>
+          <Card className="lg:col-span-2">
+            <CardHeader>
+              <CardTitle>Credit ledger</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {communication.transactions.length === 0 ? (
+                <p className="text-sm text-[var(--muted-foreground)]">No wallet transactions yet.</p>
+              ) : (
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>When</th>
+                        <th>Type</th>
+                        <th>Amount</th>
+                        <th>Balance</th>
+                        <th>Reason</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {communication.transactions.map((row) => (
+                        <tr key={String(row.id)}>
+                          <td className="text-sm">
+                            {formatDateTime(String(row.created_at))}
+                          </td>
+                          <td>
+                            <Badge>{String(row.type)}</Badge>
+                          </td>
+                          <td>{formatPaise(Number(row.amount_paise))}</td>
+                          <td>{formatPaise(Number(row.balance_after_paise))}</td>
+                          <td className="text-sm">{String(row.reason)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
       {tab === "templates" && (
         <Card>
           <CardHeader>
@@ -104,7 +356,7 @@ export default async function CampaignsPage({
         </Card>
       )}
 
-      {tab === "messages" && (
+      {tab === "campaigns" && (
         <div className="grid gap-4 lg:grid-cols-5">
           <Card className="lg:col-span-3">
             <CardHeader>
@@ -112,7 +364,7 @@ export default async function CampaignsPage({
             </CardHeader>
             <CardContent className="space-y-4">
               <ListFilters
-                action="/portal/campaigns?tab=messages"
+                action="/portal/campaigns?tab=campaigns"
                 searchParams={sp}
                 searchPlaceholder="Search name, channel, status"
                 filters={[
@@ -124,7 +376,6 @@ export default async function CampaignsPage({
                       { value: "whatsapp", label: "WhatsApp" },
                       { value: "email", label: "Email" },
                       { value: "sms", label: "SMS" },
-                      { value: "attribution", label: "Attribution" },
                     ],
                   },
                   {
@@ -166,18 +417,17 @@ export default async function CampaignsPage({
                               </p>
                             </td>
                             <td>
-                              <Badge>{c.channel || "attribution"}</Badge>
+                              <Badge>{c.channel || "—"}</Badge>
                             </td>
                             <td>
                               <Badge>{c.status}</Badge>
-                              {(c.channel === "whatsapp" ||
-                                c.channel === "email" ||
-                                c.channel === "sms") && (
-                                <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                                  sent {c.sent_count}/{c.audience_count}
-                                  {c.failed_count ? ` · ${c.failed_count} failed` : ""}
-                                </p>
-                              )}
+                              <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                                accepted {c.sent_count}/{c.audience_count}
+                                {c.failed_count ? ` · ${c.failed_count} failed` : ""}
+                                {c.estimated_cost_paise
+                                  ? ` · est. ${formatPaise(Number(c.estimated_cost_paise))}`
+                                  : ""}
+                              </p>
                             </td>
                             <td>
                               <span className="text-sm">{c.audience_count || "—"}</span>
@@ -191,16 +441,46 @@ export default async function CampaignsPage({
                               {c.scheduled_at ? formatDateTime(c.scheduled_at) : "—"}
                             </td>
                             <td className="space-y-1">
-                              {["scheduled", "draft", "sending"].includes(c.status) &&
-                                c.channel !== "attribution" && (
-                                  <StatusAction
-                                    action="/api/campaigns"
-                                    method="PATCH"
-                                    body={{ id: c.id, action: "cancel" }}
-                                    label="Cancel"
-                                    variant="outline"
-                                  />
-                                )}
+                              {["scheduled", "sending"].includes(c.status) && (
+                                <StatusAction
+                                  action="/api/campaigns"
+                                  method="PATCH"
+                                  body={{ id: c.id, action: "pause" }}
+                                  label="Pause"
+                                  variant="outline"
+                                />
+                              )}
+                              {c.status === "paused" && (
+                                <StatusAction
+                                  action="/api/campaigns"
+                                  method="PATCH"
+                                  body={{ id: c.id, action: "resume" }}
+                                  label="Resume"
+                                  variant="outline"
+                                />
+                              )}
+                              {["scheduled", "draft", "sending", "paused"].includes(c.status) && (
+                                <StatusAction
+                                  action="/api/campaigns"
+                                  method="PATCH"
+                                  body={{ id: c.id, action: "cancel" }}
+                                  label="Cancel"
+                                  variant="outline"
+                                />
+                              )}
+                              <StatusAction
+                                action="/api/campaigns"
+                                method="PATCH"
+                                body={{ id: c.id, action: "duplicate" }}
+                                label="Duplicate"
+                                variant="outline"
+                              />
+                              <a
+                                className="inline-flex text-xs text-[var(--primary)] underline"
+                                href={`/api/communications/reports?campaign_id=${c.id}`}
+                              >
+                                Report CSV
+                              </a>
                               <StatusAction
                                 action="/api/campaigns"
                                 method="DELETE"
@@ -236,11 +516,17 @@ export default async function CampaignsPage({
               <p className="mb-4 text-sm text-[var(--muted-foreground)]">
                 Required: channel, name, template/body
                 {", "}
-                audience (CRM or import), and schedule or send now. Email needs a subject.
+                audience (CRM, saved segment, or CSV import), and schedule or send now. Email needs a
+                subject.
               </p>
               <MessageCampaignForm
                 templates={templates}
                 leads={leads}
+                segments={communication.segments.map((segment) => ({
+                  id: String(segment.id),
+                  name: String(segment.name),
+                  created_at: String(segment.created_at),
+                }))}
                 businessName={profile?.business_name || account.product_name || "Your dealership"}
               />
             </CardContent>
@@ -248,142 +534,6 @@ export default async function CampaignsPage({
         </div>
       )}
 
-      {tab === "attribution" && (
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Card className="lg:col-span-2">
-            <CardHeader>
-              <CardTitle>
-                {filtered.filter((c) => (c.channel || "attribution") === "attribution").length}{" "}
-                attribution campaigns
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <ListFilters
-                action="/portal/campaigns?tab=attribution"
-                searchParams={{ ...sp, tab: "attribution", channel: "attribution" }}
-                searchPlaceholder="Search name, key, source"
-                filters={[
-                  {
-                    name: "source",
-                    label: "Source",
-                    options: [
-                      { value: "all", label: "All sources" },
-                      ...sources.map((s) => ({ value: s, label: s })),
-                    ],
-                  },
-                ]}
-              />
-              {pageData.rows.filter((c) => (c.channel || "attribution") === "attribution")
-                .length === 0 ? (
-                <p className="py-8 text-center text-sm text-[var(--muted-foreground)]">No attribution rows.</p>
-              ) : (
-                <div className="table-wrap">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Name</th>
-                        <th>Source</th>
-                        <th>Spend</th>
-                        <th>Events</th>
-                        <th>Leads</th>
-                        <th></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pageData.rows
-                        .filter((c) => (c.channel || "attribution") === "attribution")
-                        .map((c) => (
-                          <tr key={c.id}>
-                            <td>
-                              <p className="font-medium">{c.name}</p>
-                              <p className="text-xs text-[var(--muted-foreground)]">
-                                {c.campaign_key} · {formatDate(c.created_at)}
-                              </p>
-                            </td>
-                            <td>
-                              <Badge>{c.source}</Badge>
-                              {c.medium && (
-                                <span className="ml-1 text-xs text-[var(--muted-foreground)]">{c.medium}</span>
-                              )}
-                            </td>
-                            <td>{formatInr(c.spend_inr)}</td>
-                            <td>{c.event_count}</td>
-                            <td>{c.lead_count}</td>
-                            <td>
-                              <StatusAction
-                                action="/api/campaigns"
-                                method="DELETE"
-                                body={{ id: c.id }}
-                                label="Delete"
-                                variant="outline"
-                              />
-                            </td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>New attribution campaign</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ApiForm action="/api/campaigns" method="POST" submitLabel="Create">
-                <input type="hidden" name="kind" value="attribution" />
-                <div className="space-y-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="name">Name</Label>
-                    <Input id="name" name="name" required />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="source">Source</Label>
-                    <Input id="source" name="source" defaultValue="facebook" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="medium">Medium</Label>
-                    <Input id="medium" name="medium" defaultValue="cpc" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="campaign_key">Campaign key</Label>
-                    <Input id="campaign_key" name="campaign_key" placeholder="fb_spring_26" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="spend_inr">Spend (INR)</Label>
-                    <Input id="spend_inr" name="spend_inr" type="number" defaultValue={0} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="listing_id">Listing</Label>
-                    <select
-                      id="listing_id"
-                      name="listing_id"
-                      className="flex h-10 w-full rounded-md border border-[var(--border)] bg-card px-3 text-sm"
-                    >
-                      <option value="">Optional</option>
-                      {listings.map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.title}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="landing_path">Landing path</Label>
-                    <Input
-                      id="landing_path"
-                      name="landing_path"
-                      defaultValue={`/site/${account.slug}`}
-                    />
-                  </div>
-                </div>
-              </ApiForm>
-            </CardContent>
-          </Card>
-        </div>
-      )}
     </div>
   );
 }

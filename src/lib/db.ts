@@ -173,20 +173,20 @@ export async function ensureSeeded() {
         await ensurePortalUsers();
         await ensurePortalIntegrations();
       }
+      // Retired platform placeholder tenant. Super admin is a user role, not an account.
+      await sql(`delete from accounts where slug = 'sambhal-admin'`);
       const { ensureSubscriptionPlans } = await import("@/lib/billing/plans");
       await ensureSubscriptionPlans();
       const { ensureDemoSubscription } = await import("@/lib/billing/subscriptions");
       const demos = await sql<{ id: string }>(
-        `select id from accounts where is_demo=true and slug <> 'sambhal-admin'`,
+        `select id from accounts where is_demo=true`,
       );
       for (const d of demos) {
         await ensureDemoSubscription(d.id, "growth");
       }
       // Phase 8: ensure Tenant → default Brand for every dealer account
       const { ensureDefaultBrand } = await import("@/lib/brands");
-      const dealers = await sql<{ id: string }>(
-        `select id from accounts where slug <> 'sambhal-admin'`,
-      );
+      const dealers = await sql<{ id: string }>(`select id from accounts`);
       for (const d of dealers) {
         await ensureDefaultBrand(d.id);
       }

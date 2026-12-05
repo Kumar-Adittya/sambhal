@@ -157,6 +157,10 @@ export async function requireUser(opts?: { role?: PortalRole | PortalRole[] }) {
   return user;
 }
 
+export function signedInAppPath(role: PortalRole) {
+  return role === "super_admin" ? "/admin" : "/portal";
+}
+
 export async function requireDealerAccess() {
   return requireUser({ role: ["dealer_admin", "super_admin"] });
 }

@@ -37,12 +37,16 @@
     "test:phase9b": "env -u DATABASE_URL tsx --test src/lib/security/__tests__/*.test.ts src/lib/jobs/__tests__/*.integration.test.ts src/lib/privacy/__tests__/*.integration.test.ts",
     "test:phase9c": "env -u DATABASE_URL tsx --test src/lib/security/__tests__/*.test.ts",
     "test:phase9e": "env -u DATABASE_URL tsx --test src/lib/ads/__tests__/oauth.unit.test.ts src/lib/ads/__tests__/meta-integration.integration.test.ts src/lib/security/__tests__/csrf.test.ts",
-    "test:phase9f": "env -u DATABASE_URL tsx --test src/lib/ads/__tests__/phase9f.integration.test.ts"
+    "test:phase9f": "env -u DATABASE_URL tsx --test src/lib/ads/__tests__/phase9f.integration.test.ts",
+    "test:communications": "env -u DATABASE_URL COMMUNICATIONS_PROVIDER_MODE=mock tsx --test --test-concurrency=1 src/lib/communications/__tests__/*.test.ts",
+    "test:communications-load": "env -u DATABASE_URL COMMUNICATIONS_PROVIDER_MODE=mock LOAD_RECIPIENTS=1000 tsx scripts/communications-load-sim.ts",
+    "verify:communications-staging": "tsx scripts/verify-communications-staging.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-ses": "^3.1185.0",
     "@electric-sql/pglite": "^0.6.0",
     "@prisma/client": "^5.22.0",
     "@radix-ui/react-avatar": "^1.3.1",

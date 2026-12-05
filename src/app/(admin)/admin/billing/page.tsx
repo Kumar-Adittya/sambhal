@@ -10,6 +10,9 @@ import {
 } from "@/lib/billing/admin";
 import { formatDateTime } from "@/lib/utils";
 import { AdminBillingActions } from "./admin-billing-actions";
+import { ApiForm } from "@/components/portal/forms";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 export default async function AdminBillingPage() {
   await ensureSeeded();
@@ -121,6 +124,33 @@ export default async function AdminBillingPage() {
               />
             </div>
           ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Communication wallet</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="mb-3 text-sm text-[var(--muted-foreground)]">
+            Prepaid message balance. Subscription price does not pay for SMS, email, or WhatsApp
+            usage. Enter rupees; the ledger stores paise. A negative amount debits the wallet and
+            cannot take it below zero.
+          </p>
+          <ApiForm action="/api/admin/communications/wallet" submitLabel="Adjust wallet" className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="account_slug">Account slug</Label>
+              <Input id="account_slug" name="account_slug" placeholder="aura-estates" required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="amount_inr">Amount (INR)</Label>
+              <Input id="amount_inr" name="amount_inr" type="number" step="0.01" required />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="wallet_reason">Reason</Label>
+              <Input id="wallet_reason" name="reason" required />
+            </div>
+          </ApiForm>
         </CardContent>
       </Card>
     </div>

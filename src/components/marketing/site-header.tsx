@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SambhalLogo } from "@/components/brand/sambhal-logo";
+import { getSessionUser, signedInAppPath } from "@/lib/auth";
 import { BookDemoButton } from "./demo-request";
 import { MobileMenu } from "./mobile-menu";
 import { NAV_LINKS } from "./nav-links";
@@ -8,7 +9,26 @@ export function Wordmark({ className = "", uid = "sl-head" }: { className?: stri
   return <SambhalLogo uid={uid} className={`h-7 w-auto text-[var(--mk-ink)] ${className}`} />;
 }
 
-export function SiteHeader() {
+export async function accountEntry() {
+  const user = await getSessionUser();
+  if (!user) return { href: "/login", label: "Login" };
+  return {
+    href: signedInAppPath(user.role),
+    label: user.role === "super_admin" ? "Admin" : "Portal",
+  };
+}
+
+export async function AccountEntryLink({ className }: { className?: string }) {
+  const entry = await accountEntry();
+  return (
+    <Link href={entry.href} className={className}>
+      {entry.label}
+    </Link>
+  );
+}
+
+export async function SiteHeader() {
+  const entry = await accountEntry();
   return (
     <header className="sticky top-0 z-40 px-3 pt-3 md:px-5">
       <div className="mx-auto flex h-14 max-w-[1120px] items-center gap-6 rounded-full border border-[var(--mk-line)] bg-white/90 pl-4 pr-2 shadow-[0_10px_30px_-18px_rgba(16,24,40,0.25)] backdrop-blur supports-[backdrop-filter]:bg-white/80">
@@ -38,8 +58,8 @@ export function SiteHeader() {
         </nav>
 
         <div className="ml-auto hidden items-center gap-1 lg:flex">
-          <Link href="/login" className="rounded-full px-3 py-1.5 text-[0.9rem] text-[var(--mk-soft)] hover:text-[var(--mk-ink)]">
-            Login
+          <Link href={entry.href} className="rounded-full px-3 py-1.5 text-[0.9rem] text-[var(--mk-soft)] hover:text-[var(--mk-ink)]">
+            {entry.label}
           </Link>
           <BookDemoButton className="mk-btn mk-btn-primary mk-btn-sm" placement="header">
             Book a demo
@@ -50,7 +70,7 @@ export function SiteHeader() {
           <BookDemoButton className="mk-btn mk-btn-primary mk-btn-sm" placement="header-mobile">
             Book a demo
           </BookDemoButton>
-          <MobileMenu />
+          <MobileMenu accountHref={entry.href} accountLabel={entry.label} />
         </div>
       </div>
     </header>

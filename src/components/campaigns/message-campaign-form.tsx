@@ -1,14 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import {
+  AUDIENCE_CSV_TEMPLATE,
   CAMPAIGN_CHANNELS,
   parseAudienceCsv,
+  validateAudienceForChannel,
   type AudienceRow,
   type CampaignChannel,
 } from "@/lib/campaigns";
@@ -26,13 +28,28 @@ export type LeadContact = {
   source: string;
 };
 
+export type SegmentOption = {
+  id: string;
+  name: string;
+  created_at: string;
+};
+
+type SegmentPreview = {
+  matched: number;
+  eligible: number;
+  excluded: number;
+  contacts: { id: string; name: string }[];
+};
+
 export function MessageCampaignForm({
   templates,
   leads,
+  segments = [],
   businessName,
 }: {
   templates: TemplateRow[];
   leads: LeadContact[];
+  segments?: SegmentOption[];
   businessName: string;
 }) {
   const router = useRouter();
@@ -41,8 +58,13 @@ export function MessageCampaignForm({
   const [templateId, setTemplateId] = useState("");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
-  const [audienceMode, setAudienceMode] = useState<"system_leads" | "import">("system_leads");
+  const [audienceMode, setAudienceMode] = useState<"system_leads" | "segment" | "import">(
+    "system_leads",
+  );
   const [selectedLeadIds, setSelectedLeadIds] = useState<Set<string>>(new Set());
+  const [segmentId, setSegmentId] = useState("");
+  const [segmentPreview, setSegmentPreview] = useState<SegmentPreview | null>(null);
+  const [segmentLoading, setSegmentLoading] = useState(false);
   const [csvText, setCsvText] = useState("name,phone,email\n");
   const [sendNow, setSendNow] = useState(false);
   const [scheduledAt, setScheduledAt] = useState(() => {
@@ -57,6 +79,10 @@ export function MessageCampaignForm({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
+  const [confirmLaunch, setConfirmLaunch] = useState(false);
+  const [quietStart, setQuietStart] = useState("");
+  const [quietEnd, setQuietEnd] = useState("");
+  const [estimateText, setEstimateText] = useState<string | null>(null);
 
   const meta = useMemo(() => CAMPAIGN_CHANNELS.find((c) => c.id === channel)!, [channel]);
   const channelTemplates = useMemo(
@@ -79,6 +105,20 @@ export function MessageCampaignForm({
   }, [leads, leadFilter, meta]);
 
   const importedRows = useMemo(() => parseAudienceCsv(csvText), [csvText]);
+  const importValidation = useMemo(
+    () => validateAudienceForChannel(channel, importedRows),
+    [channel, importedRows],
+  );
+
+  function downloadAudienceSample() {
+    const blob = new Blob([`${AUDIENCE_CSV_TEMPLATE}\n`], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "sambhal-audience-template.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   function applyTemplate(id: string) {
     setTemplateId(id);
@@ -94,6 +134,7 @@ export function MessageCampaignForm({
     setBody("");
     setSubject("");
     setSelectedLeadIds(new Set());
+    setSegmentPreview(null);
     setError(null);
     setOk(null);
     const first = templates.find((t) => t.channel === next);
@@ -117,6 +158,96 @@ export function MessageCampaignForm({
     setSelectedLeadIds(new Set());
   }
 
+  const audienceCount =
+    audienceMode === "system_leads"
+      ? selectedLeadIds.size
+      : audienceMode === "segment"
+        ? segmentPreview?.eligible ?? 0
+        : importValidation.ok.length;
+
+  useEffect(() => {
+    if (audienceMode !== "segment" || !segmentId) {
+      setSegmentPreview(null);
+      setSegmentLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setSegmentLoading(true);
+    void fetch("/api/communications/audience", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ channel, segment_id: segmentId }),
+    })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (!res.ok) {
+          setSegmentPreview(null);
+          setError(typeof data.error === "string" ? data.error : "Could not load segment");
+          return;
+        }
+        setError(null);
+        setSegmentPreview({
+          matched: Number(data.matched || 0),
+          eligible: Number(data.eligible || 0),
+          excluded: Number(data.excluded || 0),
+          contacts: Array.isArray(data.contacts)
+            ? (data.contacts as { id: string; name: string }[]).slice(0, 5)
+            : Array.isArray(data.sample)
+              ? (data.sample as { id: string; name: string }[])
+              : [],
+        });
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSegmentPreview(null);
+          setError("Could not load segment");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setSegmentLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [audienceMode, segmentId, channel]);
+
+  useEffect(() => {
+    if (!body.trim() || audienceCount < 1) {
+      setEstimateText(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void fetch("/api/communications/estimate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel, body, recipients: audienceCount }),
+      })
+        .then((res) => res.json())
+        .then((data) => {
+          if (!data || data.error) {
+            setEstimateText(data?.error ? String(data.error) : null);
+            return;
+          }
+          const rupees = (Number(data.totalPaise || 0) / 100).toLocaleString("en-IN", {
+            style: "currency",
+            currency: "INR",
+          });
+          const balance = (Number(data.balancePaise || 0) / 100).toLocaleString("en-IN", {
+            style: "currency",
+            currency: "INR",
+          });
+          setEstimateText(
+            `${rupees} estimated (${data.segmentsPerMessage || 1} unit(s) each). Wallet ${balance}. ${
+              data.sufficient ? "Balance covers this estimate." : "Wallet does not cover this estimate."
+            } Acceptance is not delivery.`,
+          );
+        })
+        .catch(() => setEstimateText(null));
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [audienceCount, body, channel]);
+
   function buildAudience(): AudienceRow[] {
     if (audienceMode === "system_leads") {
       return leads
@@ -128,7 +259,8 @@ export function MessageCampaignForm({
           email: l.email,
         }));
     }
-    return importedRows;
+    if (audienceMode === "segment") return [];
+    return importValidation.ok;
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -137,7 +269,33 @@ export function MessageCampaignForm({
     setError(null);
     setOk(null);
 
+    if (audienceMode === "segment") {
+      if (!segmentId) {
+        setError("Select a saved segment");
+        setPending(false);
+        return;
+      }
+      if (!segmentPreview || segmentPreview.eligible < 1) {
+        setError("No eligible contacts in this segment for the selected channel");
+        setPending(false);
+        return;
+      }
+    }
+
     const audience = buildAudience();
+    if (audienceMode === "import" && audience.length === 0) {
+      setError(
+        importValidation.errors[0] ||
+          "No valid recipients for this channel. Fix the CSV or download the sample template.",
+      );
+      setPending(false);
+      return;
+    }
+    if (!confirmLaunch) {
+      setError("Confirm the audience, consent check, and wallet estimate before launching.");
+      setPending(false);
+      return;
+    }
     try {
       const res = await fetch("/api/campaigns", {
         method: "POST",
@@ -152,8 +310,13 @@ export function MessageCampaignForm({
           send_now: sendNow,
           scheduled_at: sendNow ? undefined : new Date(scheduledAt).toISOString(),
           audience_source: audienceMode,
-          audience,
+          audience: audienceMode === "segment" ? undefined : audience,
+          segment_id: audienceMode === "segment" ? segmentId : undefined,
           skip_no_consent: skipNoConsent,
+          confirm_launch: true,
+          quiet_start: quietStart || undefined,
+          quiet_end: quietEnd || undefined,
+          timezone: "Asia/Kolkata",
           source: channel,
           medium: "message",
         }),
@@ -169,11 +332,26 @@ export function MessageCampaignForm({
         );
         return;
       }
-      const stats = data.stats as { audience?: number; sent?: number } | undefined;
+      const stats = data.stats as {
+        audience?: number;
+        accepted?: number;
+        sent?: number;
+        demo?: number;
+        blocked?: boolean | number;
+        skipped?: number;
+      };
+      const accepted =
+        Number(stats?.accepted ?? 0) ||
+        Number(stats?.sent ?? 0) + Number(stats?.demo ?? 0);
+      const recipientCount =
+        Number(stats?.audience ?? 0) ||
+        (audienceMode === "segment" ? segmentPreview?.eligible ?? 0 : audience.length);
       setOk(
         sendNow
-          ? `Campaign sent to ${stats?.sent ?? stats?.audience ?? audience.length} recipients`
-          : `Campaign scheduled for ${audience.length} recipients`,
+          ? stats?.blocked
+            ? `Campaign queued. Wallet does not cover the next recipient, so nothing further was accepted.`
+            : `Provider accepted ${accepted} of ${recipientCount}. Skipped ${stats?.skipped ?? 0}. Acceptance is not delivery.`
+          : `Campaign scheduled for ${recipientCount} recipients`,
       );
       setName("");
       setSelectedLeadIds(new Set());
@@ -280,6 +458,7 @@ export function MessageCampaignForm({
           placeholder={`Hi {{name}}, ${businessName} has…`}
         />
         <p className="text-xs text-[var(--muted-foreground)]">Placeholders: {meta.placeholders}</p>
+        {estimateText && <p className="text-xs text-[var(--muted-foreground)]">{estimateText}</p>}
       </div>
 
       <div className="space-y-3 rounded-md border border-[var(--border)] p-3">
@@ -297,6 +476,17 @@ export function MessageCampaignForm({
             }`}
           >
             System customer base
+          </button>
+          <button
+            type="button"
+            onClick={() => setAudienceMode("segment")}
+            className={`rounded-md border px-3 py-1.5 text-sm ${
+              audienceMode === "segment"
+                ? "border-[var(--primary)] bg-[var(--primary)] text-white"
+                : "border-[var(--border)] bg-card"
+            }`}
+          >
+            Saved segment
           </button>
           <button
             type="button"
@@ -368,13 +558,67 @@ export function MessageCampaignForm({
               Skip contacts without marketing consent
             </label>
           </div>
+        ) : audienceMode === "segment" ? (
+          <div className="space-y-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="segment_id">Segment</Label>
+              <select
+                id="segment_id"
+                value={segmentId}
+                onChange={(e) => setSegmentId(e.target.value)}
+                className="flex h-10 w-full rounded-md border border-[var(--border)] bg-card px-3 text-sm"
+                required
+              >
+                <option value="">Select a saved segment</option>
+                {segments.map((segment) => (
+                  <option key={segment.id} value={segment.id}>
+                    {segment.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {segments.length === 0 ? (
+              <p className="text-sm text-[var(--muted-foreground)]">
+                No saved segments yet. Create one under Audiences, then return here.
+              </p>
+            ) : segmentLoading ? (
+              <p className="text-sm text-[var(--muted-foreground)]">Loading eligible contacts…</p>
+            ) : segmentPreview ? (
+              <div className="space-y-2 rounded-md border border-[var(--border)] p-3 text-sm">
+                <div className="flex flex-wrap gap-2">
+                  <Badge>Matched {segmentPreview.matched}</Badge>
+                  <Badge>Eligible {segmentPreview.eligible}</Badge>
+                  <Badge>Excluded {segmentPreview.excluded}</Badge>
+                </div>
+                {segmentPreview.contacts.length > 0 && (
+                  <p className="text-xs text-[var(--muted-foreground)]">
+                    Sample: {segmentPreview.contacts.map((c) => c.name).join(", ")}
+                  </p>
+                )}
+                <p className="text-xs text-[var(--muted-foreground)]">
+                  Eligible contacts already match {meta.label} consent and suppression rules.
+                </p>
+              </div>
+            ) : segmentId ? (
+              <p className="text-sm text-[var(--muted-foreground)]">Could not preview this segment.</p>
+            ) : null}
+          </div>
         ) : (
           <div className="space-y-2">
-            <p className="text-xs text-[var(--muted-foreground)]">
-              CSV columns: name, phone, email (header optional).{" "}
-              {meta.needsPhone ? "Phone is required for this channel." : null}
-              {meta.needsEmail ? " Email is required for this channel." : null}
-            </p>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <p className="text-xs text-[var(--muted-foreground)]">
+                CSV columns: name, phone, email (header optional).{" "}
+                {meta.needsPhone ? "Phone is required for this channel." : null}
+                {meta.needsEmail ? " Email is required for this channel." : null}
+              </p>
+              <button
+                type="button"
+                onClick={downloadAudienceSample}
+                className="shrink-0 text-xs font-medium text-[var(--primary)] underline-offset-2 hover:underline"
+              >
+                Download sample CSV
+              </button>
+            </div>
             <textarea
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
@@ -383,8 +627,26 @@ export function MessageCampaignForm({
               required
             />
             <p className="text-sm text-[var(--muted-foreground)]">
-              Parsed recipients: <strong>{importedRows.length}</strong>
+              Parsed: <strong>{importedRows.length}</strong>
+              {" · "}
+              Valid for {meta.label}: <strong>{importValidation.ok.length}</strong>
+              {importValidation.errors.length > 0 ? (
+                <>
+                  {" · "}
+                  Invalid: <strong>{importValidation.errors.length}</strong>
+                </>
+              ) : null}
             </p>
+            {importValidation.errors.length > 0 && (
+              <ul className="list-disc space-y-0.5 pl-4 text-xs text-destructive">
+                {importValidation.errors.slice(0, 5).map((err) => (
+                  <li key={err}>{err}</li>
+                ))}
+                {importValidation.errors.length > 5 ? (
+                  <li>+{importValidation.errors.length - 5} more</li>
+                ) : null}
+              </ul>
+            )}
           </div>
         )}
       </div>
@@ -399,7 +661,39 @@ export function MessageCampaignForm({
             checked={sendNow}
             onChange={(e) => setSendNow(e.target.checked)}
           />
-          Send now (queues and marks as sent in demo)
+          Send now
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="quiet_start">Quiet hours start</Label>
+            <Input
+              id="quiet_start"
+              type="time"
+              value={quietStart}
+              onChange={(e) => setQuietStart(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="quiet_end">Quiet hours end</Label>
+            <Input
+              id="quiet_end"
+              type="time"
+              value={quietEnd}
+              onChange={(e) => setQuietEnd(e.target.value)}
+            />
+          </div>
+        </div>
+        <p className="text-xs text-[var(--muted-foreground)]">
+          Optional. Uses Asia/Kolkata. Messages stay queued during quiet hours.
+        </p>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={confirmLaunch}
+            onChange={(e) => setConfirmLaunch(e.target.checked)}
+          />
+          I confirm the audience, channel consent, and wallet estimate. Provider acceptance is not
+          delivery.
         </label>
         {!sendNow && (
           <div className="space-y-1.5">

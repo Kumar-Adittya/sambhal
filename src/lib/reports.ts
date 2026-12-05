@@ -8,7 +8,6 @@ export type ReportType =
   | "visits"
   | "callbacks"
   | "quotations"
-  | "campaigns_attribution"
   | "campaigns_messaging"
   | "website"
   | "qr"
@@ -93,13 +92,6 @@ export const REPORT_CATALOG: ReportDefinition[] = [
     label: "Automations",
     description: "Rules enabled and recent execution logs",
     category: "operations",
-    detail: true,
-  },
-  {
-    id: "campaigns_attribution",
-    label: "Campaign attribution",
-    description: "Spend, events, leads, cost per lead",
-    category: "marketing",
     detail: true,
   },
   {
@@ -253,7 +245,6 @@ export async function getOverallReport(accountId: string, range: DateRange = {})
     callbacksByStatus,
     quotationsByStatus,
     messagingCampaigns,
-    attributionSpend,
     qrStats,
     inbox,
     messages,
@@ -312,24 +303,16 @@ export async function getOverallReport(accountId: string, range: DateRange = {})
       audience: number;
       sent: number;
     }>(
-      `select coalesce(channel,'attribution') as channel, coalesce(status,'draft') as status,
+      `select coalesce(channel,'whatsapp') as channel, coalesce(status,'draft') as status,
               count(*)::int as count,
               coalesce(sum(audience_count),0)::int as audience,
               coalesce(sum(sent_count),0)::int as sent
        from marketing_campaigns
-       where account_id=$1 and coalesce(channel,'attribution') in ('whatsapp','email','sms')
+       where account_id=$1 and coalesce(channel,'whatsapp') in ('whatsapp','email','sms')
          ${campDate}
        group by channel, status
        order by channel, status`,
       campParams,
-    ),
-    sqlOne<{ spend: number; campaigns: number; leads: number }>(
-      `select coalesce(sum(spend_inr),0)::float as spend,
-              count(*)::int as campaigns,
-              coalesce(sum((select count(*)::int from leads ld where ld.campaign_id=c.id)),0)::int as leads
-       from marketing_campaigns c
-       where account_id=$1 and coalesce(channel,'attribution') = 'attribution'`,
-      [accountId],
     ),
     sql<{
       kind: string;
@@ -390,9 +373,6 @@ export async function getOverallReport(accountId: string, range: DateRange = {})
   return {
     kpis: {
       ...kpis,
-      attribution_spend: attributionSpend?.spend || 0,
-      attribution_campaigns: attributionSpend?.campaigns || 0,
-      attribution_leads: attributionSpend?.leads || 0,
       qr_scans: qrStats.reduce((s, r) => s + r.scans, 0),
       qr_enquiries: qrStats.reduce((s, r) => s + r.enquiries, 0),
       conversations: inbox?.conversations || 0,
@@ -633,44 +613,6 @@ export async function runCustomReport(
     };
   }
 
-  if (type === "campaigns_attribution") {
-    const params: unknown[] = [accountId];
-    const dc = dateClause("c.created_at", range, params);
-    const rows = await sql<Record<string, string | number | boolean | null>>(
-      `select c.name, c.source, c.medium, c.campaign_key, c.spend_inr,
-              (select count(*)::int from campaign_events e where e.campaign_id=c.id) as events,
-              (select count(*)::int from leads ld where ld.campaign_id=c.id) as leads,
-              case when (select count(*)::int from leads ld where ld.campaign_id=c.id) > 0
-                then round(c.spend_inr / (select count(*)::int from leads ld where ld.campaign_id=c.id))
-                else null end as cost_per_lead,
-              to_char(c.created_at, 'YYYY-MM-DD') as created_at
-       from marketing_campaigns c
-       where c.account_id=$1 and coalesce(c.channel,'attribution')='attribution' ${dc}
-       order by c.created_at desc`,
-      params,
-    );
-    return {
-      type,
-      title: def.label,
-      columns: [
-        { key: "name", label: "Campaign" },
-        { key: "source", label: "Source" },
-        { key: "medium", label: "Medium" },
-        { key: "campaign_key", label: "Key" },
-        { key: "spend_inr", label: "Spend" },
-        { key: "events", label: "Events" },
-        { key: "leads", label: "Leads" },
-        { key: "cost_per_lead", label: "Cost / lead" },
-        { key: "created_at", label: "Created" },
-      ],
-      rows,
-      summary: {
-        rows: rows.length,
-        spend: rows.reduce((s, r) => s + Number(r.spend_inr || 0), 0),
-      },
-    };
-  }
-
   if (type === "campaigns_messaging") {
     const params: unknown[] = [accountId];
     const dc = dateClause("created_at", range, params);
@@ -679,7 +621,7 @@ export async function runCustomReport(
               to_char(scheduled_at, 'YYYY-MM-DD HH24:MI') as scheduled_at,
               to_char(created_at, 'YYYY-MM-DD') as created_at
        from marketing_campaigns
-       where account_id=$1 and coalesce(channel,'attribution') in ('whatsapp','email','sms') ${dc}
+       where account_id=$1 and coalesce(channel,'whatsapp') in ('whatsapp','email','sms') ${dc}
        order by created_at desc`,
       params,
     );

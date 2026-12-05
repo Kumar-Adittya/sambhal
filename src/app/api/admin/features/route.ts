@@ -52,7 +52,6 @@ export async function GET(request: Request) {
             (select count(*)::int from leads l where l.account_id=a.id) as enquiries,
             (select count(*)::int from brands b where b.account_id=a.id) as brands
      from accounts a
-     where a.slug <> 'sambhal-admin'
      order by a.created_at desc
      limit 200`,
   );
@@ -67,8 +66,8 @@ export async function GET(request: Request) {
     open_requests: number;
   }>(
     `select
-      (select count(*)::int from accounts where slug <> 'sambhal-admin') as total_dealers,
-      (select count(*)::int from accounts where status='active' and slug <> 'sambhal-admin') as active_dealers,
+      (select count(*)::int from accounts) as total_dealers,
+      (select count(*)::int from accounts where status='active') as active_dealers,
       (select count(*)::int from listings) as total_properties,
       (select count(*)::int from leads) as total_enquiries,
       (select count(*)::int from visits) as total_site_visits,

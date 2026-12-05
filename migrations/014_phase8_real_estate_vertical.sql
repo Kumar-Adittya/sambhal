@@ -468,8 +468,7 @@ select a.id,
        true
 from accounts a
 left join dealer_profiles dp on dp.account_id = a.id
-where a.slug <> 'sambhal-admin'
-  and not exists (select 1 from brands b where b.account_id = a.id and b.is_default = true);
+where not exists (select 1 from brands b where b.account_id = a.id and b.is_default = true);
 
 update listings l
 set brand_id = b.id

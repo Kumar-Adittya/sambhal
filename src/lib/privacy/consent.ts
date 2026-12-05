@@ -8,7 +8,8 @@ export type ConsentChannel =
   | "email"
   | "portal"
   | "manual"
-  | "other";
+  | "other"
+  | "sms";
 
 export async function recordConsent(input: {
   accountId: string;
@@ -47,14 +48,15 @@ export async function recordConsent(input: {
   if (input.mobile) {
     await sql(
       `insert into communication_preferences (
-         account_id, lead_id, mobile, email, whatsapp_opt_in, email_opt_in, ads_opt_in
-       ) values ($1::uuid, nullif($2,'')::uuid, $3, nullif($4,''), $5, $6, $7)
+         account_id, lead_id, mobile, email, whatsapp_opt_in, email_opt_in, ads_opt_in, sms_opt_in
+       ) values ($1::uuid, nullif($2,'')::uuid, $3, nullif($4,''), $5, $6, $7, $9)
        on conflict (account_id, mobile) do update set
          lead_id=coalesce(excluded.lead_id, communication_preferences.lead_id),
          email=coalesce(excluded.email, communication_preferences.email),
          whatsapp_opt_in=case when $8='whatsapp' then $5 else communication_preferences.whatsapp_opt_in end,
          email_opt_in=case when $8='email' then $6 else communication_preferences.email_opt_in end,
          ads_opt_in=case when $8='meta_ads' then $7 else communication_preferences.ads_opt_in end,
+         sms_opt_in=case when $8='sms' then $9 else communication_preferences.sms_opt_in end,
          updated_at=now()`,
       [
         input.accountId,
@@ -65,7 +67,19 @@ export async function recordConsent(input: {
         input.channel === "email" ? input.granted : false,
         input.channel === "meta_ads" ? input.granted : false,
         input.channel,
+        input.channel === "sms" ? input.granted : false,
       ],
+    );
+  }
+
+  if (input.leadId && (input.channel === "sms" || input.channel === "email")) {
+    await sql(
+      `update leads set
+         sms_consent = case when $3 = 'sms' then $4 else sms_consent end,
+         email_consent = case when $3 = 'email' then $4 else email_consent end,
+         updated_at = now()
+       where account_id = $1 and id = $2`,
+      [input.accountId, input.leadId, input.channel, input.granted],
     );
   }
 

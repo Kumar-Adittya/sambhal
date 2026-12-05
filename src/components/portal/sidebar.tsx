@@ -102,9 +102,8 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { href: "/portal/microsite", label: "Microsite", icon: Globe },
       {
         href: "/portal/campaigns",
-        label: "Campaigns",
+        label: "Communications",
         icon: Megaphone,
-        feature: "whatsapp_campaigns",
       },
       { href: "/portal/ads", label: "Ads manager", icon: Target, feature: "ad_manager" },
       { href: "/portal/qr", label: "QR codes", icon: QrCode },

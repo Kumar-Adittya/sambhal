@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { broadcastLogout } from "@/components/auth/session-sync";
 import { Button } from "@/components/ui/button";
 
 export function LogoutButton() {
@@ -16,7 +17,9 @@ export function LogoutButton() {
       disabled={pending}
       onClick={() => {
         start(async () => {
-          await fetch("/api/auth/logout", { method: "POST" });
+          const res = await fetch("/api/auth/logout", { method: "POST" });
+          if (!res.ok) return;
+          broadcastLogout();
           router.replace("/login");
           router.refresh();
         });

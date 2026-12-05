@@ -6,7 +6,7 @@ import { BookDemoButton, DemoRequestDialog } from "@/components/marketing/demo-r
 import { HandoffVignette } from "@/components/marketing/handoff-vignette";
 import { HeroFlow } from "@/components/marketing/hero-flow";
 import { EnquiryIcon, PropertyIcon } from "@/components/marketing/hero-icons";
-import { SiteHeader, Wordmark } from "@/components/marketing/site-header";
+import { AccountEntryLink, SiteHeader, Wordmark } from "@/components/marketing/site-header";
 import { TourVideoButton } from "@/components/marketing/tour-video";
 import {
   EnquiriesVignette,
@@ -578,7 +578,7 @@ export default function HomePage() {
             <BookDemoButton className="text-left hover:text-[var(--mk-ink)]" placement="footer-pricing">Pricing</BookDemoButton>
             <Link href="/privacy" className="hover:text-[var(--mk-ink)]">Privacy policy</Link>
             <a href="#solutions" className="hover:text-[var(--mk-ink)]">Solutions</a>
-            <Link href="/login" className="hover:text-[var(--mk-ink)]">Login</Link>
+            <AccountEntryLink className="hover:text-[var(--mk-ink)]" />
             <Link href="/terms" className="hover:text-[var(--mk-ink)]">Terms of service</Link>
             <a href="#resources" className="hover:text-[var(--mk-ink)]">FAQ</a>
             <BookDemoButton className="text-left hover:text-[var(--mk-ink)]" placement="footer">Book a demo</BookDemoButton>

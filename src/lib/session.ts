@@ -90,7 +90,7 @@ export async function getApiDealerContext(): Promise<ApiResult<DealerApiContext>
 export async function getApiSuperAdminContext(): Promise<ApiResult<DealerApiContext>> {
   const ctx = await getApiDealerContext();
   if (!ctx.ok) return ctx;
-  if (ctx.user.role !== "super_admin" && ctx.account.slug !== "sambhal-admin") {
+  if (ctx.user.role !== "super_admin") {
     return apiForbidden();
   }
   return ctx;
