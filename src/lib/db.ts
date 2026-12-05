@@ -37,6 +37,8 @@ function createPool(): pg.Pool {
 type GlobalDb = typeof globalThis & {
   __sambhalPglite?: Promise<PGlite>;
   __sambhalSeed?: Promise<void>;
+  /** >0 while the seed IIFE is running — lets nested helpers skip re-entry. */
+  __sambhalSeedDepth?: number;
   /** Cached probe of DATABASE_URL — avoids retrying a dead remote on every query. */
   __sambhalPgMode?: "unknown" | "up" | "down";
 };
@@ -162,46 +164,56 @@ async function startLocal(): Promise<PGlite> {
 }
 
 export async function ensureSeeded() {
+  // Nested calls from seed helpers (e.g. createBrand → ensureSeeded) must not
+  // await the in-flight seed promise or they deadlock forever.
+  if ((g.__sambhalSeedDepth ?? 0) > 0) return;
+
   if (!g.__sambhalSeed) {
     g.__sambhalSeed = (async () => {
-      const { isDemoBootstrapAllowed } = await import("@/lib/security/demo-bootstrap");
-      const demoOk = isDemoBootstrapAllowed();
-      const row = await sqlOne<{ c: number }>("select count(*)::int as c from accounts");
-      if ((row?.c ?? 0) === 0) {
-        if (demoOk) {
-          const { seedDemoData } = await import("./seed");
-          await seedDemoData();
+      g.__sambhalSeedDepth = (g.__sambhalSeedDepth ?? 0) + 1;
+      try {
+        const { isDemoBootstrapAllowed } = await import("@/lib/security/demo-bootstrap");
+        const demoOk = isDemoBootstrapAllowed();
+        const row = await sqlOne<{ c: number }>("select count(*)::int as c from accounts");
+        if ((row?.c ?? 0) === 0) {
+          if (demoOk) {
+            const { seedDemoData } = await import("./seed");
+            await seedDemoData();
+          }
+          // Production-like empty DB: skip fictional dealers; plans/brands still run below.
+        } else {
+          const { ensurePortalIntegrations } = await import("./seed");
+          if (demoOk) {
+            const { ensurePortalUsers } = await import("./seed");
+            await ensurePortalUsers();
+          }
+          await ensurePortalIntegrations();
         }
-        // Production-like empty DB: skip fictional dealers; plans/brands still run below.
-      } else {
-        const { ensurePortalIntegrations } = await import("./seed");
-        if (demoOk) {
-          const { ensurePortalUsers } = await import("./seed");
-          await ensurePortalUsers();
+        // Retired platform placeholder tenant. Super admin is a user role, not an account.
+        await sql(`delete from accounts where slug = 'sambhal-admin'`);
+        const { ensureSubscriptionPlans } = await import("@/lib/billing/plans");
+        await ensureSubscriptionPlans();
+        const { ensureDemoSubscription } = await import("@/lib/billing/subscriptions");
+        const demos = await sql<{ id: string }>(
+          `select id from accounts where is_demo=true`,
+        );
+        for (const d of demos) {
+          await ensureDemoSubscription(d.id, "growth");
         }
-        await ensurePortalIntegrations();
+        // Phase 8: ensure Tenant → default Brand for every dealer account
+        const { ensureDefaultBrand } = await import("@/lib/brands");
+        const dealers = await sql<{ id: string }>(`select id from accounts`);
+        for (const d of dealers) {
+          await ensureDefaultBrand(d.id);
+        }
+        // Pilot Demo Realty is created via POST /api/demo/ensure-pilot (not here —
+        // full pilot seed is too heavy for every cold-start request path).
+      } finally {
+        g.__sambhalSeedDepth = Math.max(0, (g.__sambhalSeedDepth ?? 1) - 1);
       }
-      // Retired platform placeholder tenant. Super admin is a user role, not an account.
-      await sql(`delete from accounts where slug = 'sambhal-admin'`);
-      const { ensureSubscriptionPlans } = await import("@/lib/billing/plans");
-      await ensureSubscriptionPlans();
-      const { ensureDemoSubscription } = await import("@/lib/billing/subscriptions");
-      const demos = await sql<{ id: string }>(
-        `select id from accounts where is_demo=true`,
-      );
-      for (const d of demos) {
-        await ensureDemoSubscription(d.id, "growth");
-      }
-      // Phase 8: ensure Tenant → default Brand for every dealer account
-      const { ensureDefaultBrand } = await import("@/lib/brands");
-      const dealers = await sql<{ id: string }>(`select id from accounts`);
-      for (const d of dealers) {
-        await ensureDefaultBrand(d.id);
-      }
-      // Pilot Demo Realty is created via POST /api/demo/ensure-pilot (not here —
-      // full pilot seed is too heavy for every cold-start request path).
     })().catch((error: unknown) => {
       g.__sambhalSeed = undefined;
+      g.__sambhalSeedDepth = 0;
       throw error;
     });
   }
