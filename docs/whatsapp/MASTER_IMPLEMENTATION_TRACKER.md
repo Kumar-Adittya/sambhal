@@ -33,7 +33,7 @@
 | 1 | Super Admin Meta platform | `complete` | Meta overview, config, webhook monitor, tenant connections, ops statuses | `migrations/030_*`, `platform-meta.ts`, `/admin/communications/meta*`, admin meta APIs | platform-meta + whatsapp/comms suites | PASS (47 WA / 41 comms) | Deploy not performed | — | `10709b7` |
 | 1b | Phase 1 security hardening | `complete` | Durable admin suspension; remove runtime DDL; unify diagnostics; env-first prod precedence; reauth enforcement; soft/hard disconnect | `migrations/031_*`, `platform-meta.ts`, `cloud-api.ts`, staging-readiness, admin/portal UI | hardening + whatsapp/comms/inbox | See §Phase 1 hardening | Phase 1 **closed**; push/deploy NOT authorized | — | `896ad48` |
 | 2 | Tenant self-service WhatsApp integration | `complete` | Connect with Meta primary UX; sessionInfo capture; Advanced/Support manual; settings integrations route; lifecycle states | `onboarding-state.ts`, `wa-onboarding-form.tsx`, `/portal/settings/integrations/whatsapp` | onboarding-state + whatsapp suite | See §Phase 2 | **CLOSED (ACCEPT)** | — | `510bd1e` |
-| 3 | ES backend security (narrow) | `complete` | **Security milestone only:** Graph verify + discovery; reject spoofed IDs; ES rate limit + feature gate; expires_in; non-clobber save. See §Phase 3. | `embedded-signup.ts`, start/complete routes | embedded-signup.integration + whatsapp suite | See §Phase 3 | Local commit only; push/deploy NOT authorized | B2 closed | — |
+| 3 | ES backend security (narrow) | `complete` | **Security milestone only:** Graph verify + discovery; reject spoofed IDs; ES rate limit + feature gate; expires_in; non-clobber save. See §Phase 3. | `embedded-signup.ts`, start/complete routes | embedded-signup.integration + whatsapp suite | See §Phase 3 | Local commit only; push/deploy NOT authorized | B2 closed | `8f66199` |
 | 4 | Multi-connection DB | `blocked_on_phase0_review` | Additive connections/phones/credentials/audit/webhook events | `migrations/03x_*.sql` | Backfill + constraint tests | — | — | Phase 0 review | — |
 | 5 | Central gateway | `blocked_on_phase0_review` | Connection/phone resolution for all sends | `cloud-api.ts` + call sites | Isolation tests | — | — | Phase 4 preferred | — |
 | 6 | Template management | `blocked_on_phase0_review` | Sync + campaign bridge + statuses | `templates.ts`, campaigns | Template plan tests | — | — | — | — |
@@ -248,5 +248,5 @@ Before any environment that runs Phase 1 hardening code against Postgres:
 
 **Phase 1 status:** CLOSED (ACCEPT on `896ad48` / `2bc3b76`).  
 **Phase 2 status:** CLOSED (ACCEPT on `510bd1e` / `ea3cd09`).  
-**Phase 3 status:** IMPLEMENTED (local) — ES Graph verify/discover, rate limit, feature gate, expires_in, non-clobber; awaiting ACCEPT.  
+**Phase 3 status:** IMPLEMENTED (local on `8f66199`) — ES Graph verify/discover, rate limit, feature gate, expires_in, non-clobber; awaiting ACCEPT.  
 **Agent stop:** Phase 4–14 NOT AUTHORIZED · Push NOT AUTHORIZED · Deployment NOT PERFORMED.
