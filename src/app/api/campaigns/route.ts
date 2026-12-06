@@ -192,12 +192,64 @@ async function createMessageCampaign(
     `${channel}_${slugify(name)}_${Date.now().toString(36)}`;
 
   let templateId = body.template_id ? String(body.template_id) : null;
+  let metaTemplateName =
+    body.meta_template_name != null ? String(body.meta_template_name).trim() : "";
+  let metaTemplateLanguage =
+    body.meta_template_language != null
+      ? String(body.meta_template_language).trim() || "en"
+      : "en";
+
   if (templateId) {
-    const tpl = await sqlOne(
-      `select id from campaign_message_templates where account_id=$1 and id=$2 and active=true`,
+    const tpl = await sqlOne<{
+      id: string;
+      meta_template_name: string | null;
+      meta_template_language: string | null;
+    }>(
+      `select id, meta_template_name, meta_template_language
+       from campaign_message_templates
+       where account_id=$1 and id=$2 and active=true`,
       [account.id, templateId],
     );
     if (!tpl) templateId = null;
+    else if (!metaTemplateName && tpl.meta_template_name?.trim()) {
+      metaTemplateName = tpl.meta_template_name.trim();
+      metaTemplateLanguage =
+        (tpl.meta_template_language || metaTemplateLanguage).trim() || "en";
+    }
+  }
+
+  if (channel === "whatsapp") {
+    if (!metaTemplateName) {
+      return NextResponse.json(
+        {
+          error:
+            "WhatsApp campaigns require an approved Meta template. Sync templates under WhatsApp → WA templates, then select one.",
+        },
+        { status: 400 },
+      );
+    }
+    const metaTpl = await sqlOne<{ name: string; language: string; status: string }>(
+      `select name, language, status from wa_message_templates
+       where account_id=$1 and name=$2
+         and (language=$3 or $3 = '')
+       order by case when language=$3 then 0 else 1 end,
+                case when lower(status)='approved' then 0 else 1 end
+       limit 1`,
+      [account.id, metaTemplateName, metaTemplateLanguage],
+    );
+    if (!metaTpl || String(metaTpl.status || "").toLowerCase() !== "approved") {
+      return NextResponse.json(
+        {
+          error: `Meta template "${metaTemplateName}" is missing or not approved. Sync from Meta and pick an approved template.`,
+        },
+        { status: 400 },
+      );
+    }
+    metaTemplateName = metaTpl.name;
+    metaTemplateLanguage = metaTpl.language;
+  } else {
+    metaTemplateName = "";
+    metaTemplateLanguage = "";
   }
 
   const status = sendNow ? "sending" : "scheduled";
@@ -207,11 +259,13 @@ async function createMessageCampaign(
     `insert into marketing_campaigns (
       account_id, name, source, medium, campaign_key, listing_id, landing_path, spend_inr,
       channel, template_id, status, scheduled_at, message_subject, message_body,
-      audience_source, audience_count, skip_no_consent, started_at
+      audience_source, audience_count, skip_no_consent, started_at,
+      meta_template_name, meta_template_language
     ) values (
       $1,$2,$3,$4,$5,$6,$7,$8,
       $9,$10,$11,$12,$13,$14,
-      $15,$16,$17,$18
+      $15,$16,$17,$18,
+      $19,$20
     )
     returning *`,
     [
@@ -233,6 +287,8 @@ async function createMessageCampaign(
       audience.length,
       skipNoConsent,
       sendNow ? new Date().toISOString() : null,
+      metaTemplateName || null,
+      metaTemplateName ? metaTemplateLanguage || null : null,
     ],
   );
 
@@ -433,8 +489,9 @@ export async function PATCH(request: Request) {
       id: string;
       channel: string | null;
       status: string;
+      meta_template_name: string | null;
     }>(
-      `select id, channel, status from marketing_campaigns
+      `select id, channel, status, meta_template_name from marketing_campaigns
        where account_id=$1 and id=$2
          and status in ('scheduled','sending','paused','sent')
          and coalesce(channel,'') in ('whatsapp','email','sms')`,
@@ -443,6 +500,48 @@ export async function PATCH(request: Request) {
     if (!existing) {
       return NextResponse.json({ error: "Campaign cannot be run now" }, { status: 400 });
     }
+
+    let bindName =
+      body.meta_template_name != null ? String(body.meta_template_name).trim() : "";
+    let bindLang =
+      body.meta_template_language != null
+        ? String(body.meta_template_language).trim()
+        : "";
+    if (existing.channel === "whatsapp" && (bindName || !existing.meta_template_name)) {
+      if (!bindName) {
+        return NextResponse.json(
+          {
+            error:
+              "This WhatsApp campaign has no Meta template mapped. Pass meta_template_name (approved) or recreate the campaign with a synced template.",
+          },
+          { status: 400 },
+        );
+      }
+      const metaTpl = await sqlOne<{ name: string; language: string; status: string }>(
+        `select name, language, status from wa_message_templates
+         where account_id=$1 and name=$2
+         order by case when language=$3 then 0 else 1 end,
+                  case when lower(status)='approved' then 0 else 1 end
+         limit 1`,
+        [account.id, bindName, bindLang || "en_US"],
+      );
+      if (!metaTpl || String(metaTpl.status || "").toLowerCase() !== "approved") {
+        return NextResponse.json(
+          { error: `Meta template "${bindName}" is missing or not approved` },
+          { status: 400 },
+        );
+      }
+      bindName = metaTpl.name;
+      bindLang = metaTpl.language;
+      await sql(
+        `update marketing_campaigns set
+           meta_template_name=$3,
+           meta_template_language=$4
+         where account_id=$1 and id=$2`,
+        [account.id, existing.id, bindName, bindLang],
+      );
+    }
+
     await sql(
       `update marketing_campaigns set
          status='sending',
@@ -452,12 +551,15 @@ export async function PATCH(request: Request) {
        where account_id=$1 and id=$2`,
       [account.id, existing.id],
     );
-    // Re-queue rows that never left the gate (consent / not yet attempted).
+    // Re-queue rows that never left the gate (consent / not yet attempted / channel off).
     await sql(
       `update campaign_audience set status='queued', skip_reason=null
        where account_id=$1 and campaign_id=$2
          and status in ('skipped','failed','queued')
-         and coalesce(skip_reason,'') in ('', 'no_channel_consent', 'meta_template_not_mapped', 'meta_template_not_found')`,
+         and coalesce(skip_reason,'') in (
+           '', 'no_channel_consent', 'meta_template_not_mapped', 'meta_template_not_found',
+           'channel_disabled', 'pricing_not_configured'
+         )`,
       [account.id, existing.id],
     );
     let stats: Record<string, unknown> = {};

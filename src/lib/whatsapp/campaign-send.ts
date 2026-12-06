@@ -32,6 +32,26 @@ export async function processWhatsAppCampaignQueue(input: {
 }) {
   await ensureSeeded();
   if (!channelEnabled("whatsapp")) {
+    if (input.campaignId) {
+      await sql(
+        `update campaign_audience set status='failed', skip_reason='channel_disabled'
+         where account_id=$1 and campaign_id=$2 and status='queued'`,
+        [input.accountId, input.campaignId],
+      );
+      const stats = await sqlOne<{ failed: number }>(
+        `select count(*) filter (where status='failed')::int as failed
+         from campaign_audience where account_id=$1 and campaign_id=$2`,
+        [input.accountId, input.campaignId],
+      );
+      await sql(
+        `update marketing_campaigns set
+           status='sent',
+           failed_count=$3,
+           completed_at=now()
+         where account_id=$1 and id=$2 and status in ('scheduled','sending','paused')`,
+        [input.accountId, input.campaignId, stats?.failed || 0],
+      );
+    }
     return {
       processed: 0,
       sent: 0,

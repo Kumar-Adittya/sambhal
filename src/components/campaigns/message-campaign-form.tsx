@@ -41,13 +41,23 @@ type SegmentPreview = {
   contacts: { id: string; name: string }[];
 };
 
+export type MetaTemplateOption = {
+  name: string;
+  language: string;
+  category: string | null;
+  status: string;
+  body_preview: string | null;
+};
+
 export function MessageCampaignForm({
   templates,
+  metaTemplates = [],
   leads,
   segments = [],
   businessName,
 }: {
   templates: TemplateRow[];
+  metaTemplates?: MetaTemplateOption[];
   leads: LeadContact[];
   segments?: SegmentOption[];
   businessName: string;
@@ -56,6 +66,7 @@ export function MessageCampaignForm({
   const [channel, setChannel] = useState<CampaignChannel>("whatsapp");
   const [name, setName] = useState("");
   const [templateId, setTemplateId] = useState("");
+  const [metaTemplateKey, setMetaTemplateKey] = useState("");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [audienceMode, setAudienceMode] = useState<"system_leads" | "segment" | "import">(
@@ -89,6 +100,18 @@ export function MessageCampaignForm({
     () => templates.filter((t) => t.channel === channel),
     [templates, channel],
   );
+  const approvedMetaTemplates = useMemo(
+    () =>
+      metaTemplates.filter((t) => String(t.status || "").toLowerCase() === "approved"),
+    [metaTemplates],
+  );
+  const selectedMeta = useMemo(() => {
+    if (!metaTemplateKey) return null;
+    return (
+      approvedMetaTemplates.find((t) => `${t.name}::${t.language}` === metaTemplateKey) ||
+      null
+    );
+  }, [approvedMetaTemplates, metaTemplateKey]);
 
   const filteredLeads = useMemo(() => {
     const q = leadFilter.trim().toLowerCase();
@@ -128,15 +151,30 @@ export function MessageCampaignForm({
     if (t.subject) setSubject(t.subject);
   }
 
+  function applyMetaTemplate(key: string) {
+    setMetaTemplateKey(key);
+    const t = approvedMetaTemplates.find((x) => `${x.name}::${x.language}` === key);
+    if (!t) return;
+    setBody(t.body_preview || t.name);
+    setTemplateId("");
+  }
+
   function onChannelChange(next: CampaignChannel) {
     setChannel(next);
     setTemplateId("");
+    setMetaTemplateKey("");
     setBody("");
     setSubject("");
     setSelectedLeadIds(new Set());
     setSegmentPreview(null);
     setError(null);
     setOk(null);
+    if (next === "whatsapp" && approvedMetaTemplates[0]) {
+      applyMetaTemplate(
+        `${approvedMetaTemplates[0].name}::${approvedMetaTemplates[0].language}`,
+      );
+      return;
+    }
     const first = templates.find((t) => t.channel === next);
     if (first) applyTemplate(first.id);
   }
@@ -164,6 +202,14 @@ export function MessageCampaignForm({
       : audienceMode === "segment"
         ? segmentPreview?.eligible ?? 0
         : importValidation.ok.length;
+
+  useEffect(() => {
+    if (channel !== "whatsapp" || metaTemplateKey || approvedMetaTemplates.length === 0) return;
+    applyMetaTemplate(
+      `${approvedMetaTemplates[0].name}::${approvedMetaTemplates[0].language}`,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initial WhatsApp Meta template only
+  }, [channel, approvedMetaTemplates, metaTemplateKey]);
 
   useEffect(() => {
     if (audienceMode !== "segment" || !segmentId) {
@@ -296,6 +342,11 @@ export function MessageCampaignForm({
       setPending(false);
       return;
     }
+    if (channel === "whatsapp" && !selectedMeta) {
+      setError("Select an approved Meta WhatsApp template before launching.");
+      setPending(false);
+      return;
+    }
     try {
       const res = await fetch("/api/campaigns", {
         method: "POST",
@@ -305,6 +356,8 @@ export function MessageCampaignForm({
           name: name.trim(),
           channel,
           template_id: templateId || undefined,
+          meta_template_name: selectedMeta?.name,
+          meta_template_language: selectedMeta?.language,
           message_subject: subject.trim(),
           message_body: body.trim(),
           send_now: sendNow,
@@ -400,35 +453,72 @@ export function MessageCampaignForm({
         />
       </div>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="msg_template">
-          Template <span className="text-destructive">*</span>
-        </Label>
-        <select
-          id="msg_template"
-          value={templateId}
-          onChange={(e) => {
-            if (e.target.value) applyTemplate(e.target.value);
-            else {
-              setTemplateId("");
-            }
-          }}
-          className="flex h-10 w-full rounded-md border border-[var(--border)] bg-card px-3 text-sm"
-          required={!body.trim()}
-        >
-          <option value="">Select a saved template or write below</option>
-          {channelTemplates.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
-        {channelTemplates.length === 0 && (
-          <p className="text-xs text-warning">
-            No {meta.label} templates yet — create one in Templates, or paste a message body below.
-          </p>
-        )}
-      </div>
+      {channel === "whatsapp" ? (
+        <div className="space-y-1.5">
+          <Label htmlFor="msg_meta_template">
+            Meta template <span className="text-destructive">*</span>
+          </Label>
+          <select
+            id="msg_meta_template"
+            value={metaTemplateKey}
+            onChange={(e) => {
+              if (e.target.value) applyMetaTemplate(e.target.value);
+              else setMetaTemplateKey("");
+            }}
+            className="flex h-10 w-full rounded-md border border-[var(--border)] bg-card px-3 text-sm"
+            required
+          >
+            <option value="">Select an approved Meta template</option>
+            {approvedMetaTemplates.map((t) => (
+              <option key={`${t.name}::${t.language}`} value={`${t.name}::${t.language}`}>
+                {t.name} · {t.language}
+                {t.category ? ` · ${t.category}` : ""}
+              </option>
+            ))}
+          </select>
+          {approvedMetaTemplates.length === 0 ? (
+            <p className="text-xs text-warning">
+              No approved Meta templates — sync under WhatsApp → WA templates first. Free-form
+              WhatsApp blasts are not allowed.
+            </p>
+          ) : (
+            <p className="text-xs text-[var(--muted-foreground)]">
+              Live WhatsApp sends use this Meta-approved template only. Body below is a preview for
+              estimates, not free-form delivery.
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-1.5">
+          <Label htmlFor="msg_template">
+            Template <span className="text-destructive">*</span>
+          </Label>
+          <select
+            id="msg_template"
+            value={templateId}
+            onChange={(e) => {
+              if (e.target.value) applyTemplate(e.target.value);
+              else {
+                setTemplateId("");
+              }
+            }}
+            className="flex h-10 w-full rounded-md border border-[var(--border)] bg-card px-3 text-sm"
+            required={!body.trim()}
+          >
+            <option value="">Select a saved template or write below</option>
+            {channelTemplates.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+          {channelTemplates.length === 0 && (
+            <p className="text-xs text-warning">
+              No {meta.label} templates yet — create one in Templates, or paste a message body below.
+            </p>
+          )}
+        </div>
+      )}
 
       {meta.needsSubject && (
         <div className="space-y-1.5">

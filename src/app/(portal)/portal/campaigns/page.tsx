@@ -8,6 +8,7 @@ import {
   getCampaignMessageTemplates,
   getCampaigns,
 } from "@/lib/queries";
+import { listWaMessageTemplates } from "@/lib/whatsapp/templates";
 import Link from "next/link";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { formatPaise } from "@/lib/communications/money";
@@ -31,11 +32,12 @@ export default async function CampaignsPage({
   const tab = rawTab === "messages" ? "campaigns" : rawTab;
   const { page, pageSize } = parsePage(sp);
   const { account, profile } = await getDealerContext();
-  const [campaigns, templates, leads, communication] = await Promise.all([
+  const [campaigns, templates, leads, communication, metaTemplates] = await Promise.all([
     getCampaigns(account.id),
     getCampaignMessageTemplates(account.id),
     getCampaignAudienceContacts(account.id),
     getCommunicationOverview(account.id),
+    listWaMessageTemplates(account.id, { limit: 200 }),
   ]);
 
   const filtered = campaigns.filter((c) => {
@@ -491,7 +493,31 @@ export default async function CampaignsPage({
                                   <StatusAction
                                     action="/api/campaigns"
                                     method="PATCH"
-                                    body={{ id: c.id, action: "run_now" }}
+                                    body={{
+                                      id: c.id,
+                                      action: "run_now",
+                                      ...(() => {
+                                        const mapped = (
+                                          c as { meta_template_name?: string | null }
+                                        ).meta_template_name;
+                                        if (c.channel !== "whatsapp" || mapped) return {};
+                                        const fallback =
+                                          metaTemplates.find(
+                                            (t) =>
+                                              String(t.status).toLowerCase() === "approved" &&
+                                              t.name === "hello_world",
+                                          ) ||
+                                          metaTemplates.find(
+                                            (t) => String(t.status).toLowerCase() === "approved",
+                                          );
+                                        return fallback
+                                          ? {
+                                              meta_template_name: fallback.name,
+                                              meta_template_language: fallback.language,
+                                            }
+                                          : {};
+                                      })(),
+                                    }}
                                     label="Run now"
                                     variant="outline"
                                   />
@@ -576,6 +602,7 @@ export default async function CampaignsPage({
               </p>
               <MessageCampaignForm
                 templates={templates}
+                metaTemplates={metaTemplates}
                 leads={leads}
                 segments={communication.segments.map((segment) => ({
                   id: String(segment.id),
