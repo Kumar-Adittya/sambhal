@@ -159,5 +159,8 @@ See [`BLOCKERS_AND_OPERATOR_ACTIONS.md`](./BLOCKERS_AND_OPERATOR_ACTIONS.md).
 | Provider sandbox | BLOCKED |
 | Staging live (WA/campaigns/portals/ads) | BLOCKED |
 | Full platform PRODUCTION_READY | **NO** |
+| Call campaigns (Exotel) | IMPLEMENTED + AUTOMATED_TESTED (mock); PROVIDER_SANDBOX_VERIFIED / STAGING_LIVE_VERIFIED **BLOCKED** |
 
 **Do not declare the project complete for production multi-channel go-live until mandatory modules have evidence-backed STAGING_LIVE_VERIFIED (or an explicit deferral of those modules) plus security and infrastructure gates.**
+
+Voice details: [`docs/communication/CALL_CAMPAIGN_STAGING_CERTIFICATION.md`](../communication/CALL_CAMPAIGN_STAGING_CERTIFICATION.md).

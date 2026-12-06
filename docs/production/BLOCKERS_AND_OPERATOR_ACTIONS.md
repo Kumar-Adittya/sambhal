@@ -21,6 +21,22 @@
 | Embedded Signup App Review | Meta | config_id + permissions | Meta | Meta admin | P1 | — | **BLOCKED** |
 | Custom microsite domains | Product | DNS plan | DNS | Product/DevOps | P2 | — | **NOT_IMPLEMENTED** |
 | Google Sheets sync | Schema only | Implement or remove claims | Google | Product | P2 | — | **NOT_IMPLEMENTED** |
+| Call campaigns / Exotel staging | No staging secrets; no authorized PSTN | Health check + optional staging dial evidence | Exotel + TRAI/DND process | DevOps + Compliance | P1 | `npm run test:voice` / `test:voice:cert` mock green | **IMPLEMENTED** / **AUTOMATED_TESTED**; sandbox+live **BLOCKED** |
+
+---
+
+## Voice / Exotel operator actions
+
+| Action | Owner | Notes |
+|--------|-------|-------|
+| Provide Exotel staging `EXOTEL_API_KEY` / `TOKEN` / `SID` / `CALLER_ID` / webhook secret | DevOps | Never commit to git |
+| Set `VOICE_PROVIDER_MODE=sandbox` on staging | DevOps | Enables provider HTTP health |
+| Run Admin → Voice → **Run Exotel health** | Ops | Records PROVIDER_SANDBOX_VERIFIED only on real HTTP success |
+| Approve single test PSTN (`VOICE_STAGING_CALL_AUTHORIZED=true`) | Operator | Owned number only; then unset |
+| Decide DND registry / authorized compliance process | Compliance | `VOICE_DND_ENFORCEMENT=local` blocks PRODUCTION_READY for promo voice |
+| Set `VOICE_DISPATCH_SECRET` or reuse cron secret | DevOps | Cron path `/api/webhooks/voice-dispatch` |
+
+Docs: [`docs/communication/CALL_CAMPAIGN_STAGING_CERTIFICATION.md`](../communication/CALL_CAMPAIGN_STAGING_CERTIFICATION.md)
 
 ---
 

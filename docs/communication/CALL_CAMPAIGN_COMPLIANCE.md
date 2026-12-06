@@ -2,27 +2,35 @@
 
 ## Pre-dial gates (`src/lib/voice/compliance.ts`)
 
-1. Valid dialable phone (normalized)
-2. Phone consent (`leads.phone_consent` / `communication_preferences.phone_opt_in` / `voice_consent_records`)
-3. Suppression (`suppression_list` channel `call`, plus cross-channel SMS address match)
-4. Permitted calling hours in campaign timezone
-5. Per-recipient frequency cap (default 3 / 24h)
-6. Entitlements + wallet reserve when pricing configured
-7. Live dial blocked unless `VOICE_PROVIDER_MODE=live` and `VOICE_LIVE_AUTHORIZED=true`
+Every eligibility check writes `voice_compliance_decisions` (phone fingerprint only — no full MSISDN in audit row).
+
+1. Valid dialable phone  
+2. Consent — latest `voice_consent_records` wins (including **revocation**), then lead `phone_consent`, then preferences  
+3. Suppression / opt-out (`suppression_list` channel `call`, SMS cross-channel)  
+4. DND enforcement (`VOICE_DND_ENFORCEMENT`)  
+   - `local` — list only  
+   - `provider` / `required` — fail closed if approved remote verifier not ready  
+5. Permitted calling hours (campaign timezone)  
+6. Frequency cap (fingerprint + recipient history)  
+7. Entitlements + wallet (unless `VOICE_CERTIFICATION_DRY_RUN`)  
+8. PSTN authorization flags  
+
+Failures fail closed (`compliance_error` on unexpected exceptions).
 
 ## Explicit prohibitions
 
-- No personal SIM / unauthorized GSM gateway routing
-- No DND bypass
-- No unsolicited robocalling
-- Automated/IVR requires plan entitlement + campaign approval
+- No personal SIM / unofficial GSM gateways  
+- No DND bypass  
+- No unsolicited robocalling  
+- No dispatch when required DND verification is unavailable  
 
 ## Recording
 
-- `voice_call_recordings` stores provider URL / storage key
-- Access restricted via authenticated APIs
-- Disclosure / retention policies must be configured per tenant before enabling live recording retrieval
+- Stored on `voice_call_recordings` with tenant `account_id`  
+- Access must remain tenant-scoped  
+- Disclosure / retention still operator-configured before production  
 
 ## TRAI / UCC
 
-Local consent + suppression are enforced. National DND registry sync is **not** implemented until an authorized data source and legal process are available. Document this as a go-live blocker for promotional automated calling.
+Local consent + suppression are enforced. National DND registry sync is **not** implemented.  
+With `VOICE_DND_ENFORCEMENT=local`, promotional automated calling remains a **production blocker** until an authorized compliance process exists.

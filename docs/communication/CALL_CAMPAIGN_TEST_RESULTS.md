@@ -1,29 +1,17 @@
 # Call Campaign Test Results
 
-Date: 2026-12-06
+Date: 2026-12-06 (Exotel staging certification milestone)
 
-## Automated
+## Automated (mock)
 
-Command: `npm run test:voice`
+| Command | Result |
+|---------|--------|
+| `npm run test:voice` | **14/14 pass** |
+| `npm run test:voice:cert` | **18/18 pass** |
+| `npm run test:communications` | **41/41 pass** (regression; WA/SMS/email untouched) |
 
-| Suite | Result |
-|-------|--------|
-| voice campaign integration (agent claim → mock CTC → disposition → CRM) | PASS |
-| automated mock dispatch | PASS |
-| phone normalize / mask | PASS |
-| calling hours | PASS |
-| IVR validation | PASS |
-| mock / stub providers | PASS |
-| live dial gate | PASS |
+## Live / staging PSTN / Exotel HTTP
 
-**14/14 passed.**
+**BLOCKED** — no operator Exotel staging secrets; no `VOICE_STAGING_CALL_AUTHORIZED`; no fabricated Sid evidence.
 
-## Communications regression
-
-`npm run test:communications` — **41/41 passed** (WA/SMS/email paths untouched).
-
-## Live / staging PSTN
-
-**BLOCKED** — no operator-authorized Exotel (or other) credentials, no `VOICE_LIVE_AUTHORIZED=true`, no staging call evidence.
-
-Do not treat mock simulated calls as production verification.
+Do not treat mock simulated calls as PRODUCTION_READY or Live Certified.
