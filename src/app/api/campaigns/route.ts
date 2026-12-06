@@ -551,15 +551,11 @@ export async function PATCH(request: Request) {
        where account_id=$1 and id=$2`,
       [account.id, existing.id],
     );
-    // Re-queue rows that never left the gate (consent / not yet attempted / channel off).
+    // Re-queue any non-delivered rows so Run now can retry gate failures.
     await sql(
       `update campaign_audience set status='queued', skip_reason=null
        where account_id=$1 and campaign_id=$2
-         and status in ('skipped','failed','queued')
-         and coalesce(skip_reason,'') in (
-           '', 'no_channel_consent', 'meta_template_not_mapped', 'meta_template_not_found',
-           'channel_disabled', 'pricing_not_configured'
-         )`,
+         and status not in ('sent', 'demo_simulated')`,
       [account.id, existing.id],
     );
     let stats: Record<string, unknown> = {};

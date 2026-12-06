@@ -487,7 +487,9 @@ export async function processWhatsAppCampaignQueue(input: {
        where account_id=$1 and campaign_id=$2 and status='queued'`,
       [input.accountId, input.campaignId],
     );
-    if ((left?.c || 0) === 0) {
+    // Only complete when this pass actually drained the queue (avoid marking
+    // "sent" when Run now found zero queued rows and never attempted delivery).
+    if ((left?.c || 0) === 0 && rows.length > 0) {
       const stats = await sqlOne<{ sent: number; failed: number; spent: number }>(
         `select
            count(*) filter (where status in ('sent','demo_simulated'))::int as sent,
