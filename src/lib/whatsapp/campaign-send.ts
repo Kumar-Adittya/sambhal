@@ -1,9 +1,12 @@
 import { hasPromotionalChannelConsent } from "@/lib/communications/consent";
 import { channelEnabled } from "@/lib/communications/env";
 import { stagingMaxBatch, stagingRecipientBlocked } from "@/lib/communications/staging-controls";
-import { getActivePrice } from "@/lib/communications/pricing";
+import { getWhatsAppTemplatePrice } from "@/lib/communications/pricing";
 import { isWithinQuietHours, quoteUsage } from "@/lib/communications/sms";
-import { releaseWallet, reserveWallet } from "@/lib/communications/wallet";
+import {
+  releaseWallet,
+  reserveWalletWithPricing,
+} from "@/lib/communications/wallet";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { isWaOptedOut, sendWhatsAppTemplate } from "@/lib/whatsapp/cloud-api";
 import {
@@ -61,7 +64,6 @@ export async function processWhatsAppCampaignQueue(input: {
   }
 
   const remaining = Math.min(limit, rate - (recent?.c || 0));
-  const price = await getActivePrice("whatsapp", "template");
 
   const rows = input.campaignId
     ? await sql<{
@@ -248,6 +250,12 @@ export async function processWhatsAppCampaignQueue(input: {
       continue;
     }
 
+    // Phase 10: price by Meta template category (utility/marketing/authentication),
+    // with tenant override + legacy `template` fallback. Never hardcodes live Meta rates.
+    const price = await getWhatsAppTemplatePrice({
+      accountId: input.accountId,
+      metaCategory: resolved.category,
+    });
     if (!price) {
       await sql(
         `update campaign_audience set status='failed', skip_reason='pricing_not_configured'
@@ -292,12 +300,13 @@ export async function processWhatsAppCampaignQueue(input: {
       }
     }
 
-    const reserved = await reserveWallet({
+    const reserved = await reserveWalletWithPricing({
       accountId: input.accountId,
       amountPaise: quote.totalPaise,
       idempotencyKey: `reserve:${idempotencyKey}`,
       campaignId: row.campaign_id,
-      reason: "whatsapp message",
+      reason: `whatsapp ${price.category} template`,
+      pricingId: price.id,
     });
     if (!reserved.ok) {
       blocked += 1;
@@ -394,8 +403,9 @@ export async function processWhatsAppCampaignQueue(input: {
       await sql(
         `insert into communication_usage (
            account_id, campaign_id, message_id, channel, units,
-           provider_paise, markup_paise, tax_paise, total_paise, pricing_id
-         ) values ($1,$2,$3,'whatsapp',1,$4,$5,$6,$7,$8)`,
+           provider_paise, markup_paise, tax_paise, total_paise, pricing_id,
+           pricing_category, destination
+         ) values ($1,$2,$3,'whatsapp',1,$4,$5,$6,$7,$8,$9,$10)`,
         [
           input.accountId,
           row.campaign_id,
@@ -405,6 +415,8 @@ export async function processWhatsAppCampaignQueue(input: {
           quote.taxPaise,
           quote.totalPaise,
           price.id,
+          price.category,
+          price.destination,
         ],
       );
       await sql(

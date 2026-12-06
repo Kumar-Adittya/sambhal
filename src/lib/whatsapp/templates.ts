@@ -452,6 +452,7 @@ export type CampaignWaTemplateResolution =
       name: string;
       language: string;
       status: string;
+      category: string | null;
       components: unknown;
       bodyPreview: string | null;
       connectionId: string | null;
@@ -529,11 +530,12 @@ export async function resolveCampaignWaTemplate(input: {
     name: string;
     language: string;
     status: string;
+    category: string | null;
     components: unknown;
     body_preview: string | null;
     connection_id: string | null;
   }>(
-    `select name, language, status, components, body_preview, connection_id
+    `select name, language, status, category, components, body_preview, connection_id
      from wa_message_templates
      where account_id=$1 and name=$2 and language=$3
      limit 1`,
@@ -546,11 +548,12 @@ export async function resolveCampaignWaTemplate(input: {
       name: string;
       language: string;
       status: string;
+      category: string | null;
       components: unknown;
       body_preview: string | null;
       connection_id: string | null;
     }>(
-      `select name, language, status, components, body_preview, connection_id
+      `select name, language, status, category, components, body_preview, connection_id
        from wa_message_templates
        where account_id=$1 and name=$2
        order by case when status='approved' then 0 else 1 end, updated_at desc
@@ -571,6 +574,7 @@ function finalizeCampaignTemplate(
     name: string;
     language: string;
     status: string;
+    category: string | null;
     components: unknown;
     body_preview: string | null;
     connection_id: string | null;
@@ -596,6 +600,7 @@ function finalizeCampaignTemplate(
     name: tpl.name,
     language: tpl.language,
     status: tpl.status,
+    category: tpl.category,
     components: tpl.components,
     bodyPreview: tpl.body_preview,
     connectionId: connectionId || tpl.connection_id || null,

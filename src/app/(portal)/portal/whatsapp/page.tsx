@@ -9,6 +9,7 @@ import { getTemplatesSyncedAt } from "@/lib/whatsapp/templates";
 import { resolveTenantWaOnboardingState } from "@/lib/whatsapp/onboarding-state";
 import { sqlOne } from "@/lib/db";
 import { WhatsAppOnboardingForm } from "./wa-onboarding-form";
+import { WaConnectionsPanel } from "./connections-panel";
 import Link from "next/link";
 
 export default async function WhatsAppSetupPage() {
@@ -154,6 +155,8 @@ export default async function WhatsAppSetupPage() {
           </CardContent>
         </Card>
       </div>
+
+      <WaConnectionsPanel accountId={account.id} />
 
       <Card>
         <CardHeader>

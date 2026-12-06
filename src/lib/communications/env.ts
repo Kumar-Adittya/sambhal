@@ -62,6 +62,15 @@ export function isCommunicationsWalletTopupEnabled() {
   return raw === "1" || raw === "true" || raw === "yes" || raw === "on";
 }
 
+/**
+ * Phase 10 policy: debit communications wallet on live inbox agent sends.
+ * Default OFF — campaigns already reserve/settle; inbox remains care-window unless enabled.
+ */
+export function isWhatsAppInboxWalletDebitEnabled() {
+  const raw = process.env.WHATSAPP_INBOX_WALLET_DEBIT?.trim().toLowerCase();
+  return raw === "1" || raw === "true" || raw === "yes" || raw === "on";
+}
+
 export function validateCommunicationsEnvironment(input?: {
   channels?: Array<"sms" | "email" | "whatsapp">;
 }): {

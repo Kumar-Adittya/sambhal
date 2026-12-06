@@ -209,12 +209,14 @@ export async function getAdminWalletPlatformTotals() {
 async function applyBalance(input: {
   accountId: string;
   amountPaise: number;
-  type: "credit" | "reserve" | "release" | "adjustment";
+  type: "credit" | "reserve" | "release" | "adjustment" | "refund";
   idempotencyKey: string;
   reason: string;
   campaignId?: string | null;
   actorUserId?: string | null;
   referenceId?: string | null;
+  pricingId?: string | null;
+  meta?: Record<string, unknown>;
 }) {
   if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise === 0) {
     throw new Error("invalid_amount");
@@ -241,13 +243,23 @@ async function applyBalance(input: {
        on conflict (account_id) do nothing`,
       [input.accountId],
     );
-    const wallet = await tx.sqlOne<{ balance_paise: number }>(
-      `select balance_paise from communication_wallets where account_id = $1 for update`,
+    const wallet = await tx.sqlOne<{
+      balance_paise: number;
+      allow_negative_balance: boolean | null;
+      credit_limit_paise: number | null;
+    }>(
+      `select balance_paise,
+              coalesce(allow_negative_balance, false) as allow_negative_balance,
+              coalesce(credit_limit_paise, 0) as credit_limit_paise
+       from communication_wallets where account_id = $1 for update`,
       [input.accountId],
     );
     const balance = asPaise(wallet?.balance_paise ?? 0);
     const next = balance + input.amountPaise;
-    if (next < 0) {
+    const allowNegative = Boolean(wallet?.allow_negative_balance);
+    const creditLimit = asPaise(wallet?.credit_limit_paise ?? 0);
+    const floor = allowNegative ? -creditLimit : 0;
+    if (next < floor) {
       return {
         ok: false as const,
         error: "insufficient_balance" as const,
@@ -260,11 +272,13 @@ async function applyBalance(input: {
        where account_id = $1`,
       [input.accountId, next],
     );
-    await tx.sql(
+    const inserted = await tx.sqlOne<{ id: string }>(
       `insert into wallet_transactions (
          account_id, type, amount_paise, balance_after_paise, idempotency_key,
-         campaign_id, reason, actor_user_id
-       ) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+         campaign_id, reason, actor_user_id, pricing_id, meta
+       ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9::uuid,$10::jsonb)
+       on conflict (account_id, idempotency_key) do nothing
+       returning id`,
       [
         input.accountId,
         input.type,
@@ -274,8 +288,29 @@ async function applyBalance(input: {
         input.campaignId ?? null,
         input.reason.trim(),
         input.actorUserId ?? null,
+        input.pricingId ?? null,
+        JSON.stringify(input.meta || {}),
       ],
     );
+    if (!inserted) {
+      // Concurrent duplicate — restore tentative balance mutation.
+      const again = await tx.sqlOne<{ balance_after_paise: number }>(
+        `select balance_after_paise from wallet_transactions
+         where account_id = $1 and idempotency_key = $2`,
+        [input.accountId, input.idempotencyKey],
+      );
+      await tx.sql(
+        `update communication_wallets set balance_paise = $2, updated_at = now()
+         where account_id = $1`,
+        [input.accountId, balance],
+      );
+      return {
+        ok: true as const,
+        duplicate: true,
+        balancePaise: asPaise(again?.balance_after_paise ?? balance),
+        previousBalancePaise: null as number | null,
+      };
+    }
     await tx.sql(
       `insert into privacy_audit_logs (account_id, action, entity_type, detail, actor_user_id)
        values ($1, 'wallet_adjusted', 'communication_wallet', $2::jsonb, $3)`,
@@ -288,9 +323,12 @@ async function applyBalance(input: {
           balance_after_paise: next,
           reason: input.reason,
           reference_id: input.referenceId || null,
+          pricing_id: input.pricingId || null,
           funding_source:
-            input.type === "credit" || input.type === "adjustment"
-              ? "admin_managed"
+            input.type === "credit" ||
+            input.type === "adjustment" ||
+            input.type === "refund"
+              ? "admin_or_payment"
               : "campaign_usage",
           creates_payment_receipt: false,
           creates_gst_invoice: false,
@@ -348,6 +386,7 @@ export function releaseWallet(input: {
   idempotencyKey: string;
   campaignId?: string | null;
   reason: string;
+  pricingId?: string | null;
 }) {
   return applyBalance({
     accountId: input.accountId,
@@ -356,6 +395,53 @@ export function releaseWallet(input: {
     idempotencyKey: input.idempotencyKey,
     reason: input.reason,
     campaignId: input.campaignId,
+    pricingId: input.pricingId,
+  });
+}
+
+/**
+ * Credit wallet for refunds / reversals (Razorpay refund or ops reversal).
+ * Amount must be positive. Idempotent via idempotencyKey.
+ */
+export function refundWallet(input: {
+  accountId: string;
+  amountPaise: number;
+  idempotencyKey: string;
+  reason: string;
+  actorUserId?: string | null;
+  referenceId?: string | null;
+  campaignId?: string | null;
+  meta?: Record<string, unknown>;
+}) {
+  return applyBalance({
+    accountId: input.accountId,
+    amountPaise: Math.abs(input.amountPaise),
+    type: "refund",
+    idempotencyKey: input.idempotencyKey,
+    reason: input.reason,
+    actorUserId: input.actorUserId,
+    referenceId: input.referenceId,
+    campaignId: input.campaignId,
+    meta: input.meta,
+  });
+}
+
+export function reserveWalletWithPricing(input: {
+  accountId: string;
+  amountPaise: number;
+  idempotencyKey: string;
+  campaignId?: string | null;
+  reason: string;
+  pricingId?: string | null;
+}) {
+  return applyBalance({
+    accountId: input.accountId,
+    amountPaise: -Math.abs(input.amountPaise),
+    type: "reserve",
+    idempotencyKey: input.idempotencyKey,
+    reason: input.reason,
+    campaignId: input.campaignId,
+    pricingId: input.pricingId,
   });
 }
 

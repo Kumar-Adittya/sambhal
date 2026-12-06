@@ -43,6 +43,8 @@
     "test:communications": "env -u DATABASE_URL COMMUNICATIONS_PROVIDER_MODE=mock tsx --test --test-concurrency=1 src/lib/communications/__tests__/*.test.ts",
     "test:communications-load": "env -u DATABASE_URL COMMUNICATIONS_PROVIDER_MODE=mock LOAD_RECIPIENTS=1000 tsx scripts/communications-load-sim.ts",
     "test:communications-load:10k": "env -u DATABASE_URL COMMUNICATIONS_PROVIDER_MODE=mock LOAD_RECIPIENTS=10000 LOAD_BATCH=50 tsx scripts/communications-load-sim.ts",
+    "test:whatsapp-load": "env -u DATABASE_URL LOAD_WEBHOOKS=200 LOAD_WALLET=100 tsx scripts/whatsapp-load-harness.ts",
+    "build:safe": "env -u DATABASE_URL SKIP_DB_MIGRATE=1 npm run build",
     "test:voice": "env -u DATABASE_URL VOICE_PROVIDER_MODE=mock VOICE_CERTIFICATION_DRY_RUN=true tsx --test --test-concurrency=1 src/lib/voice/__tests__/voice.test.ts src/lib/voice/__tests__/voice.integration.test.ts",
     "test:voice:cert": "env -u DATABASE_URL VOICE_PROVIDER_MODE=mock VOICE_CERTIFICATION_DRY_RUN=true VOICE_DND_ENFORCEMENT=local tsx --test --test-concurrency=1 src/lib/voice/__tests__/voice.certification.test.ts src/lib/voice/__tests__/exotel.sandbox.test.ts src/lib/voice/__tests__/phase2.staging.test.ts",
     "verify:communications-staging": "tsx scripts/verify-communications-staging.ts",

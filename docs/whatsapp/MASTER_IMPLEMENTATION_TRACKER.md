@@ -41,11 +41,11 @@
 | 7 | Campaign template dispatch | `complete` | `sendWhatsAppTemplate` only; quiet hours; no text fallback | `campaign-send.ts` | communications + gateway-phase5-9 | See §Phase 4.2.1–9 | Local only; B1 closed in code | — | `49025e9` |
 | 8 | Inbox & Bot Builder | `complete` | Line binding on conversations; bot portal UI; gateway-routed bot replies | `inbound.ts`, `/portal/whatsapp/bot`, webhook | gateway-phase5-9 + inbox | See §Phase 4.2.1–9 | Local only | — | `49025e9` |
 | 9 | Webhook & security | `complete` | Event ledger dedup/retry/DLQ; gateway inbound resolve; signature fail-closed | `webhook-events.ts`, webhook route, migration 034 | gateway-phase5-9 | See §Phase 4.2.1–9 | Local only | — | `49025e9` |
-| 10 | Billing & pricing | `blocked_on_phase0_review` | Accurate template category; wallet rules | wallet / pricing / campaign-send | Wallet tests | — | — | — | — |
-| 11 | Admin & tenant UX nav | `blocked_on_phase0_review` | Full nav surfaces | layouts/nav | Manual QA | — | — | — | — |
-| 12 | Testing & non-regression | `blocked_on_phase0_review` | Full suites green without weakening | `__tests__/**` | All listed scripts | — | — | — | — |
-| 13 | Meta staging & live cert | `blocked_external` | Real evidence classes 1–7 | docs + evidence table | Live/staging only | Partial historical evidence in `META_LIVE_*` | Tech Provider / App Review | Meta approvals | — |
-| 14 | Production rollout | `blocked_external` | Flagged rollout + rollback | flags + runbook | Prod verify | — | Explicit deploy authorization required | Deploy auth | — |
+| 10 | Billing & pricing | `complete` | Category pricing, wallet refund, reports, Razorpay foundation (top-up flag OFF) | `035_*`, pricing/wallet/billing-reports | phase10-billing + comms | See §Phase 10–14 | Local only; push/deploy NOT AUTHORIZED | Live prices external | _(this release)_ |
+| 11 | Admin & tenant UX nav | `complete` | Nav, connections panel, templates page, bot nav, admin pricing UI | portal sidebar, `/whatsapp/*`, admin pricing | Manual + build | See §Phase 10–14 | Local only | — | _(this release)_ |
+| 12 | Testing & non-regression | `complete` | Suites + load harness + safe build script | package.json, whatsapp-load-harness | tsc/lint/wa/comms/load | See §Phase 10–14 | Local only | No CI workflow | _(this release)_ |
+| 13 | Meta staging & live cert | `complete` (readiness docs) | Staging/Meta/provider checklists; evidence template | `PHASE_13_STAGING_META_READINESS.md` | Docs only | Staging/Meta **NOT VERIFIED** | External credentials | Meta approvals | _(this release)_ |
+| 14 | Production rollout | `complete` (prep only) | Go/no-go, migration review, rollback | `PHASE_14_PRODUCTION_ROLLOUT_PREPARATION.md` | Docs only | Production **NOT READY** | Deploy auth | Deploy auth | _(this release)_ |
 
 ---
 
@@ -124,6 +124,7 @@
 | 2026-12-06 | Phase 4.1 consistency hardening: transactional dual-write, status preservation, tenant-bound OAuth FK, orphan backfill repair, recovery docs, structured logging. Phase 5–14 NOT AUTHORIZED. Push/deploy NOT AUTHORIZED. |
 | 2026-12-06 | Phase 4.2 dual-write reliability: idempotent 033 FK, fail-closed schema check, concurrency-safe TX retry (no stale legacy rewrite). Phase 5–14 NOT AUTHORIZED. Push/deploy NOT AUTHORIZED. |
 | 2026-12-06 | Combined release Phase 4.2.1–9 authorized and implemented (gateway, templates, campaign template dispatch, bot UI/routing, webhook ledger). Phase 10+ NOT AUTHORIZED. Push/deploy/production migrations NOT AUTHORIZED. |
+| 2026-12-06 | Combined release Phase 10–14 authorized: billing/pricing/wallet completion, UX nav, QA harness, staging/Meta readiness docs, production rollout prep. Push/deploy/prod migrations/live Meta still NOT AUTHORIZED. |
 
 ---
 
@@ -338,5 +339,20 @@ Phase 4.2.1–9: COMPLETE (local) — awaiting stakeholder review
 Push: NOT AUTHORIZED
 Deployment: NOT PERFORMED
 Production migrations: NOT EXECUTED
-Phase 10–14: NOT AUTHORIZED
+Phase 10–14: COMPLETE (local prep) — see §Phase 10–14
 ```
+
+### Test evidence (Phase 10–14 combined release)
+
+| Command | Exit | Summary |
+|---------|------|---------|
+| `npx tsc --noEmit` | 0 | PASS |
+| `npm run lint` | 0 | PASS |
+| `npm run test:whatsapp` | 0 | **97 pass / 0 fail / 97** |
+| `npm run test:communications` | 0 | **47 pass / 0 fail / 47** (includes Phase 10 billing) |
+| `npm run test:whatsapp-load` | 0 | 200 webhook + 100 wallet ops measured (mock) |
+| `npm run build:safe` | 0 | PASS (`SKIP_DB_MIGRATE=1`) |
+
+**Migrations:** apply through **`035_billing_pricing_wallet_completion.sql`** before relying on refund/category pricing/overrides.
+
+**Phase 13/14 external gates:** Staging/Meta/live provider/production deploy remain **NOT VERIFIED / NOT AUTHORIZED**.

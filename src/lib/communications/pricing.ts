@@ -22,26 +22,51 @@ export function priceCategory(channel: string) {
 }
 
 /**
- * Live launches require status=active. Mock/dev may use draft seed rows.
+ * Map Meta WhatsApp template category → pricing category.
+ * Falls back to legacy `template` catch-all when specific row missing.
  */
-export async function getActivePrice(
+export function whatsappPriceCategory(
+  metaCategory: string | null | undefined,
+): string {
+  const c = (metaCategory || "").toLowerCase().trim();
+  if (c === "utility" || c === "marketing" || c === "authentication") return c;
+  if (c === "service") return "utility";
+  return "template";
+}
+
+type PriceRow = {
+  id: string;
+  channel: string;
+  category: string;
+  destination: string;
+  provider_paise: number;
+  markup_paise: number;
+  tax_bps: number;
+  unit_label: string;
+  status: string | null;
+};
+
+function mapPrice(row: PriceRow): ActivePrice {
+  return {
+    id: row.id,
+    channel: row.channel,
+    category: row.category,
+    destination: row.destination,
+    providerPaise: asPaise(row.provider_paise),
+    markupPaise: asPaise(row.markup_paise),
+    taxBps: asPaise(row.tax_bps),
+    unitLabel: row.unit_label,
+    status: row.status || "draft",
+  };
+}
+
+async function selectGlobalPrice(
   channel: string,
-  category = priceCategory(channel),
-  destination = "IN",
+  category: string,
+  destination: string,
+  live: boolean,
 ): Promise<ActivePrice | null> {
-  await ensureSeeded();
-  const live = communicationsProviderMode() === "live";
-  const row = await sqlOne<{
-    id: string;
-    channel: string;
-    category: string;
-    destination: string;
-    provider_paise: number;
-    markup_paise: number;
-    tax_bps: number;
-    unit_label: string;
-    status: string | null;
-  }>(
+  const row = await sqlOne<PriceRow>(
     live
       ? `select id, channel, category, destination, provider_paise, markup_paise, tax_bps, unit_label,
                 coalesce(status, 'draft') as status
@@ -70,17 +95,97 @@ export async function getActivePrice(
   );
   if (!row) return null;
   if (live && row.status !== "active") return null;
-  return {
-    id: row.id,
-    channel: row.channel,
-    category: row.category,
-    destination: row.destination,
-    providerPaise: asPaise(row.provider_paise),
-    markupPaise: asPaise(row.markup_paise),
-    taxBps: asPaise(row.tax_bps),
-    unitLabel: row.unit_label,
-    status: row.status || "draft",
-  };
+  return mapPrice(row);
+}
+
+async function selectTenantOverride(
+  accountId: string,
+  channel: string,
+  category: string,
+  destination: string,
+  live: boolean,
+): Promise<ActivePrice | null> {
+  try {
+    const row = await sqlOne<PriceRow>(
+      live
+        ? `select id::text as id, channel, category, destination, provider_paise, markup_paise, tax_bps, unit_label,
+                  coalesce(status, 'draft') as status
+           from account_provider_pricing
+           where account_id = $1 and channel = $2 and category = $3 and destination = $4
+             and coalesce(status, 'draft') = 'active'
+             and effective_from <= now()
+             and (effective_to is null or effective_to > now())
+           order by effective_from desc, created_at desc
+           limit 1`
+        : `select id::text as id, channel, category, destination, provider_paise, markup_paise, tax_bps, unit_label,
+                  coalesce(status, 'draft') as status
+           from account_provider_pricing
+           where account_id = $1 and channel = $2 and category = $3 and destination = $4
+             and effective_from <= now()
+             and (effective_to is null or effective_to > now())
+           order by
+             case coalesce(status, 'draft')
+               when 'active' then 0
+               when 'verified' then 1
+               else 2
+             end,
+             effective_from desc, created_at desc
+           limit 1`,
+      [accountId, channel, category, destination],
+    );
+    if (!row) return null;
+    if (live && row.status !== "active") return null;
+    return mapPrice(row);
+  } catch {
+    // Table may be absent before migration 035.
+    return null;
+  }
+}
+
+/**
+ * Live launches require status=active. Mock/dev may use draft seed rows.
+ * Optional accountId applies tenant override when present.
+ */
+export async function getActivePrice(
+  channel: string,
+  category = priceCategory(channel),
+  destination = "IN",
+  accountId?: string | null,
+): Promise<ActivePrice | null> {
+  await ensureSeeded();
+  const live = communicationsProviderMode() === "live";
+  if (accountId) {
+    const override = await selectTenantOverride(
+      accountId,
+      channel,
+      category,
+      destination,
+      live,
+    );
+    if (override) return override;
+  }
+  const primary = await selectGlobalPrice(channel, category, destination, live);
+  if (primary) return primary;
+  // WhatsApp: fall back from utility/marketing/authentication → legacy `template`.
+  if (channel === "whatsapp" && category !== "template") {
+    return selectGlobalPrice(channel, "template", destination, live);
+  }
+  return null;
+}
+
+/** Resolve WhatsApp campaign price from Meta template category (+ tenant override). */
+export async function getWhatsAppTemplatePrice(input: {
+  accountId: string;
+  metaCategory?: string | null;
+  destination?: string;
+}): Promise<ActivePrice | null> {
+  const category = whatsappPriceCategory(input.metaCategory);
+  return getActivePrice(
+    "whatsapp",
+    category,
+    input.destination || "IN",
+    input.accountId,
+  );
 }
 
 export async function insertPriceVersion(input: {

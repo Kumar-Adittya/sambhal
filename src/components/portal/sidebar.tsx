@@ -65,6 +65,18 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
         icon: Smartphone,
         feature: "whatsapp_inbox",
       },
+      {
+        href: "/portal/whatsapp/templates",
+        label: "WA templates",
+        icon: FileText,
+        feature: "whatsapp_inbox",
+      },
+      {
+        href: "/portal/whatsapp/bot",
+        label: "Bot Builder",
+        icon: Bot,
+        feature: "whatsapp_bot",
+      },
       { href: "/portal/leads", label: "Leads", icon: Users },
       { href: "/portal/follow-ups", label: "Smart follow-ups", icon: ListChecks },
       { href: "/portal/visits", label: "Site visits", icon: Calendar },
@@ -169,7 +181,12 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "Workspace",
     items: [
-      { href: "/portal/billing", label: "Billing", icon: CreditCard },
+      { href: "/portal/billing", label: "Plan billing", icon: CreditCard },
+      {
+        href: "/portal/campaigns?tab=credits",
+        label: "Comm credits",
+        icon: Megaphone,
+      },
       { href: "/portal/onboarding", label: "Onboarding", icon: ClipboardList },
       { href: "/portal/settings", label: "Settings", icon: Settings },
       { href: "/admin", label: "Super admin", icon: Shield, roles: ["super_admin"] },
@@ -181,8 +198,14 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       },
       {
         href: "/admin/communications-wallet",
-        label: "Comm credits",
+        label: "Comm wallet",
         icon: CreditCard,
+        roles: ["super_admin"],
+      },
+      {
+        href: "/admin/communications-pricing",
+        label: "Comm pricing",
+        icon: BarChart3,
         roles: ["super_admin"],
       },
       {

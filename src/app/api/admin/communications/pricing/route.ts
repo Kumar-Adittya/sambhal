@@ -34,7 +34,7 @@ export async function POST(request: Request) {
   }
 
   const channel = String(body?.channel || "");
-  if (!["sms", "email", "whatsapp"].includes(channel)) {
+  if (!["sms", "email", "whatsapp", "call"].includes(channel)) {
     return NextResponse.json({ error: "channel required" }, { status: 400 });
   }
   const status = String(body?.status || "draft");
