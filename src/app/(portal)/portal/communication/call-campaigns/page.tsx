@@ -83,7 +83,7 @@ export default async function CallCampaignsPage() {
                       {String(c.mode)} · {formatDateTime(String(c.created_at))}
                     </p>
                   </div>
-                  <Badge variant="outline">{String(c.status)}</Badge>
+                  <Badge tone="outline">{String(c.status)}</Badge>
                 </Link>
               ))}
             </div>
