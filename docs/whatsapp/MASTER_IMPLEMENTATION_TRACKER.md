@@ -253,7 +253,7 @@ Before any environment that runs Phase 1 hardening code against Postgres:
 **Phase 1 status:** CLOSED (ACCEPT on `896ad48` / `2bc3b76`).  
 **Phase 2 status:** CLOSED (ACCEPT on `510bd1e` / `ea3cd09`).  
 **Phase 3 status:** IMPLEMENTED (local on `8f66199` + follow-up `7112ddc`) — ES security + review findings closed.  
-**Phase 4 status:** IMPLEMENTED (local on `9a96f00`) + **4.1 hardening**.  
+**Phase 4 status:** IMPLEMENTED (`9a96f00`) + **4.1 hardening** (`93d60a2`).  
 **Agent stop:** Phase 5–14 NOT AUTHORIZED · Push NOT AUTHORIZED · Deployment NOT PERFORMED.
 
 ---
