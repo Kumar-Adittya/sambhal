@@ -136,14 +136,19 @@ export async function searchDealerWallets(input?: { q?: string; limit?: number }
       low_balance_paise: number;
       updated_at: string | null;
     }>(
-      `select a.id as account_id, a.slug, a.name,
+      `select a.id as account_id, a.slug,
+              coalesce(nullif(trim(p.business_name), ''), a.slug) as name,
               coalesce(w.balance_paise, 0) as balance_paise,
               coalesce(w.low_balance_paise, 0) as low_balance_paise,
               w.updated_at
        from accounts a
+       left join dealer_profiles p on p.account_id = a.id
        left join communication_wallets w on w.account_id = a.id
-       where a.slug ilike $1 or a.name ilike $1
-       order by coalesce(w.balance_paise, 0) desc, a.name
+       where a.slug ilike $1
+          or coalesce(p.business_name, '') ilike $1
+          or coalesce(a.product_name, '') ilike $1
+       order by coalesce(w.balance_paise, 0) desc,
+                coalesce(nullif(trim(p.business_name), ''), a.slug)
        limit $2`,
       [`%${q}%`, limit],
     );
@@ -156,13 +161,16 @@ export async function searchDealerWallets(input?: { q?: string; limit?: number }
     low_balance_paise: number;
     updated_at: string | null;
   }>(
-    `select a.id as account_id, a.slug, a.name,
+    `select a.id as account_id, a.slug,
+            coalesce(nullif(trim(p.business_name), ''), a.slug) as name,
             coalesce(w.balance_paise, 0) as balance_paise,
             coalesce(w.low_balance_paise, 0) as low_balance_paise,
             w.updated_at
      from accounts a
+     left join dealer_profiles p on p.account_id = a.id
      left join communication_wallets w on w.account_id = a.id
-     order by coalesce(w.balance_paise, 0) desc, a.name
+     order by coalesce(w.balance_paise, 0) desc,
+              coalesce(nullif(trim(p.business_name), ''), a.slug)
      limit $1`,
     [limit],
   );
