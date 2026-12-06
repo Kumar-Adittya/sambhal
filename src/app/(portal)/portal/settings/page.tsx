@@ -1,24 +1,39 @@
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { getDealerContext } from "@/lib/session";
 import { ensureSeeded, sqlOne } from "@/lib/db";
+import { getWaCredentialPublicStatus } from "@/lib/whatsapp/cloud-api";
+import { resolveTenantWaOnboardingState } from "@/lib/whatsapp/onboarding-state";
 import { SettingsProfileForm } from "./settings-form";
 
 export default async function SettingsPage() {
   await ensureSeeded();
   const { account, profile } = await getDealerContext();
-  const [wa, config] = await Promise.all([
-    sqlOne<{
-      connection_status: string;
-      display_number: string | null;
-      welcome_message: string | null;
-      auto_replies: boolean;
-      human_handover_pause_minutes: number | null;
-    }>(`select * from account_wa where account_id=$1`, [account.id]),
+  const [waStatus, config, waPrefs] = await Promise.all([
+    getWaCredentialPublicStatus(account.id),
     sqlOne<Record<string, unknown>>(`select * from account_config where account_id=$1`, [
       account.id,
     ]),
+    sqlOne<{ human_handover_pause_minutes: number | null }>(
+      `select human_handover_pause_minutes from account_wa where account_id=$1`,
+      [account.id],
+    ),
   ]);
+  const waLifecycle = resolveTenantWaOnboardingState({
+    suspended_by_admin: waStatus.suspended_by_admin,
+    reauth_required: waStatus.reauth_required,
+    connection_status: waStatus.connection_status,
+    raw_connection_status: waStatus.raw_connection_status,
+    mode: waStatus.mode,
+    configured: waStatus.configured,
+    phone_number_id: waStatus.phone_number_id,
+    waba_id: waStatus.waba_id,
+    webhook_verify_token_configured: waStatus.webhook_verify_token_configured,
+    app_secret_configured: waStatus.app_secret_configured,
+    last_connection_test_ok: waStatus.last_connection_test_ok,
+    last_wa_error: waStatus.last_wa_error,
+  });
 
   return (
     <div className="space-y-6 animate-rise">
@@ -54,22 +69,24 @@ export default async function SettingsPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>WhatsApp connection</CardTitle>
+            <CardTitle>Integrations · WhatsApp</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-sm">
             <p>
               Status:{" "}
-              <Badge tone={wa?.connection_status === "connected" ? "success" : "warning"}>
-                {wa?.connection_status || "unknown"}
-              </Badge>
+              <Badge tone={waLifecycle.tone}>{waLifecycle.label}</Badge>
             </p>
-            <p>Display number: {wa?.display_number || "—"}</p>
+            <p>Display number: {waStatus.display_number || "—"}</p>
+            <p className="text-xs text-[var(--muted-foreground)]">{waLifecycle.message}</p>
             <p className="text-[var(--muted-foreground)]">
               Tokens are stored encrypted server-side and never returned to the browser.
             </p>
-            <a href="/portal/whatsapp" className="text-[var(--primary)] underline">
-              Open WhatsApp Cloud API setup
-            </a>
+            <Link
+              href="/portal/settings/integrations/whatsapp"
+              className="text-[var(--primary)] underline"
+            >
+              Open WhatsApp integration
+            </Link>
           </CardContent>
         </Card>
       </div>
@@ -109,7 +126,7 @@ export default async function SettingsPage() {
                 cities_served: config?.cities_served,
                 localities_served: config?.localities_served,
                 languages: config?.languages,
-                handover_minutes: wa?.human_handover_pause_minutes,
+                handover_minutes: waPrefs?.human_handover_pause_minutes,
               },
               null,
               2,

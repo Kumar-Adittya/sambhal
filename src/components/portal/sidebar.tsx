@@ -60,8 +60,8 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
         feature: "whatsapp_inbox",
       },
       {
-        href: "/portal/whatsapp",
-        label: "WhatsApp setup",
+        href: "/portal/settings/integrations/whatsapp",
+        label: "WhatsApp",
         icon: Smartphone,
         feature: "whatsapp_inbox",
       },

@@ -7,7 +7,7 @@
 **Phase 0 tracker SHA note:** `96c91a0` (docs-only follow-up; different commit from `2910ab6`)  
 **Commit reconciliation:** `2910ab6` adds the three MASTER docs; `96c91a0` only fills SHA placeholders in this tracker. Neither changed application code.
 
-**Checkpoint policy:** Phase 1 is **closed**. Keep all related commits **local** until explicit push authorization. Do **not** start Phase 2 until authorized. Do **not** deploy without a separate deployment authorization.
+**Checkpoint policy:** Phase 1 is **closed**. Keep related commits **local** until explicit push authorization. Do **not** deploy without a separate deployment authorization. Phase 2 authorized to implement after Phase 1 close confirmation.
 
 ---
 
@@ -32,7 +32,7 @@
 | — | Baseline stabilization | `complete` | Fix cert/staging test drift; wallet fixture isolation; lint | Tests/lint/docs only — no WA product phases | See §Baseline (post-stabilization) | All listed checks PASS | — | — | `3c25572` |
 | 1 | Super Admin Meta platform | `complete` | Meta overview, config, webhook monitor, tenant connections, ops statuses | `migrations/030_*`, `platform-meta.ts`, `/admin/communications/meta*`, admin meta APIs | platform-meta + whatsapp/comms suites | PASS (47 WA / 41 comms) | Deploy not performed | — | `10709b7` |
 | 1b | Phase 1 security hardening | `complete` | Durable admin suspension; remove runtime DDL; unify diagnostics; env-first prod precedence; reauth enforcement; soft/hard disconnect | `migrations/031_*`, `platform-meta.ts`, `cloud-api.ts`, staging-readiness, admin/portal UI | hardening + whatsapp/comms/inbox | See §Phase 1 hardening | Phase 1 **closed**; push/deploy NOT authorized | — | `896ad48` |
-| 2 | Tenant self-service WhatsApp integration | `pending` | Next logical phase after Phase 1 close — Connect with Meta UX; settings route; advanced manual. **Not started; not authorized.** | Portal whatsapp/settings | UI/API smoke | — | Awaiting Phase 2 authorization | Explicit start auth | — |
+| 2 | Tenant self-service WhatsApp integration | `complete` | Connect with Meta primary UX; sessionInfo capture; Advanced/Support manual; settings integrations route; lifecycle states | `onboarding-state.ts`, `wa-onboarding-form.tsx`, `/portal/settings/integrations/whatsapp` | onboarding-state + whatsapp suite | See §Phase 2 | Push/deploy NOT authorized | Phase 3 for asset trust | _(pending commit)_ |
 | 3 | Embedded Signup backend | `blocked_on_phase0_review` | State security; asset discovery; subscribe/register; lifecycle | `embedded-signup.ts`, complete/start routes | New ES tests | — | Client asset trust | Meta ES config / App Review (`blocked_external` for prod enable) | — |
 | 4 | Multi-connection DB | `blocked_on_phase0_review` | Additive connections/phones/credentials/audit/webhook events | `migrations/03x_*.sql` | Backfill + constraint tests | — | — | Phase 0 review | — |
 | 5 | Central gateway | `blocked_on_phase0_review` | Connection/phone resolution for all sends | `cloud-api.ts` + call sites | Isolation tests | — | — | Phase 4 preferred | — |
@@ -115,6 +115,20 @@
 | 2026-12-06 | Phase 1 security hardening authorized (High findings only); no push/deploy; Phases 2–14 still NOT AUTHORIZED |
 | 2026-12-06 | Production-like Meta config precedence = **env_first** when `NODE_ENV`/`VERCEL_ENV`=production or `COMMUNICATIONS_PROVIDER_MODE=live` or `WHATSAPP_META_CONFIG_PRECEDENCE=env_first`; else **db_first** |
 | 2026-12-06 | Phase 1 **closed** after ACCEPT review of `896ad48`/`2bc3b76`. Next logical phase = Phase 2 (Tenant Self-Service). Phase 2+ not started. Commits remain local until push auth. |
+| 2026-12-06 | Phase 2 Tenant Self-Service UI authorized and implemented; Phase 3+ still NOT AUTHORIZED; push/deploy still NOT AUTHORIZED |
+
+---
+
+## Phase 2 — Tenant self-service (complete)
+
+| Deliverable | Status |
+|-------------|--------|
+| Lifecycle states (Not Connected → … → Connected / Error / Reauth / Suspended) | Done — `resolveTenantWaOnboardingState` |
+| Connect with Meta primary CTA + sessionInfo capture | Done — `parseEmbeddedSignupSessionMessage` + postMessage listener |
+| Manual credentials under Advanced / Support | Done — collapsed when ES available |
+| `/portal/settings/integrations/whatsapp` → `/portal/whatsapp` | Done |
+| Multi-connection “Add another” placeholder (disabled) | Done |
+| No overwrite of existing connection | Preserved (single-connection schema) |
 
 ---
 
@@ -180,5 +194,6 @@ Before any environment that runs Phase 1 hardening code against Postgres:
 **Migration requirement:** apply `migrations/031_wa_admin_suspension.sql` (Prisma mirror `20261206200000_wa_admin_suspension`) before relying on durable suspend columns in Postgres — retained in §Deployment checklist above.
 
 **Phase 1 status:** CLOSED (ACCEPT on `896ad48` / `2bc3b76`).  
-**Next recommended phase:** Phase 2 — Tenant Self-Service WhatsApp Integration (awaiting authorization).  
-**Agent stop:** Phase 2–14 NOT AUTHORIZED · Push NOT AUTHORIZED · Deployment NOT PERFORMED.
+**Phase 2 status:** COMPLETE (local).  
+**Next recommended phase:** Phase 3 — Embedded Signup backend (asset trust / Graph discovery) when authorized.  
+**Agent stop:** Phase 3–14 NOT AUTHORIZED · Push NOT AUTHORIZED · Deployment NOT PERFORMED.

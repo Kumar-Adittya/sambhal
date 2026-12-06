@@ -6,6 +6,7 @@ import { FeatureLocked } from "@/components/portal/feature-locked";
 import { getWaCredentialPublicStatus } from "@/lib/whatsapp/cloud-api";
 import { getWhatsAppAnalytics } from "@/lib/whatsapp/analytics";
 import { getTemplatesSyncedAt } from "@/lib/whatsapp/templates";
+import { resolveTenantWaOnboardingState } from "@/lib/whatsapp/onboarding-state";
 import { sqlOne } from "@/lib/db";
 import { WhatsAppOnboardingForm } from "./wa-onboarding-form";
 import Link from "next/link";
@@ -40,13 +41,31 @@ export default async function WhatsAppSetupPage() {
     ? `${origin}${platformMeta.webhook_callback_path || "/api/webhooks/whatsapp"}`
     : platformMeta.webhook_callback_path || "/api/webhooks/whatsapp";
 
+  const lifecycle = resolveTenantWaOnboardingState({
+    suspended_by_admin: status.suspended_by_admin,
+    reauth_required: status.reauth_required,
+    connection_status: status.connection_status,
+    raw_connection_status: status.raw_connection_status,
+    mode: status.mode,
+    configured: status.configured,
+    phone_number_id: status.phone_number_id,
+    waba_id: status.waba_id,
+    webhook_verify_token_configured: status.webhook_verify_token_configured,
+    app_secret_configured: status.app_secret_configured,
+    last_connection_test_ok: status.last_connection_test_ok,
+    last_wa_error: errRow?.last_wa_error ?? status.last_wa_error,
+  });
+
   return (
     <div className="space-y-6 animate-rise">
       <div>
+        <p className="text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]">
+          Settings · Integrations · WhatsApp
+        </p>
         <h1 className="font-display text-3xl text-[var(--foreground)]">WhatsApp Business</h1>
         <p className="text-[var(--muted-foreground)]">
-          Configure this dealer&apos;s Meta Cloud API credentials in the UI. Values are encrypted per
-          tenant — rotating an access token does not require a redeploy.
+          Connect with Meta for self-service setup. Manual Cloud API credentials stay under Advanced
+          / Support for existing dealers.
         </p>
       </div>
 
@@ -58,18 +77,9 @@ export default async function WhatsAppSetupPage() {
           <CardContent className="space-y-2 text-sm">
             <p>
               Status:{" "}
-              <Badge
-                tone={
-                  status.suspended_by_admin || status.reauth_required
-                    ? "danger"
-                    : status.connection_status === "connected"
-                      ? "success"
-                      : "warning"
-                }
-              >
-                {status.connection_status}
-              </Badge>
+              <Badge tone={lifecycle.tone}>{lifecycle.label}</Badge>
             </p>
+            <p className="text-xs text-[var(--muted-foreground)]">{lifecycle.message}</p>
             {status.status_message ? (
               <p className="text-xs text-[var(--destructive)]">{status.status_message}</p>
             ) : null}
@@ -101,13 +111,17 @@ export default async function WhatsAppSetupPage() {
               <Link href="/portal/inbox" className="text-[var(--primary)] underline">
                 open conversations
               </Link>
+              {" · "}
+              <Link href="/portal/settings" className="text-[var(--primary)] underline">
+                settings
+              </Link>
             </p>
           </CardContent>
         </Card>
 
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle>Dealer credentials</CardTitle>
+            <CardTitle>Connect WhatsApp</CardTitle>
           </CardHeader>
           <CardContent>
             <WhatsAppOnboardingForm
@@ -130,6 +144,8 @@ export default async function WhatsAppSetupPage() {
               embeddedSignupAvailable={embeddedSignupAvailable}
               metaAppId={platformMeta.meta_app_id || ""}
               embeddedConfigId={platformMeta.embedded_signup_config_id || ""}
+              lifecycleLabel={lifecycle.label}
+              lifecycleMessage={lifecycle.message}
             />
           </CardContent>
         </Card>

@@ -1,8 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import {
+  parseEmbeddedSignupSessionMessage,
+  type EmbeddedSignupSessionAssets,
+} from "@/lib/whatsapp/embedded-signup-session";
 
 declare global {
   interface Window {
@@ -17,6 +21,8 @@ declare global {
   }
 }
 
+type SessionAssets = EmbeddedSignupSessionAssets;
+
 function randomVerifyToken() {
   const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
@@ -30,6 +36,9 @@ export function WhatsAppOnboardingForm({
   embeddedSignupAvailable = false,
   metaAppId = "",
   embeddedConfigId = "",
+  lifecycleLabel,
+  lifecycleMessage,
+  onConnectingChange,
 }: {
   initial: {
     phone_number_id: string;
@@ -50,11 +59,16 @@ export function WhatsAppOnboardingForm({
   embeddedSignupAvailable?: boolean;
   metaAppId?: string;
   embeddedConfigId?: string;
+  lifecycleLabel?: string;
+  lifecycleMessage?: string;
+  onConnectingChange?: (connecting: boolean) => void;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const sessionAssetsRef = useRef<SessionAssets>({});
+  const [sessionAssets, setSessionAssets] = useState<SessionAssets>({});
   const [form, setForm] = useState({
     access_token: "",
     webhook_verify_token: "",
@@ -67,6 +81,38 @@ export function WhatsAppOnboardingForm({
       ? initial.token_expires_at.slice(0, 16)
       : "",
   });
+
+  useEffect(() => {
+    function allowedEsOrigin(origin: string) {
+      if (!origin || origin === "null") return true;
+      try {
+        const host = new URL(origin).hostname;
+        return (
+          host === window.location.hostname ||
+          host.endsWith("facebook.com") ||
+          host.endsWith("fb.com") ||
+          host.endsWith("meta.com")
+        );
+      } catch {
+        return false;
+      }
+    }
+    function onMessage(event: MessageEvent) {
+      if (!allowedEsOrigin(String(event.origin || ""))) return;
+      const assets = parseEmbeddedSignupSessionMessage(event.data);
+      if (!assets) return;
+      sessionAssetsRef.current = { ...sessionAssetsRef.current, ...assets };
+      setSessionAssets((prev) => ({ ...prev, ...assets }));
+      setForm((f) => ({
+        ...f,
+        phone_number_id: assets.phone_number_id || f.phone_number_id,
+        waba_id: assets.waba_id || f.waba_id,
+        display_number: assets.display_number || f.display_number,
+      }));
+    }
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
 
   async function copyText(label: string, value: string) {
     try {
@@ -186,7 +232,9 @@ export function WhatsAppOnboardingForm({
       return;
     }
     setPending(true);
+    onConnectingChange?.(true);
     setMessage(null);
+    sessionAssetsRef.current = {};
     try {
       const startRes = await fetch("/api/whatsapp/embedded-signup/start", { method: "POST" });
       const startData = await startRes.json();
@@ -205,15 +253,28 @@ export function WhatsAppOnboardingForm({
                 resolve();
                 return;
               }
+              const fromSession = sessionAssetsRef.current;
+              const phone_number_id =
+                fromSession.phone_number_id || form.phone_number_id || undefined;
+              const waba_id = fromSession.waba_id || form.waba_id || undefined;
+              const display_number =
+                fromSession.display_number || form.display_number || undefined;
+              if (!phone_number_id || !waba_id) {
+                setMessage(
+                  "Meta authorization succeeded, but WABA / phone IDs were not received from sessionInfo. Open Advanced / Support to enter them, or retry Connect with Meta.",
+                );
+                resolve();
+                return;
+              }
               const completeRes = await fetch("/api/whatsapp/embedded-signup/complete", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                   state: startData.state,
                   code,
-                  phone_number_id: form.phone_number_id || undefined,
-                  waba_id: form.waba_id || undefined,
-                  display_number: form.display_number || undefined,
+                  phone_number_id,
+                  waba_id,
+                  display_number,
                 }),
               });
               const completeData = await completeRes.json();
@@ -246,6 +307,7 @@ export function WhatsAppOnboardingForm({
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Embedded Signup failed");
     } finally {
+      onConnectingChange?.(false);
       setPending(false);
     }
   }
@@ -269,15 +331,32 @@ export function WhatsAppOnboardingForm({
     </label>
   );
 
+  const advancedOpenByDefault = !embeddedSignupAvailable;
+
   return (
     <div className="space-y-4">
+      {(lifecycleLabel || lifecycleMessage) && (
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--muted)]/30 px-3 py-3 text-sm">
+          {lifecycleLabel ? (
+            <p className="font-medium text-[var(--foreground)]">{lifecycleLabel}</p>
+          ) : null}
+          {lifecycleMessage ? (
+            <p className="mt-1 text-xs text-[var(--muted-foreground)]">{lifecycleMessage}</p>
+          ) : null}
+          {(sessionAssets.waba_id || sessionAssets.phone_number_id) && (
+            <p className="mt-2 text-xs text-[var(--muted-foreground)]">
+              Session assets captured
+              {sessionAssets.waba_id ? ` · WABA ${sessionAssets.waba_id}` : ""}
+              {sessionAssets.phone_number_id
+                ? ` · Phone ${sessionAssets.phone_number_id}`
+                : ""}
+            </p>
+          )}
+        </div>
+      )}
+
       <div className="rounded-lg border border-[var(--border)] bg-[var(--muted)]/40 px-3 py-3 text-xs text-[var(--muted-foreground)]">
-        <p className="font-medium text-[var(--foreground)]">Per-dealer configuration</p>
-        <p className="mt-1">
-          Access token, App secret, verify token, Phone number ID, and WABA ID are stored encrypted
-          for this dealer only. Paste a new Meta token here when it expires — it applies immediately
-          with no server redeploy. Each dealer can use their own Meta app.
-        </p>
+        <p className="font-medium text-[var(--foreground)]">Webhook callback</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <code className="rounded bg-[var(--card)] px-2 py-1 text-[11px] text-[var(--foreground)]">
             {webhookUrl}
@@ -293,100 +372,128 @@ export function WhatsAppOnboardingForm({
           </Button>
         </div>
         <p className="mt-2">
-          In Meta → WhatsApp → Configuration, set Callback URL to the webhook above, use this
-          dealer&apos;s verify token, and subscribe to <strong>messages</strong>.
+          In Meta → WhatsApp → Configuration, set Callback URL to the webhook above and subscribe to{" "}
+          <strong>messages</strong>.
         </p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        {field(
-          "access_token",
-          "Access token",
-          "password",
-          statusHints.token_hint
-            ? `Saved token ${statusHints.token_hint}. Leave blank to keep it. Temporary Meta tokens last ~24h.`
-            : "Paste from Meta API Setup. Leave blank to keep existing. Temporary tokens last ~24h.",
-        )}
-        <div className="space-y-1 text-sm">
-          {field(
-            "webhook_verify_token",
-            "Webhook verify token",
-            "password",
-            statusHints.webhook_verify_token_configured
-              ? "Configured for this dealer. Leave blank to keep, or generate a new one for Meta."
-              : "Create a random token and paste the same value into Meta’s Verify token field.",
-          )}
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            disabled={pending}
-            onClick={() => {
-              const token = randomVerifyToken();
-              setForm((f) => ({ ...f, webhook_verify_token: token }));
-              void copyText("verify", token);
-            }}
-          >
-            {copied === "verify" ? "Generated + copied" : "Generate verify token"}
-          </Button>
-        </div>
-        {field(
-          "app_secret",
-          "Meta App secret",
-          "password",
-          statusHints.app_secret_configured
-            ? "Configured for this dealer (used to verify inbound webhooks). Leave blank to keep."
-            : "From Meta App → Settings → Basic. Required for secure inbound webhooks for this dealer.",
-        )}
-        {field("phone_number_id", "Business Phone Number ID")}
-        {field("waba_id", "WhatsApp Business Account ID")}
-        {field("display_number", "Display number")}
-        {field(
-          "token_expires_at",
-          "Token expiry",
-          "datetime-local",
-          statusHints.token_expiring_soon
-            ? "Expiring soon — paste a new access token and Save."
-            : "Optional. New tokens without a date default to ~23 hours.",
-        )}
-        <label className="block space-y-1 text-sm">
-          <span className="font-medium text-[var(--foreground)]">Mode</span>
-          <select
-            value={form.mode}
-            onChange={(e) =>
-              setForm((f) => ({ ...f, mode: e.target.value as "demo" | "live" }))
-            }
-            className="w-full rounded-md border border-[var(--border)] bg-card px-3 py-2"
-          >
-            <option value="demo">Demo (simulate, never claim delivery)</option>
-            <option value="live">Live (Cloud API)</option>
-          </select>
-        </label>
-      </div>
-      {(initial.templates_synced_at || initial.last_wa_error) && (
-        <p className="text-xs text-[var(--muted-foreground)]">
-          {initial.templates_synced_at
-            ? `Templates last synced: ${initial.templates_synced_at}`
-            : null}
-          {initial.last_wa_error ? ` · Last error: ${initial.last_wa_error}` : null}
-        </p>
-      )}
       <div className="flex flex-wrap gap-2">
-        <Button disabled={pending} onClick={save}>
-          Save credentials
-        </Button>
+        {embeddedSignupAvailable ? (
+          <Button disabled={pending} onClick={startEmbeddedSignup}>
+            {pending ? "Connecting…" : "Connect with Meta"}
+          </Button>
+        ) : (
+          <Button disabled type="button" variant="secondary">
+            Connect with Meta (platform not configured)
+          </Button>
+        )}
         <Button disabled={pending} variant="secondary" onClick={test}>
           Test connection
         </Button>
         <Button disabled={pending} variant="secondary" onClick={syncTemplates}>
           Sync templates
         </Button>
-        {embeddedSignupAvailable ? (
-          <Button disabled={pending} variant="secondary" onClick={startEmbeddedSignup}>
-            Connect with Meta
-          </Button>
-        ) : null}
+        <Button
+          type="button"
+          variant="outline"
+          disabled
+          title="Multi-connection support arrives in a later phase. Existing connection will not be overwritten."
+        >
+          Add another connection
+        </Button>
       </div>
+
+      <details
+        className="rounded-lg border border-[var(--border)] px-3 py-2"
+        open={advancedOpenByDefault}
+      >
+        <summary className="cursor-pointer text-sm font-medium text-[var(--foreground)]">
+          Advanced / Support — manual Cloud API credentials
+        </summary>
+        <div className="mt-3 space-y-3">
+          <p className="text-xs text-[var(--muted-foreground)]">
+            For support and existing manual tenants. Prefer Connect with Meta when available. Values
+            are encrypted per dealer; leave secret fields blank to keep existing values.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {field(
+              "access_token",
+              "Access token",
+              "password",
+              statusHints.token_hint
+                ? `Saved token ${statusHints.token_hint}. Leave blank to keep it.`
+                : "Paste from Meta API Setup. Leave blank to keep existing.",
+            )}
+            <div className="space-y-1 text-sm">
+              {field(
+                "webhook_verify_token",
+                "Webhook verify token",
+                "password",
+                statusHints.webhook_verify_token_configured
+                  ? "Configured. Leave blank to keep, or generate a new one."
+                  : "Create a random token and paste the same value into Meta.",
+              )}
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={pending}
+                onClick={() => {
+                  const token = randomVerifyToken();
+                  setForm((f) => ({ ...f, webhook_verify_token: token }));
+                  void copyText("verify", token);
+                }}
+              >
+                {copied === "verify" ? "Generated + copied" : "Generate verify token"}
+              </Button>
+            </div>
+            {field(
+              "app_secret",
+              "Meta App secret",
+              "password",
+              statusHints.app_secret_configured
+                ? "Configured. Leave blank to keep."
+                : "From Meta App → Settings → Basic.",
+            )}
+            {field("phone_number_id", "Business Phone Number ID")}
+            {field("waba_id", "WhatsApp Business Account ID")}
+            {field("display_number", "Display number")}
+            {field(
+              "token_expires_at",
+              "Token expiry",
+              "datetime-local",
+              statusHints.token_expiring_soon
+                ? "Expiring soon — paste a new access token and Save."
+                : "Optional.",
+            )}
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium text-[var(--foreground)]">Mode</span>
+              <select
+                value={form.mode}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, mode: e.target.value as "demo" | "live" }))
+                }
+                className="w-full rounded-md border border-[var(--border)] bg-card px-3 py-2"
+              >
+                <option value="demo">Demo (simulate, never claim delivery)</option>
+                <option value="live">Live (Cloud API)</option>
+              </select>
+            </label>
+          </div>
+          {(initial.templates_synced_at || initial.last_wa_error) && (
+            <p className="text-xs text-[var(--muted-foreground)]">
+              {initial.templates_synced_at
+                ? `Templates last synced: ${initial.templates_synced_at}`
+                : null}
+              {initial.last_wa_error ? ` · Last error: ${initial.last_wa_error}` : null}
+            </p>
+          )}
+          <Button disabled={pending} onClick={save}>
+            Save credentials
+          </Button>
+        </div>
+      </details>
+
       {message && <p className="text-sm text-[var(--muted-foreground)]">{message}</p>}
     </div>
   );
