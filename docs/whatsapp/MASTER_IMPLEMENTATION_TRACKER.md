@@ -34,7 +34,7 @@
 | 1b | Phase 1 security hardening | `complete` | Durable admin suspension; remove runtime DDL; unify diagnostics; env-first prod precedence; reauth enforcement; soft/hard disconnect | `migrations/031_*`, `platform-meta.ts`, `cloud-api.ts`, staging-readiness, admin/portal UI | hardening + whatsapp/comms/inbox | See §Phase 1 hardening | Phase 1 **closed**; push/deploy NOT authorized | — | `896ad48` |
 | 2 | Tenant self-service WhatsApp integration | `complete` | Connect with Meta primary UX; sessionInfo capture; Advanced/Support manual; settings integrations route; lifecycle states | `onboarding-state.ts`, `wa-onboarding-form.tsx`, `/portal/settings/integrations/whatsapp` | onboarding-state + whatsapp suite | See §Phase 2 | **CLOSED (ACCEPT)** | — | `510bd1e` |
 | 3 | ES backend security (narrow) | `complete` | **Security milestone only:** Graph verify + discovery; reject spoofed IDs; ES rate limit + feature gate; expires_in; non-clobber save. See §Phase 3. | `embedded-signup.ts`, start/complete routes | embedded-signup.integration + whatsapp suite | See §Phase 3 | Local commit only; push/deploy NOT authorized | B2 closed | `8f66199` |
-| 4 | Multi-connection DB | `blocked_on_phase0_review` | Additive connections/phones/credentials/audit/webhook events | `migrations/03x_*.sql` | Backfill + constraint tests | — | — | Phase 0 review | — |
+| 4 | Multi-connection DB | `complete` | Additive connections/phones/credentials/audit/webhook events; backfill; dual-write; legacy readers unchanged | `migrations/032_*`, `multi-connection.ts`, dual-write in cloud-api/platform-meta | multi-connection.integration | See §Phase 4 | Local commit only; push/deploy NOT authorized | B3 schema ready (runtime 1:1 until Phase 5) | — |
 | 5 | Central gateway | `blocked_on_phase0_review` | Connection/phone resolution for all sends | `cloud-api.ts` + call sites | Isolation tests | — | — | Phase 4 preferred | — |
 | 6 | Template management | `blocked_on_phase0_review` | Sync + campaign bridge + statuses | `templates.ts`, campaigns | Template plan tests | — | — | — | — |
 | 7 | Campaign template dispatch | `blocked_on_phase0_review` | `sendWhatsAppTemplate` for campaigns; no text fallback | `campaign-send.ts` | Communications + WA | — | Meta policy gap today | — | — |
@@ -81,7 +81,7 @@
 |----|---------|------|-------|
 | B1 | Campaign sends text while priced as template | Code | Phase 7 |
 | B2 | ES trusts client WABA/phone IDs | Code/Security | **Closed in Phase 3** (Graph verify/discover) |
-| B3 | One connection per tenant schema | Code | Phase 4–5 |
+| B3 | One connection per tenant schema | Code | **Schema closed in Phase 4**; runtime gateway cutover = Phase 5 |
 | B4 | No Super Admin Meta config console | Code | Phase 1 (`10709b7`) — closed; hardening follow-up in Phase 1b |
 | B5 | Meta App Review / Tech Provider | External | Phase 13–14 |
 | B6 | Temporary tokens vs system user | Ops | Document; Phase 3 metadata |
@@ -119,6 +119,7 @@
 | 2026-12-06 | Phase 2 **CLOSED (ACCEPT)**. Phase 3 prepared as **narrow backend security milestone** only; implementation NOT AUTHORIZED until explicit go-ahead. Push/deploy still NOT AUTHORIZED. |
 | 2026-12-06 | Phase 3 Embedded Signup **security** authorized and implemented (P3-S1–S7). Phase 4–14 still NOT AUTHORIZED. Push/deploy still NOT AUTHORIZED. |
 | 2026-12-06 | Phase 3 follow-up maintenance: close review M1/M2 + L1–L3 (discovery error propagation, account rate buckets, Graph display preference, asset_ambiguous, negative tests). No schema change. Phase 4 still NOT AUTHORIZED. Push/deploy still NOT AUTHORIZED. |
+| 2026-12-06 | Phase 4 Multi-Connection DB authorized and implemented (additive schema + backfill + dual-write). Readers remain legacy until Phase 5. Phase 5–14 NOT AUTHORIZED. Push/deploy NOT AUTHORIZED. |
 
 ---
 
@@ -218,7 +219,8 @@ Before any environment that runs Phase 1 hardening code against Postgres:
 
 **Push:** NOT AUTHORIZED (commits remain local)  
 **Deployment:** NOT PERFORMED  
-**Phase 2:** CLOSED · **Phase 3:** implemented (local; awaiting ACCEPT) · **Phase 4–14:** NOT AUTHORIZED
+**Phase 2:** CLOSED · **Phase 3:** implemented · **Phase 4:** implemented (local; awaiting ACCEPT) · **Phase 5–14:** NOT AUTHORIZED  
+**Migration note:** apply `migrations/032_wa_multi_connection.sql` (Prisma mirror `20261206210000_wa_multi_connection`) before relying on multi-connection tables in Postgres.
 
 ---
 
@@ -249,5 +251,41 @@ Before any environment that runs Phase 1 hardening code against Postgres:
 
 **Phase 1 status:** CLOSED (ACCEPT on `896ad48` / `2bc3b76`).  
 **Phase 2 status:** CLOSED (ACCEPT on `510bd1e` / `ea3cd09`).  
-**Phase 3 status:** IMPLEMENTED (local on `8f66199`) — ES Graph verify/discover, rate limit, feature gate, expires_in, non-clobber; awaiting ACCEPT.  
-**Agent stop:** Phase 4–14 NOT AUTHORIZED · Push NOT AUTHORIZED · Deployment NOT PERFORMED.
+**Phase 3 status:** IMPLEMENTED (local on `8f66199` + follow-up `7112ddc`) — ES security + review findings closed.  
+**Phase 4 status:** IMPLEMENTED (local) — additive multi-connection schema + backfill + dual-write; readers still legacy; awaiting ACCEPT.  
+**Agent stop:** Phase 5–14 NOT AUTHORIZED · Push NOT AUTHORIZED · Deployment NOT PERFORMED.
+
+---
+
+## Phase 4 — Multi-connection DB (complete)
+
+**Status:** Implemented / awaiting ACCEPT review.  
+**Goal:** Represent `tenant → connection → phones + credentials` without interrupting legacy 1:1 readers.
+
+| Deliverable | Status |
+|-------------|--------|
+| `wa_connections` / `wa_phone_numbers` / `wa_connection_credentials` | Done — `migrations/032_wa_multi_connection.sql` |
+| Audit + webhook event ledger skeletons | Done — `wa_connection_audit_events`, `wa_webhook_events` |
+| OAuth state `connection_id` nullable | Done |
+| Idempotent backfill from `account_wa` / `wa_credentials` | Done (in migration) |
+| Dual-write from `saveWaCloudConfig` + admin actions | Done — `multi-connection.ts` |
+| Legacy UNIQUE(account_id) retained | Done — not dropped |
+| Readers / webhook / send unchanged | Done — Phase 5 owns cutover |
+| Multi-add UI | Deferred (still disabled) |
+
+### Test evidence (Phase 4)
+
+| Command | Exit | Summary |
+|---------|------|---------|
+| `npx tsc --noEmit` | 0 | PASS |
+| `npm run lint` | 0 | PASS |
+| `npm run test:whatsapp` | 0 | **82 pass / 0 fail / 82** (includes 7 new multi-connection tests) |
+
+### Authorization gate (post-implement)
+
+```
+Phase 4 implementation: COMPLETE (local) — awaiting ACCEPT
+Push: NOT AUTHORIZED
+Deployment: NOT PERFORMED
+Phase 5–14: NOT AUTHORIZED
+```

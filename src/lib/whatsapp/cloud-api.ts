@@ -309,6 +309,12 @@ export async function saveWaCloudConfig(input: {
   const waba = input.wabaId?.trim() || existing?.waba_id || "";
 
   const hint = access ? `****${access.slice(-4)}` : null;
+  const accessEnc = access ? encryptPortalCredentials({ value: access }) : null;
+  const verifyEnc = verify ? encryptPortalCredentials({ value: verify }) : null;
+  const appSecretEnc = appSecret
+    ? encryptPortalCredentials({ value: appSecret })
+    : null;
+
   await sql(
     `insert into wa_credentials
       (account_id, access_token_encrypted, token_hint, webhook_verify_token_encrypted,
@@ -324,10 +330,10 @@ export async function saveWaCloudConfig(input: {
        updated_at = now()`,
     [
       input.accountId,
-      access ? encryptPortalCredentials({ value: access }) : null,
+      accessEnc,
       hint,
-      verify ? encryptPortalCredentials({ value: verify }) : null,
-      appSecret ? encryptPortalCredentials({ value: appSecret }) : null,
+      verifyEnc,
+      appSecretEnc,
       phoneId || null,
       waba || null,
     ],
@@ -364,6 +370,31 @@ export async function saveWaCloudConfig(input: {
        where account_id = $1`,
       [input.accountId],
     );
+  }
+
+  // Phase 4 dual-write: keep multi-connection tables in sync (readers still legacy).
+  try {
+    const { dualWriteDefaultConnection } = await import(
+      "@/lib/whatsapp/multi-connection"
+    );
+    await dualWriteDefaultConnection({
+      accountId: input.accountId,
+      wabaId: waba || null,
+      phoneNumberId: phoneId || null,
+      displayNumber: input.displayNumber ?? null,
+      mode: input.mode || "live",
+      connectionStatus: "pending",
+      tokenExpiresAt: input.tokenExpiresAt ?? null,
+      accessTokenEncrypted: accessEnc,
+      tokenHint: hint,
+      webhookVerifyTokenEncrypted: verifyEnc,
+      appSecretEncrypted: appSecretEnc,
+      writeCredentials: true,
+      clearReauth: Boolean(input.accessToken?.trim()),
+      auditAction: "credentials.save",
+    });
+  } catch {
+    /* dual-write must not break legacy save */
   }
 
   await sql(

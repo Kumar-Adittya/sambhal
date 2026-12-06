@@ -621,12 +621,21 @@ export async function adminTenantConnectionAction(input: {
   );
   if (!account) return { ok: false as const, error: "account_not_found" };
 
+  const { dualWriteAdminConnectionAction } = await import(
+    "@/lib/whatsapp/multi-connection"
+  );
+
   if (input.action === "request_reauth") {
     await sql(
       `update account_wa set reauth_required_at = now(), updated_at = now()
        where account_id = $1`,
       [input.accountId],
     );
+    await dualWriteAdminConnectionAction({
+      accountId: input.accountId,
+      action: "request_reauth",
+      actorUserId: input.actorUserId,
+    });
     await writePlatformAudit({
       actorUserId: input.actorUserId,
       action: "platform_meta.tenant_request_reauth",
@@ -649,6 +658,11 @@ export async function adminTenantConnectionAction(input: {
        where account_id = $1`,
       [input.accountId, input.actorUserId ?? null],
     );
+    await dualWriteAdminConnectionAction({
+      accountId: input.accountId,
+      action: "suspend",
+      actorUserId: input.actorUserId,
+    });
     await writePlatformAudit({
       actorUserId: input.actorUserId,
       action: "platform_meta.tenant_suspend",
@@ -673,6 +687,11 @@ export async function adminTenantConnectionAction(input: {
        where account_id = $1`,
       [input.accountId],
     );
+    await dualWriteAdminConnectionAction({
+      accountId: input.accountId,
+      action: "unsuspend",
+      actorUserId: input.actorUserId,
+    });
     await writePlatformAudit({
       actorUserId: input.actorUserId,
       action: "platform_meta.tenant_unsuspend",
@@ -693,6 +712,11 @@ export async function adminTenantConnectionAction(input: {
        where account_id = $1`,
       [input.accountId],
     );
+    await dualWriteAdminConnectionAction({
+      accountId: input.accountId,
+      action: "disconnect",
+      actorUserId: input.actorUserId,
+    });
     await writePlatformAudit({
       actorUserId: input.actorUserId,
       action: "platform_meta.tenant_disconnect",
@@ -735,6 +759,11 @@ export async function adminTenantConnectionAction(input: {
        where account_id = $1`,
       [input.accountId],
     );
+    await dualWriteAdminConnectionAction({
+      accountId: input.accountId,
+      action: "disconnect_purge",
+      actorUserId: input.actorUserId,
+    });
     await writePlatformAudit({
       actorUserId: input.actorUserId,
       action: "platform_meta.tenant_disconnect_purge",
