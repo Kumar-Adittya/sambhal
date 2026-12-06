@@ -423,10 +423,20 @@ describe("communication wallet, dispatch, and webhooks", () => {
     const person = await lead(accountId, "919111000006", false);
     assert.ok(person);
     await sql(`update leads set whatsapp_consent = true where id = $1`, [person.id]);
+    await sql(
+      `insert into wa_message_templates
+         (account_id, name, language, category, status, body_preview, variables, components, synced_at, updated_at)
+       values ($1,'hello_world','en','utility','approved','Hello {{1}}','["1"]'::jsonb,
+               '[{"type":"BODY","text":"Hello {{1}}"}]'::jsonb, now(), now())
+       on conflict (account_id, name, language) do update set status='approved', updated_at=now()`,
+      [accountId],
+    );
     const created = await sqlOne<{ id: string }>(
       `insert into marketing_campaigns (
-         account_id, name, source, campaign_key, channel, status, message_body, scheduled_at, started_at
-       ) values ($1, 'WA blast', 'whatsapp', $2, 'whatsapp', 'sending', 'Hi {{name}}', now(), now())
+         account_id, name, source, campaign_key, channel, status, message_body,
+         meta_template_name, meta_template_language, scheduled_at, started_at
+       ) values ($1, 'WA blast', 'whatsapp', $2, 'whatsapp', 'sending', 'Hi {{name}}',
+                 'hello_world', 'en', now(), now())
        returning id`,
       [accountId, `wa_${Date.now()}_${Math.random().toString(36).slice(2)}`],
     );

@@ -99,11 +99,30 @@ export async function maybeAutoBotReply(input: {
   customerText: string;
   toWaId: string;
   forceDemo?: boolean;
+  /** Phase 5/8: route bot replies through the inbound connection/phone. */
+  connectionId?: string | null;
+  phoneNumberId?: string | null;
 }) {
   await ensureSeeded();
   const allowed = await conversationAllowsBot(input.accountId, input.conversationId);
   if (!allowed) {
     return { skipped: true as const, reason: "human_takeover" as const };
+  }
+
+  // Prefer conversation-bound line when caller did not pass connection hints.
+  let connectionId = input.connectionId ?? null;
+  let phoneNumberId = input.phoneNumberId ?? null;
+  if (!connectionId || !phoneNumberId) {
+    const bound = await sqlOne<{
+      wa_connection_id: string | null;
+      wa_phone_number_id: string | null;
+    }>(
+      `select wa_connection_id, wa_phone_number_id from conversations
+       where account_id=$1 and id=$2`,
+      [input.accountId, input.conversationId],
+    );
+    connectionId = connectionId || bound?.wa_connection_id || null;
+    phoneNumberId = phoneNumberId || bound?.wa_phone_number_id || null;
   }
 
   const recent = await sql<{ direction: string; body: string }>(
@@ -150,6 +169,8 @@ export async function maybeAutoBotReply(input: {
     toWaId: input.toWaId,
     body: reply.text,
     forceDemo: input.forceDemo,
+    connectionId,
+    phoneNumberId,
   });
 
   await sql(

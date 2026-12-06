@@ -290,6 +290,18 @@ export async function shouldForceWhatsAppDemo(
   return !(creds?.access_token && creds.phone_number_id);
 }
 
+/** @internal Test hook: invoked at the start of each save TX attempt (after merge). */
+let waSaveTxTestHook:
+  | ((ctx: { attempt: number; accountId: string }) => Promise<void>)
+  | null = null;
+
+/** @internal Reset via tests only. */
+export function __setWaSaveTxTestHook(
+  hook: typeof waSaveTxTestHook,
+): void {
+  waSaveTxTestHook = hook;
+}
+
 export async function saveWaCloudConfig(input: {
   accountId: string;
   accessToken?: string;
@@ -302,25 +314,36 @@ export async function saveWaCloudConfig(input: {
   mode?: "demo" | "live";
 }) {
   await ensureSeeded();
-  const existing = await getWaCredentialsServerOnly(input.accountId);
-  const access = input.accessToken?.trim() || existing?.access_token || "";
-  const verify = input.webhookVerifyToken?.trim() || existing?.webhook_verify_token || "";
-  const appSecret = input.appSecret?.trim() || existing?.app_secret || "";
-  const phoneId = input.phoneNumberId?.trim() || existing?.phone_number_id || "";
-  const waba = input.wabaId?.trim() || existing?.waba_id || "";
-
-  const hint = access ? `****${access.slice(-4)}` : null;
-  const accessEnc = access ? encryptPortalCredentials({ value: access }) : null;
-  const verifyEnc = verify ? encryptPortalCredentials({ value: verify }) : null;
-  const appSecretEnc = appSecret
-    ? encryptPortalCredentials({ value: appSecret })
-    : null;
 
   const { dualWriteDefaultConnection, reconcileDefaultConnectionFromLegacy } =
     await import("@/lib/whatsapp/multi-connection");
 
-  const runSaveTx = async () =>
-    withTransaction(async (tx) => {
+  let attempt = 0;
+  const runSaveTx = async () => {
+    attempt += 1;
+    // Phase 4.2.1 M1: re-read legacy credentials on every attempt so blank-field
+    // merges never replay stale ciphertext after a concurrent save.
+    const existing = await getWaCredentialsServerOnly(input.accountId);
+    const access = input.accessToken?.trim() || existing?.access_token || "";
+    const verify =
+      input.webhookVerifyToken?.trim() || existing?.webhook_verify_token || "";
+    const appSecret = input.appSecret?.trim() || existing?.app_secret || "";
+    const phoneId =
+      input.phoneNumberId?.trim() || existing?.phone_number_id || "";
+    const waba = input.wabaId?.trim() || existing?.waba_id || "";
+
+    const hint = access ? `****${access.slice(-4)}` : null;
+    const accessEnc = access ? encryptPortalCredentials({ value: access }) : null;
+    const verifyEnc = verify ? encryptPortalCredentials({ value: verify }) : null;
+    const appSecretEnc = appSecret
+      ? encryptPortalCredentials({ value: appSecret })
+      : null;
+
+    if (waSaveTxTestHook) {
+      await waSaveTxTestHook({ attempt, accountId: input.accountId });
+    }
+
+    await withTransaction(async (tx) => {
       await tx.sql(
         `insert into wa_credentials
           (account_id, access_token_encrypted, token_hint, webhook_verify_token_encrypted,
@@ -415,12 +438,14 @@ export async function saveWaCloudConfig(input: {
         ],
       );
     });
+  };
 
   try {
     await runSaveTx();
   } catch (e) {
     logWarn("wa.credentials.save_tx_failed", {
       account_id: input.accountId,
+      attempt,
       error: e instanceof Error ? e.message : "save_tx_failed",
     });
     // Concurrency-safe: one full atomic retry. Never rewrite legacy out-of-band
@@ -430,15 +455,22 @@ export async function saveWaCloudConfig(input: {
     } catch (retryErr) {
       logWarn("wa.credentials.save_tx_retry_failed", {
         account_id: input.accountId,
+        attempt,
         error: retryErr instanceof Error ? retryErr.message : "save_tx_retry_failed",
       });
       // Shadow repair from whatever legacy currently holds (DB truth only).
       try {
         await reconcileDefaultConnectionFromLegacy(input.accountId);
       } catch (reconErr) {
+        // L2: best-effort reconcile; log correlation only — never secrets/ciphertext.
         logWarn("wa.credentials.save_reconcile_failed", {
           account_id: input.accountId,
-          error: reconErr instanceof Error ? reconErr.message : "reconcile_failed",
+          attempt,
+          correlation: "save_tx_retry_exhausted",
+          error:
+            reconErr instanceof Error
+              ? reconErr.message.slice(0, 200)
+              : "reconcile_failed",
         });
       }
       throw retryErr;
@@ -679,6 +711,9 @@ export async function sendWhatsAppText(input: {
   body: string;
   templateName?: string | null;
   forceDemo?: boolean;
+  /** Phase 5: optional multi-connection routing */
+  connectionId?: string | null;
+  phoneNumberId?: string | null;
 }): Promise<WaSendResult> {
   await ensureSeeded();
   const normalized = toGraphRecipientId(input.toWaId);
@@ -692,16 +727,29 @@ export async function sendWhatsAppText(input: {
     };
   }
 
-  const gate = await getWaAdminGate(input.accountId);
-  if (!input.forceDemo && gate.mode === "live") {
-    const blocked = rejectLiveAdminBlock(gate);
+  const { resolveWaSendContext } = await import("@/lib/whatsapp/gateway");
+  const ctx = await resolveWaSendContext({
+    accountId: input.accountId,
+    connectionId: input.connectionId,
+    phoneNumberId: input.phoneNumberId,
+  });
+  if (!input.forceDemo && ctx.gate.mode === "live") {
+    const blocked = rejectLiveAdminBlock(ctx.gate);
     if (blocked) return blocked;
+    if (ctx.blockReason === "disconnected" || ctx.blockReason === "connection_missing") {
+      return {
+        ok: false,
+        mode: "live",
+        delivery_status: "failed",
+        error: ctx.blockReason,
+        simulated: false,
+      };
+    }
   }
-  const creds = await getWaCredentialsServerOnly(input.accountId);
   const live =
     !input.forceDemo &&
-    gate.live_outbound_allowed &&
-    Boolean(creds?.access_token && creds.phone_number_id);
+    ctx.liveOutboundAllowed &&
+    Boolean(ctx.accessToken && ctx.phoneNumberId);
 
   if (!live) {
     await sql(
@@ -725,11 +773,11 @@ export async function sendWhatsAppText(input: {
   const version = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0";
   try {
     const res = await fetch(
-      `https://graph.facebook.com/${version}/${creds!.phone_number_id}/messages`,
+      `https://graph.facebook.com/${version}/${ctx.phoneNumberId}/messages`,
       {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${creds!.access_token}`,
+          Authorization: `Bearer ${ctx.accessToken}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -992,6 +1040,8 @@ export async function sendWhatsAppTemplate(input: {
   /** Preview / log body only — not sent as free-form text. */
   bodyPreview?: string | null;
   forceDemo?: boolean;
+  connectionId?: string | null;
+  phoneNumberId?: string | null;
 }): Promise<WaSendResult> {
   await ensureSeeded();
   const normalized = toGraphRecipientId(input.toWaId);
@@ -1017,16 +1067,29 @@ export async function sendWhatsAppTemplate(input: {
     };
   }
 
-  const gate = await getWaAdminGate(input.accountId);
-  if (!input.forceDemo && gate.mode === "live") {
-    const blocked = rejectLiveAdminBlock(gate);
+  const { resolveWaSendContext } = await import("@/lib/whatsapp/gateway");
+  const ctx = await resolveWaSendContext({
+    accountId: input.accountId,
+    connectionId: input.connectionId,
+    phoneNumberId: input.phoneNumberId,
+  });
+  if (!input.forceDemo && ctx.gate.mode === "live") {
+    const blocked = rejectLiveAdminBlock(ctx.gate);
     if (blocked) return blocked;
+    if (ctx.blockReason === "disconnected" || ctx.blockReason === "connection_missing") {
+      return {
+        ok: false,
+        mode: "live",
+        delivery_status: "failed",
+        error: ctx.blockReason,
+        simulated: false,
+      };
+    }
   }
-  const creds = await getWaCredentialsServerOnly(input.accountId);
   const live =
     !input.forceDemo &&
-    gate.live_outbound_allowed &&
-    Boolean(creds?.access_token && creds.phone_number_id);
+    ctx.liveOutboundAllowed &&
+    Boolean(ctx.accessToken && ctx.phoneNumberId);
 
   if (!live) {
     await sql(
@@ -1058,11 +1121,11 @@ export async function sendWhatsAppTemplate(input: {
 
   try {
     const res = await fetch(
-      `https://graph.facebook.com/${version}/${creds!.phone_number_id}/messages`,
+      `https://graph.facebook.com/${version}/${ctx.phoneNumberId}/messages`,
       {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${creds!.access_token}`,
+          Authorization: `Bearer ${ctx.accessToken}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -1094,8 +1157,8 @@ export async function sendWhatsAppTemplate(input: {
       );
       await recordCertificationEvidence({
         accountId: input.accountId,
-        wabaId: creds?.waba_id,
-        phoneNumberId: creds?.phone_number_id,
+        wabaId: ctx.wabaId,
+        phoneNumberId: ctx.phoneNumberId,
         eventType: "outbound_template",
         source: "meta_graph",
         status: "sent",
@@ -1106,6 +1169,7 @@ export async function sendWhatsAppTemplate(input: {
         detail: {
           template_name: name,
           language,
+          connection_id: ctx.connectionId,
         },
         recordedBy: "cloud_api",
       });
@@ -1152,6 +1216,8 @@ export async function sendWhatsAppMedia(input: {
   caption?: string | null;
   fileName?: string | null;
   forceDemo?: boolean;
+  connectionId?: string | null;
+  phoneNumberId?: string | null;
 }): Promise<WaSendResult> {
   await ensureSeeded();
   const normalized = toGraphRecipientId(input.toWaId);
@@ -1165,16 +1231,29 @@ export async function sendWhatsAppMedia(input: {
     };
   }
 
-  const gate = await getWaAdminGate(input.accountId);
-  if (!input.forceDemo && gate.mode === "live") {
-    const blocked = rejectLiveAdminBlock(gate);
+  const { resolveWaSendContext } = await import("@/lib/whatsapp/gateway");
+  const ctx = await resolveWaSendContext({
+    accountId: input.accountId,
+    connectionId: input.connectionId,
+    phoneNumberId: input.phoneNumberId,
+  });
+  if (!input.forceDemo && ctx.gate.mode === "live") {
+    const blocked = rejectLiveAdminBlock(ctx.gate);
     if (blocked) return blocked;
+    if (ctx.blockReason === "disconnected" || ctx.blockReason === "connection_missing") {
+      return {
+        ok: false,
+        mode: "live",
+        delivery_status: "failed",
+        error: ctx.blockReason,
+        simulated: false,
+      };
+    }
   }
-  const creds = await getWaCredentialsServerOnly(input.accountId);
   const live =
     !input.forceDemo &&
-    gate.live_outbound_allowed &&
-    Boolean(creds?.access_token && creds.phone_number_id);
+    ctx.liveOutboundAllowed &&
+    Boolean(ctx.accessToken && ctx.phoneNumberId);
 
   const mime =
     (input.attachmentType || "").toLowerCase() ||
@@ -1226,10 +1305,10 @@ export async function sendWhatsAppMedia(input: {
     );
 
     const uploadRes = await fetch(
-      `https://graph.facebook.com/${version}/${creds!.phone_number_id}/media`,
+      `https://graph.facebook.com/${version}/${ctx.phoneNumberId}/media`,
       {
         method: "POST",
-        headers: { Authorization: `Bearer ${creds!.access_token}` },
+        headers: { Authorization: `Bearer ${ctx.accessToken}` },
         body: form,
         signal: AbortSignal.timeout(60_000),
       },
@@ -1267,11 +1346,11 @@ export async function sendWhatsAppMedia(input: {
         };
 
     const res = await fetch(
-      `https://graph.facebook.com/${version}/${creds!.phone_number_id}/messages`,
+      `https://graph.facebook.com/${version}/${ctx.phoneNumberId}/messages`,
       {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${creds!.access_token}`,
+          Authorization: `Bearer ${ctx.accessToken}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify(payload),

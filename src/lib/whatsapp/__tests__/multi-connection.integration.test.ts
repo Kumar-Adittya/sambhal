@@ -7,6 +7,7 @@ import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import {
   saveWaCloudConfig,
   getWaCredentialsServerOnly,
+  __setWaSaveTxTestHook,
 } from "@/lib/whatsapp/cloud-api";
 import { adminTenantConnectionAction } from "@/lib/whatsapp/platform-meta";
 import {
@@ -426,13 +427,14 @@ describe("whatsapp multi-connection schema (phase 4)", () => {
   });
 
   it("033 oauth composite FK creation is idempotent", async () => {
-    // Re-running the guarded DO block must not throw.
+    // Re-running the guarded DO block (scoped by conrelid) must not throw.
     await sql(`
       do $$
       begin
         if not exists (
           select 1 from pg_constraint
           where conname = 'whatsapp_oauth_states_connection_account_fkey'
+            and conrelid = 'whatsapp_oauth_states'::regclass
         ) then
           alter table whatsapp_oauth_states
             add constraint whatsapp_oauth_states_connection_account_fkey
@@ -444,9 +446,50 @@ describe("whatsapp multi-connection schema (phase 4)", () => {
     `);
     const row = await sqlOne<{ c: number }>(
       `select count(*)::int as c from pg_constraint
-       where conname = 'whatsapp_oauth_states_connection_account_fkey'`,
+       where conname = 'whatsapp_oauth_states_connection_account_fkey'
+         and conrelid = 'whatsapp_oauth_states'::regclass`,
     );
     assert.equal(row?.c, 1);
+  });
+
+  it("blank-field save retry preserves concurrent token T2 (Phase 4.2.1 M1)", async () => {
+    await saveWaCloudConfig({
+      accountId,
+      accessToken: "p421_token_T1_aaaa",
+      phoneNumberId: "pnid_p421_retry",
+      wabaId: "waba_p421_retry",
+      webhookVerifyToken: "verify_T1",
+      mode: "live",
+    });
+
+    __setWaSaveTxTestHook(async ({ attempt }) => {
+      if (attempt === 1) {
+        __setWaSaveTxTestHook(null);
+        await saveWaCloudConfig({
+          accountId,
+          accessToken: "p421_token_T2_bbbb",
+          phoneNumberId: "pnid_p421_retry",
+          wabaId: "waba_p421_retry",
+          mode: "live",
+        });
+        throw new Error("forced_tx_retry");
+      }
+    });
+
+    try {
+      await saveWaCloudConfig({
+        accountId,
+        webhookVerifyToken: "verify_only_update",
+        mode: "live",
+      });
+    } finally {
+      __setWaSaveTxTestHook(null);
+    }
+
+    const legacy = await getWaCredentialsServerOnly(accountId);
+    assert.equal(legacy?.access_token, "p421_token_T2_bbbb");
+    assert.equal(legacy?.webhook_verify_token, "verify_only_update");
+    assert.notEqual(legacy?.access_token, "p421_token_T1_aaaa");
   });
 
   it("repairs orphan phone/credential rows via ensureWaMultiConnectionBackfill", async () => {

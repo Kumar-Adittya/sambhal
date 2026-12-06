@@ -6,14 +6,28 @@ import { getWaCredentialsServerOnly } from "@/lib/whatsapp/cloud-api";
 import type { WaTemplateComponent } from "@/lib/whatsapp/cloud-api";
 import { logInfo, logWarn } from "@/lib/observability/logger";
 
-export type MetaTemplateStatus = "approved" | "pending" | "rejected" | "draft";
+export type MetaTemplateStatus =
+  | "approved"
+  | "pending"
+  | "rejected"
+  | "paused"
+  | "disabled"
+  | "draft";
 
-function mapMetaStatus(raw: string | undefined): string {
+/** Map Meta Graph status → local catalog status. Never fabricates approval. */
+export function mapMetaStatus(raw: string | undefined): string {
   const s = (raw || "").toLowerCase();
   if (s === "approved" || s === "active") return "approved";
-  if (s === "rejected" || s === "disabled") return "rejected";
+  if (s === "paused") return "paused";
+  if (s === "disabled") return "disabled";
+  if (s === "rejected") return "rejected";
   if (s === "pending" || s === "in_appeal" || s === "pending_deletion") return "pending";
   return "pending";
+}
+
+/** Templates that may be dispatched via Graph template send. */
+export function isWaTemplateSendable(status: string | null | undefined): boolean {
+  return (status || "").toLowerCase() === "approved";
 }
 
 function bodyPreviewFromComponents(components: unknown): string {
@@ -246,18 +260,44 @@ export function planWhatsAppTemplateSend(input: {
   };
 }
 
-export async function syncWaTemplates(accountId: string): Promise<{
+export async function syncWaTemplates(
+  accountId: string,
+  opts?: { connectionId?: string | null },
+): Promise<{
   ok: boolean;
   synced: number;
   error?: string;
 }> {
   await ensureSeeded();
-  const creds = await getWaCredentialsServerOnly(accountId);
-  const wabaId = creds?.waba_id?.trim();
-  const token = creds?.access_token?.trim();
-  if (!wabaId || !token) {
-    return { ok: false, synced: 0, error: "waba_or_token_missing" };
+  const { resolveWaSendContext } = await import("@/lib/whatsapp/gateway");
+  const ctx = await resolveWaSendContext({
+    accountId,
+    connectionId: opts?.connectionId,
+  });
+  if (ctx.blockReason === "suspended_by_admin" || ctx.blockReason === "reauth_required") {
+    return { ok: false, synced: 0, error: ctx.blockReason };
   }
+  const wabaId = ctx.wabaId?.trim();
+  const token = ctx.accessToken?.trim();
+  if (!wabaId || !token) {
+    // Legacy fallback for tenants without multi-connection rows yet.
+    const creds = await getWaCredentialsServerOnly(accountId);
+    const legacyWaba = creds?.waba_id?.trim();
+    const legacyToken = creds?.access_token?.trim();
+    if (!legacyWaba || !legacyToken) {
+      return { ok: false, synced: 0, error: "waba_or_token_missing" };
+    }
+    return syncWaTemplatesWithCreds(accountId, legacyWaba, legacyToken, ctx.connectionId);
+  }
+  return syncWaTemplatesWithCreds(accountId, wabaId, token, ctx.connectionId);
+}
+
+async function syncWaTemplatesWithCreds(
+  accountId: string,
+  wabaId: string,
+  token: string,
+  connectionId: string | null,
+): Promise<{ ok: boolean; synced: number; error?: string }> {
 
   const version = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0";
   let synced = 0;
@@ -304,8 +344,8 @@ export async function syncWaTemplates(accountId: string): Promise<{
         await sql(
           `insert into wa_message_templates
              (account_id, name, language, category, status, body_preview, variables,
-              meta_template_id, components, rejected_reason, synced_at, updated_at)
-           values ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9::jsonb,$10,now(),now())
+              meta_template_id, components, rejected_reason, connection_id, synced_at, updated_at)
+           values ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9::jsonb,$10,$11::uuid,now(),now())
            on conflict (account_id, name, language) do update set
              category = excluded.category,
              status = excluded.status,
@@ -314,6 +354,7 @@ export async function syncWaTemplates(accountId: string): Promise<{
              meta_template_id = excluded.meta_template_id,
              components = excluded.components,
              rejected_reason = excluded.rejected_reason,
+             connection_id = coalesce(excluded.connection_id, wa_message_templates.connection_id),
              synced_at = now(),
              updated_at = now()`,
           [
@@ -327,6 +368,7 @@ export async function syncWaTemplates(accountId: string): Promise<{
             row.id || null,
             JSON.stringify(components),
             row.rejected_reason || null,
+            connectionId,
           ],
         );
         synced += 1;
@@ -402,4 +444,204 @@ export async function getTemplatesSyncedAt(accountId: string) {
     [accountId],
   );
   return row?.templates_synced_at ?? null;
+}
+
+export type CampaignWaTemplateResolution =
+  | {
+      ok: true;
+      name: string;
+      language: string;
+      status: string;
+      components: unknown;
+      bodyPreview: string | null;
+      connectionId: string | null;
+      phoneNumberId: string | null;
+    }
+  | {
+      ok: false;
+      error:
+        | "meta_template_not_mapped"
+        | "meta_template_not_found"
+        | "meta_template_not_approved"
+        | "meta_template_rejected"
+        | "meta_template_paused"
+        | "meta_template_disabled";
+      status?: string;
+    };
+
+/**
+ * Resolve a marketing campaign to an approved Meta template from wa_message_templates.
+ * Prefers explicit campaign meta_* columns, then campaign_message_templates mapping.
+ * Never fabricates approval status.
+ */
+export async function resolveCampaignWaTemplate(input: {
+  accountId: string;
+  campaignId: string;
+}): Promise<CampaignWaTemplateResolution> {
+  await ensureSeeded();
+  const campaign = await sqlOne<{
+    template_id: string | null;
+    meta_template_name: string | null;
+    meta_template_language: string | null;
+    wa_connection_id: string | null;
+    wa_phone_number_id: string | null;
+  }>(
+    `select template_id, meta_template_name, meta_template_language,
+            wa_connection_id, wa_phone_number_id
+     from marketing_campaigns where id=$1 and account_id=$2`,
+    [input.campaignId, input.accountId],
+  );
+  if (!campaign) {
+    return { ok: false, error: "meta_template_not_mapped" };
+  }
+
+  let name = campaign.meta_template_name?.trim() || "";
+  let language = (campaign.meta_template_language || "en").trim() || "en";
+  let connectionId = campaign.wa_connection_id;
+  const phoneNumberId = campaign.wa_phone_number_id;
+
+  if (!name && campaign.template_id) {
+    const cmt = await sqlOne<{
+      meta_template_name: string | null;
+      meta_template_language: string | null;
+      wa_connection_id: string | null;
+      name: string | null;
+    }>(
+      `select meta_template_name, meta_template_language, wa_connection_id, name
+       from campaign_message_templates
+       where id=$1 and account_id=$2 and active=true`,
+      [campaign.template_id, input.accountId],
+    );
+    name = cmt?.meta_template_name?.trim() || "";
+    language = (cmt?.meta_template_language || language).trim() || "en";
+    connectionId = connectionId || cmt?.wa_connection_id || null;
+    // Legacy bridge: if internal template name matches a synced Meta name, allow it.
+    if (!name && cmt?.name?.trim()) {
+      name = cmt.name.trim();
+    }
+  }
+
+  if (!name) {
+    return { ok: false, error: "meta_template_not_mapped" };
+  }
+
+  const tpl = await sqlOne<{
+    name: string;
+    language: string;
+    status: string;
+    components: unknown;
+    body_preview: string | null;
+    connection_id: string | null;
+  }>(
+    `select name, language, status, components, body_preview, connection_id
+     from wa_message_templates
+     where account_id=$1 and name=$2 and language=$3
+     limit 1`,
+    [input.accountId, name, language],
+  );
+
+  if (!tpl) {
+    // Try any language for this name if exact language miss.
+    const anyLang = await sqlOne<{
+      name: string;
+      language: string;
+      status: string;
+      components: unknown;
+      body_preview: string | null;
+      connection_id: string | null;
+    }>(
+      `select name, language, status, components, body_preview, connection_id
+       from wa_message_templates
+       where account_id=$1 and name=$2
+       order by case when status='approved' then 0 else 1 end, updated_at desc
+       limit 1`,
+      [input.accountId, name],
+    );
+    if (!anyLang) {
+      return { ok: false, error: "meta_template_not_found" };
+    }
+    return finalizeCampaignTemplate(anyLang, connectionId, phoneNumberId);
+  }
+
+  return finalizeCampaignTemplate(tpl, connectionId, phoneNumberId);
+}
+
+function finalizeCampaignTemplate(
+  tpl: {
+    name: string;
+    language: string;
+    status: string;
+    components: unknown;
+    body_preview: string | null;
+    connection_id: string | null;
+  },
+  connectionId: string | null,
+  phoneNumberId: string | null,
+): CampaignWaTemplateResolution {
+  const status = (tpl.status || "").toLowerCase();
+  if (status === "rejected") {
+    return { ok: false, error: "meta_template_rejected", status };
+  }
+  if (status === "paused") {
+    return { ok: false, error: "meta_template_paused", status };
+  }
+  if (status === "disabled") {
+    return { ok: false, error: "meta_template_disabled", status };
+  }
+  if (!isWaTemplateSendable(status)) {
+    return { ok: false, error: "meta_template_not_approved", status };
+  }
+  return {
+    ok: true,
+    name: tpl.name,
+    language: tpl.language,
+    status: tpl.status,
+    components: tpl.components,
+    bodyPreview: tpl.body_preview,
+    connectionId: connectionId || tpl.connection_id || null,
+    phoneNumberId,
+  };
+}
+
+/** List tenant Meta templates (no secrets). */
+export async function listWaMessageTemplates(accountId: string, opts?: {
+  status?: string;
+  limit?: number;
+}) {
+  await ensureSeeded();
+  const limit = Math.min(200, Math.max(1, opts?.limit ?? 100));
+  if (opts?.status) {
+    return sql<{
+      id: string;
+      name: string;
+      language: string;
+      category: string | null;
+      status: string;
+      body_preview: string | null;
+      synced_at: string | null;
+    }>(
+      `select id, name, language, category, status, body_preview, synced_at::text
+       from wa_message_templates
+       where account_id=$1 and status=$2
+       order by name, language
+       limit $3`,
+      [accountId, opts.status, limit],
+    );
+  }
+  return sql<{
+    id: string;
+    name: string;
+    language: string;
+    category: string | null;
+    status: string;
+    body_preview: string | null;
+    synced_at: string | null;
+  }>(
+    `select id, name, language, category, status, body_preview, synced_at::text
+     from wa_message_templates
+     where account_id=$1
+     order by name, language
+     limit $2`,
+    [accountId, limit],
+  );
 }

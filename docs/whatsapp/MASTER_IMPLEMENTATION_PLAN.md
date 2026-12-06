@@ -136,7 +136,7 @@ Tenant UX: Settings → Integrations → WhatsApp → **Connect with Meta** → 
 
 **Regression risks:** Broken webhook mapping during dual-read; duplicate phone conflicts on backfill.
 
-### Phase 5 — Central WhatsApp gateway
+### Phase 5 — Central WhatsApp gateway (`complete` in combined 4.2.1–9 release)
 
 **Goal:** All modules resolve connection + phone + credentials through one API.
 

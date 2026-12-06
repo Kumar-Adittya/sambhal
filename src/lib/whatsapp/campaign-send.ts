@@ -2,16 +2,23 @@ import { hasPromotionalChannelConsent } from "@/lib/communications/consent";
 import { channelEnabled } from "@/lib/communications/env";
 import { stagingMaxBatch, stagingRecipientBlocked } from "@/lib/communications/staging-controls";
 import { getActivePrice } from "@/lib/communications/pricing";
-import { quoteUsage } from "@/lib/communications/sms";
+import { isWithinQuietHours, quoteUsage } from "@/lib/communications/sms";
 import { releaseWallet, reserveWallet } from "@/lib/communications/wallet";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
-import { isWaOptedOut, sendWhatsAppText } from "@/lib/whatsapp/cloud-api";
+import { isWaOptedOut, sendWhatsAppTemplate } from "@/lib/whatsapp/cloud-api";
+import {
+  planWhatsAppTemplateSend,
+  resolveCampaignWaTemplate,
+} from "@/lib/whatsapp/templates";
 
 const DEFAULT_RATE_PER_MINUTE = 20;
 
 /**
  * Process queued WhatsApp campaign audience rows with explicit channel consent,
- * wallet reservation, opt-out, rate limiting, and honest delivery statuses.
+ * wallet reservation, opt-out, quiet hours, rate limiting, and honest delivery statuses.
+ *
+ * Phase 7: dispatches approved Meta templates only via sendWhatsAppTemplate.
+ * Never falls back to free-form text after template validation or dispatch failure.
  * Simulated Meta demos are not deliveries.
  */
 export async function processWhatsAppCampaignQueue(input: {
@@ -98,6 +105,12 @@ export async function processWhatsAppCampaignQueue(input: {
   let demo = 0;
   let blocked = 0;
 
+  // Cache template resolution per campaign within this batch.
+  const templateCache = new Map<
+    string,
+    Awaited<ReturnType<typeof resolveCampaignWaTemplate>>
+  >();
+
   for (const row of rows) {
     const campaign = await sqlOne<{
       id: string;
@@ -105,11 +118,12 @@ export async function processWhatsAppCampaignQueue(input: {
       skip_no_consent: boolean;
       account_id: string;
       status: string;
+      options: Record<string, unknown> | null;
     }>(`select * from marketing_campaigns where id=$1 and account_id=$2`, [
       row.campaign_id,
       input.accountId,
     ]);
-    if (!campaign?.message_body || !row.phone) {
+    if (!campaign || !row.phone) {
       await sql(
         `update campaign_audience set status='failed', skip_reason='missing_phone_or_body'
          where id=$1 and account_id=$2`,
@@ -118,6 +132,22 @@ export async function processWhatsAppCampaignQueue(input: {
       failed += 1;
       continue;
     }
+
+    const quiet = campaign.options?.quiet_hours as
+      | { start?: string; end?: string; timeZone?: string }
+      | undefined;
+    if (quiet?.start && quiet?.end) {
+      const inside = isWithinQuietHours(new Date(), {
+        start: quiet.start,
+        end: quiet.end,
+        timeZone: quiet.timeZone || "Asia/Kolkata",
+      });
+      if (inside) {
+        blocked += 1;
+        break;
+      }
+    }
+
     const stagingBlock = stagingRecipientBlocked({
       channel: "whatsapp",
       phone: row.phone,
@@ -183,6 +213,41 @@ export async function processWhatsAppCampaignQueue(input: {
       continue;
     }
 
+    let resolved = templateCache.get(row.campaign_id);
+    if (!resolved) {
+      resolved = await resolveCampaignWaTemplate({
+        accountId: input.accountId,
+        campaignId: row.campaign_id,
+      });
+      templateCache.set(row.campaign_id, resolved);
+    }
+    if (!resolved.ok) {
+      await sql(
+        `update campaign_audience set status='failed', skip_reason=$3
+         where id=$1 and account_id=$2`,
+        [row.id, input.accountId, resolved.error.slice(0, 120)],
+      );
+      failed += 1;
+      continue;
+    }
+
+    const plan = planWhatsAppTemplateSend({
+      components: resolved.components,
+      bodyParams: [row.name || "there"],
+      customerName: row.name,
+      templateName: resolved.name,
+    });
+    if (!plan.ok) {
+      // Never fall back to free-form text.
+      await sql(
+        `update campaign_audience set status='failed', skip_reason=$3
+         where id=$1 and account_id=$2`,
+        [row.id, input.accountId, (plan.code || plan.error || "template_plan_failed").slice(0, 120)],
+      );
+      failed += 1;
+      continue;
+    }
+
     if (!price) {
       await sql(
         `update campaign_audience set status='failed', skip_reason='pricing_not_configured'
@@ -243,11 +308,15 @@ export async function processWhatsAppCampaignQueue(input: {
       message.id,
     ]);
 
-    const body = campaign.message_body.replace(/\{\{name\}\}/gi, row.name || "there");
-    const result = await sendWhatsAppText({
+    const result = await sendWhatsAppTemplate({
       accountId: input.accountId,
       toWaId: waId,
-      body,
+      templateName: resolved.name,
+      languageCode: resolved.language,
+      components: plan.components,
+      bodyPreview: resolved.bodyPreview || campaign.message_body,
+      connectionId: resolved.connectionId,
+      phoneNumberId: resolved.phoneNumberId,
     });
 
     if (!result.ok) {
@@ -315,6 +384,8 @@ export async function processWhatsAppCampaignQueue(input: {
             delivery: "simulated",
             billing: "not_billable",
             provider_message_id: providerMessageId,
+            template_name: resolved.name,
+            template_language: resolved.language,
           }),
         ],
       );
@@ -360,6 +431,8 @@ export async function processWhatsAppCampaignQueue(input: {
             delivery: "accepted",
             billing: "settled",
             provider_message_id: providerMessageId,
+            template_name: resolved.name,
+            template_language: resolved.language,
           }),
         ],
       );

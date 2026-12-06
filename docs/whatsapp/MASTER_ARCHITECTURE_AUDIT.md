@@ -22,10 +22,10 @@ It is **not yet** a complete self-service Tech Provider platform:
 | Manual per-tenant Cloud API credentials | Implemented |
 | Embedded Signup shell (start/complete + FB.login) | Partial scaffold |
 | Automatic WABA / phone discovery from Meta session | Missing |
-| Multi-WABA / multi-phone per tenant | Blocked by schema |
-| Super Admin central Meta platform console | Partial (health only) |
-| Campaign outbound as Meta templates | **Gap / production blocker** |
-| Tenant isolation on webhook routing | Implemented (phone/WABA map) |
+| Multi-WABA / multi-phone per tenant | Schema + gateway implemented (Phase 4–5); ops UX still thin |
+| Super Admin central Meta platform console | Implemented (Phase 1) |
+| Campaign outbound as Meta templates | Implemented (Phase 7) — requires mapped approved `wa_message_templates` |
+| Tenant isolation on webhook routing | Gateway + legacy fallback; ledger dedup (Phase 9) |
 | Meta App Review / Tech Provider approval | External — not code |
 
 **Principle for all later phases:** extend and improve existing modules; do not rebuild Inbox, Bot, Campaigns, Wallet, or Cloud API from scratch.
@@ -55,7 +55,9 @@ It is **not yet** a complete self-service Tech Provider platform:
 | `inbound.ts` | Inbound conversation upsert, bot trigger, status helpers |
 | `bot.ts` | Auto-reply (OpenAI or heuristic) via text send |
 | `handover.ts` | Human takeover / control mode |
-| `campaign-send.ts` | WA campaign queue: consent, opt-out, wallet, **text send only** |
+| `campaign-send.ts` | WA campaign queue: consent, opt-out, quiet hours, wallet, **approved Meta template send** |
+| `gateway.ts` | Multi-connection resolve for outbound + inbound (Phase 5) |
+| `webhook-events.ts` | Webhook ledger dedup / retry / dead-letter (Phase 9) |
 | `staging-readiness.ts` | Configuration Ready / Connection Verified / Live Certified separation |
 | `certification-evidence.ts` | Evidence ledger; refuses fabricated live claims |
 | `meta-connectivity.ts` | Graph probes |

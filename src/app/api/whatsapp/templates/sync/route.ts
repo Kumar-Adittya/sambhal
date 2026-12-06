@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireFeature } from "@/lib/billing/feature-governance";
 import { getApiDealerContext } from "@/lib/session";
-import { syncWaTemplates, getTemplatesSyncedAt } from "@/lib/whatsapp/templates";
+import {
+  syncWaTemplates,
+  getTemplatesSyncedAt,
+  listWaMessageTemplates,
+} from "@/lib/whatsapp/templates";
 import { logError } from "@/lib/observability/logger";
 
 export const dynamic = "force-dynamic";
@@ -38,11 +42,18 @@ export async function POST() {
   }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const ctx = await getApiDealerContext();
   if (!ctx.ok) return ctx.response;
+  const url = new URL(request.url);
+  const status = url.searchParams.get("status") || undefined;
+  const templates = await listWaMessageTemplates(ctx.account.id, {
+    status: status || undefined,
+    limit: 200,
+  });
   return NextResponse.json({
     ok: true,
     templates_synced_at: await getTemplatesSyncedAt(ctx.account.id),
+    templates,
   });
 }

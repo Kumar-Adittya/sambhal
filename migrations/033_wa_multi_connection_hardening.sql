@@ -20,11 +20,13 @@ where s.connection_id is not null
   );
 
 -- Idempotent: safe if constraint already exists (re-run / repair).
+-- Scope by conrelid so a same-named constraint on another table cannot skip this FK.
 do $$
 begin
   if not exists (
     select 1 from pg_constraint
     where conname = 'whatsapp_oauth_states_connection_account_fkey'
+      and conrelid = 'whatsapp_oauth_states'::regclass
   ) then
     alter table whatsapp_oauth_states
       add constraint whatsapp_oauth_states_connection_account_fkey

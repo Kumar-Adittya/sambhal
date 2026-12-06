@@ -112,6 +112,10 @@ export default async function WhatsAppSetupPage() {
                 open conversations
               </Link>
               {" · "}
+              <Link href="/portal/whatsapp/bot" className="text-[var(--primary)] underline">
+                Bot Builder
+              </Link>
+              {" · "}
               <Link href="/portal/settings" className="text-[var(--primary)] underline">
                 settings
               </Link>

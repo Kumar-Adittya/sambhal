@@ -34,12 +34,13 @@
 | 1b | Phase 1 security hardening | `complete` | Durable admin suspension; remove runtime DDL; unify diagnostics; env-first prod precedence; reauth enforcement; soft/hard disconnect | `migrations/031_*`, `platform-meta.ts`, `cloud-api.ts`, staging-readiness, admin/portal UI | hardening + whatsapp/comms/inbox | See §Phase 1 hardening | Phase 1 **closed**; push/deploy NOT authorized | — | `896ad48` |
 | 2 | Tenant self-service WhatsApp integration | `complete` | Connect with Meta primary UX; sessionInfo capture; Advanced/Support manual; settings integrations route; lifecycle states | `onboarding-state.ts`, `wa-onboarding-form.tsx`, `/portal/settings/integrations/whatsapp` | onboarding-state + whatsapp suite | See §Phase 2 | **CLOSED (ACCEPT)** | — | `510bd1e` |
 | 3 | ES backend security (narrow) | `complete` | **Security milestone only:** Graph verify + discovery; reject spoofed IDs; ES rate limit + feature gate; expires_in; non-clobber save. See §Phase 3. | `embedded-signup.ts`, start/complete routes | embedded-signup.integration + whatsapp suite | See §Phase 3 | Local commit only; push/deploy NOT authorized | B2 closed | `8f66199` |
-| 4 | Multi-connection DB | `complete` | Additive connections/phones/credentials/audit/webhook events; backfill; dual-write; legacy readers unchanged | `migrations/032_*`, `multi-connection.ts`, dual-write in cloud-api/platform-meta | multi-connection.integration | See §Phase 4 | Local commit only; push/deploy NOT authorized | B3 schema ready (runtime 1:1 until Phase 5) | `9a96f00` |
-| 5 | Central gateway | `blocked_on_phase0_review` | Connection/phone resolution for all sends | `cloud-api.ts` + call sites | Isolation tests | — | — | Phase 4 preferred | — |
-| 6 | Template management | `blocked_on_phase0_review` | Sync + campaign bridge + statuses | `templates.ts`, campaigns | Template plan tests | — | — | — | — |
-| 7 | Campaign template dispatch | `blocked_on_phase0_review` | `sendWhatsAppTemplate` for campaigns; no text fallback | `campaign-send.ts` | Communications + WA | — | Meta policy gap today | — | — |
-| 8 | Inbox & Bot Builder | `blocked_on_phase0_review` | Line routing; bot portal UI | inbox + bot UI | Inbox functional | — | No bot UI today | — | — |
-| 9 | Webhook & security | `blocked_on_phase0_review` | Event ledger; inbox feature gate; fail-closed | webhook route | Signature / isolation | — | — | — | — |
+| 4 | Multi-connection DB | `complete` | Additive connections/phones/credentials/audit/webhook events; backfill; dual-write; legacy readers unchanged | `migrations/032_*`, `multi-connection.ts`, dual-write in cloud-api/platform-meta | multi-connection.integration | See §Phase 4 | Local commit only; push/deploy NOT authorized | B3 schema ready (runtime cutover in Phase 5) | `9a96f00` |
+| 4.2.1 | Dual-write reliability follow-up | `complete` | M1 in-TX credential re-read; L1 conrelid FK guard; L2 reconcile logging | `cloud-api.ts`, `033_*` | multi-connection M1 test | See §Phase 4.2.1–9 | Local only; push/deploy NOT authorized | — | _(this release)_ |
+| 5 | Central gateway | `complete` | Connection/phone/credential resolution for sends + inbound | `gateway.ts`, `cloud-api.ts` send paths | gateway-phase5-9 | See §Phase 4.2.1–9 | Local only; push/deploy NOT authorized | B3 runtime closed | _(this release)_ |
+| 6 | Template management | `complete` | Sync + paused/disabled statuses + campaign Meta bridge; no fabricated approval | `templates.ts`, migration 034, templates API | gateway-phase5-9 + WA suite | See §Phase 4.2.1–9 | Local only | — | _(this release)_ |
+| 7 | Campaign template dispatch | `complete` | `sendWhatsAppTemplate` only; quiet hours; no text fallback | `campaign-send.ts` | communications + gateway-phase5-9 | See §Phase 4.2.1–9 | Local only; B1 closed in code | — | _(this release)_ |
+| 8 | Inbox & Bot Builder | `complete` | Line binding on conversations; bot portal UI; gateway-routed bot replies | `inbound.ts`, `/portal/whatsapp/bot`, webhook | gateway-phase5-9 + inbox | See §Phase 4.2.1–9 | Local only | — | _(this release)_ |
+| 9 | Webhook & security | `complete` | Event ledger dedup/retry/DLQ; gateway inbound resolve; signature fail-closed | `webhook-events.ts`, webhook route, migration 034 | gateway-phase5-9 | See §Phase 4.2.1–9 | Local only | — | _(this release)_ |
 | 10 | Billing & pricing | `blocked_on_phase0_review` | Accurate template category; wallet rules | wallet / pricing / campaign-send | Wallet tests | — | — | — | — |
 | 11 | Admin & tenant UX nav | `blocked_on_phase0_review` | Full nav surfaces | layouts/nav | Manual QA | — | — | — | — |
 | 12 | Testing & non-regression | `blocked_on_phase0_review` | Full suites green without weakening | `__tests__/**` | All listed scripts | — | — | — | — |
@@ -79,9 +80,9 @@
 
 | ID | Blocker | Type | Notes |
 |----|---------|------|-------|
-| B1 | Campaign sends text while priced as template | Code | Phase 7 |
+| B1 | Campaign sends text while priced as template | Code | **Closed in Phase 7** (`sendWhatsAppTemplate` only) |
 | B2 | ES trusts client WABA/phone IDs | Code/Security | **Closed in Phase 3** (Graph verify/discover) |
-| B3 | One connection per tenant schema | Code | **Schema closed in Phase 4**; runtime gateway cutover = Phase 5 |
+| B3 | One connection per tenant schema | Code | **Schema closed in Phase 4**; **runtime gateway closed in Phase 5** |
 | B4 | No Super Admin Meta config console | Code | Phase 1 (`10709b7`) — closed; hardening follow-up in Phase 1b |
 | B5 | Meta App Review / Tech Provider | External | Phase 13–14 |
 | B6 | Temporary tokens vs system user | Ops | Document; Phase 3 metadata |
@@ -122,6 +123,7 @@
 | 2026-12-06 | Phase 4 Multi-Connection DB authorized and implemented (additive schema + backfill + dual-write). Readers remain legacy until Phase 5. Phase 5–14 NOT AUTHORIZED. Push/deploy NOT AUTHORIZED. |
 | 2026-12-06 | Phase 4.1 consistency hardening: transactional dual-write, status preservation, tenant-bound OAuth FK, orphan backfill repair, recovery docs, structured logging. Phase 5–14 NOT AUTHORIZED. Push/deploy NOT AUTHORIZED. |
 | 2026-12-06 | Phase 4.2 dual-write reliability: idempotent 033 FK, fail-closed schema check, concurrency-safe TX retry (no stale legacy rewrite). Phase 5–14 NOT AUTHORIZED. Push/deploy NOT AUTHORIZED. |
+| 2026-12-06 | Combined release Phase 4.2.1–9 authorized and implemented (gateway, templates, campaign template dispatch, bot UI/routing, webhook ledger). Phase 10+ NOT AUTHORIZED. Push/deploy/production migrations NOT AUTHORIZED. |
 
 ---
 
@@ -304,7 +306,7 @@ Before any environment that runs Phase 1 hardening code against Postgres:
 3. `wa_connection_credentials`, `wa_phone_numbers`, `wa_connections`
 4. Legacy tables remain intact — no data loss for live traffic
 
-**Webhook ledger limitation (M4 / Phase 9):** `wa_webhook_events` exists for future durable ingest but has **no UNIQUE dedup**, **no webhook route writes**, and **must not** be treated as an event source of truth yet.
+**Webhook ledger (Phase 9 — implemented):** `wa_webhook_events` now has unique `provider_event_id` (partial), retry/`dead_letter` statuses, and is written by `/api/webhooks/whatsapp`. Raw secrets are never logged.
 
 ### Test evidence (Phase 4 / 4.1)
 
@@ -314,11 +316,27 @@ Before any environment that runs Phase 1 hardening code against Postgres:
 | `npm run lint` | 0 | PASS |
 | `npm run test:whatsapp` | 0 | **88 pass / 0 fail / 88** (Phase 4–4.2 reliability tests) |
 
+### Test evidence (Phase 4.2.1–9 combined release)
+
+| Command | Exit | Summary |
+|---------|------|---------|
+| `npx tsc --noEmit` | 0 | PASS |
+| `npm run lint` | 0 | PASS |
+| `npm run test:whatsapp` | 0 | **97 pass / 0 fail / 97** |
+| `npm run test:communications` | 0 | **41 pass / 0 fail / 41** |
+
+**Migrations to apply before relying on new features (not executed in prod by this release):**
+1. `030`–`033` (prior)
+2. **`034_wa_gateway_templates_webhooks.sql`** (+ Prisma mirror `20261206230000_wa_gateway_templates_webhooks`)
+
+**Rollback/recovery (034 additive):** drop new columns/indexes on campaigns/conversations/templates; truncate or drop new webhook unique index only if abandoning Phase 9 ledger; legacy `account_wa` / `wa_credentials` remain intact.
+
 ### Authorization gate (post-implement)
 
 ```
-Phase 4 / 4.1: COMPLETE (local) — awaiting ACCEPT
+Phase 4.2.1–9: COMPLETE (local) — awaiting stakeholder review
 Push: NOT AUTHORIZED
 Deployment: NOT PERFORMED
-Phase 5–14: NOT AUTHORIZED
+Production migrations: NOT EXECUTED
+Phase 10–14: NOT AUTHORIZED
 ```
