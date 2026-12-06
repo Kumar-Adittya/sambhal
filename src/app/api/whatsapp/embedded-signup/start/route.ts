@@ -13,15 +13,22 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   await ensureSeeded();
-  const limited = enforceRateLimit(
+  const limitedIp = enforceRateLimit(
     request,
     "dealer_api",
     `wa-es-start:${clientIp(request)}`,
   );
-  if (limited) return limited;
+  if (limitedIp) return limitedIp;
 
   const ctx = await getApiDealerContext();
   if (!ctx.ok) return ctx.response;
+
+  const limitedAcct = enforceRateLimit(
+    request,
+    "dealer_api",
+    `wa-es-start:acct:${ctx.account.id}`,
+  );
+  if (limitedAcct) return limitedAcct;
 
   const gate = await requireFeature(ctx.account.id, "whatsapp_inbox");
   if (!gate.allowed) {

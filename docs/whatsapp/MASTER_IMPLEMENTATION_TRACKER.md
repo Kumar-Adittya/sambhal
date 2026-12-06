@@ -118,6 +118,7 @@
 | 2026-12-06 | Phase 2 Tenant Self-Service UI authorized and implemented; Phase 3+ still NOT AUTHORIZED; push/deploy still NOT AUTHORIZED |
 | 2026-12-06 | Phase 2 **CLOSED (ACCEPT)**. Phase 3 prepared as **narrow backend security milestone** only; implementation NOT AUTHORIZED until explicit go-ahead. Push/deploy still NOT AUTHORIZED. |
 | 2026-12-06 | Phase 3 Embedded Signup **security** authorized and implemented (P3-S1–S7). Phase 4–14 still NOT AUTHORIZED. Push/deploy still NOT AUTHORIZED. |
+| 2026-12-06 | Phase 3 follow-up maintenance: close review M1/M2 + L1–L3 (discovery error propagation, account rate buckets, Graph display preference, asset_ambiguous, negative tests). No schema change. Phase 4 still NOT AUTHORIZED. Push/deploy still NOT AUTHORIZED. |
 
 ---
 

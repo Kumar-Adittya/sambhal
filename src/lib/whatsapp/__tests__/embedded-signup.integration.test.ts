@@ -7,6 +7,7 @@ import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import {
   consumeWhatsAppOAuthState,
   createWhatsAppOAuthState,
+  discoverWhatsAppAssetsWithToken,
   exchangeEmbeddedSignupCode,
   resolveVerifiedWhatsAppAssets,
 } from "@/lib/whatsapp/embedded-signup";
@@ -14,6 +15,8 @@ import {
   getWaCredentialsServerOnly,
   saveWaCloudConfig,
 } from "@/lib/whatsapp/cloud-api";
+import { enforceRateLimit } from "@/lib/security/enforce-rate-limit";
+import { resetRateLimitBuckets } from "@/lib/security/rate-limit";
 
 const ENV_KEYS = [
   "META_APP_ID",
@@ -243,10 +246,11 @@ describe("whatsapp embedded signup security (phase 3)", () => {
     assert.equal(after?.phone_number_id, "phone_discovered");
   });
 
-  it("accepts verified client-claimed IDs that match Graph", async () => {
+  it("accepts verified client-claimed IDs and prefers Graph display number", async () => {
     const graphGet = mockGraph({
       wabaId: "waba_claim",
       phoneId: "phone_claim",
+      display: "+91 90000 11111",
     });
     const result = await exchangeEmbeddedSignupCode({
       accountId,
@@ -268,9 +272,20 @@ describe("whatsapp embedded signup security (phase 3)", () => {
     assert.equal(result.asset_source, "claimed_verified");
     assert.equal(result.waba_id, "waba_claim");
     assert.equal(result.phone_number_id, "phone_claim");
+    assert.equal(result.display_number, "+91 90000 11111");
   });
 
-  it("rejects exchange when claimed IDs fail Graph ownership", async () => {
+  it("rejects exchange when claimed IDs fail Graph ownership without overwriting credentials", async () => {
+    await saveWaCloudConfig({
+      accountId,
+      accessToken: "keep_on_failed_verify_xxxx",
+      phoneNumberId: "phone_keep",
+      wabaId: "waba_keep",
+      appSecret: "keep_secret_on_fail",
+      mode: "live",
+    });
+    const before = await getWaCredentialsServerOnly(accountId);
+
     const graphGet = mockGraph({
       wabaId: "waba_real2",
       phoneId: "phone_real2",
@@ -283,7 +298,7 @@ describe("whatsapp embedded signup security (phase 3)", () => {
       deps: {
         exchangeCode: async () => ({
           ok: true,
-          access_token: "tok_bad",
+          access_token: "tok_bad_should_not_persist",
         }),
         graphGet,
       },
@@ -294,15 +309,128 @@ describe("whatsapp embedded signup security (phase 3)", () => {
         result.error === "asset_not_authorized" || result.error === "asset_mismatch",
       );
     }
+
+    const after = await getWaCredentialsServerOnly(accountId);
+    assert.equal(after?.access_token, before?.access_token);
+    assert.equal(after?.phone_number_id, "phone_keep");
+    assert.equal(after?.waba_id, "waba_keep");
+    assert.equal(after?.app_secret, "keep_secret_on_fail");
+    assert.equal(
+      JSON.stringify(result).includes("tok_bad_should_not_persist"),
+      false,
+    );
   });
 
-  it("oauth state is single-use and rejects reuse / expiry", async () => {
+  it("propagates Graph discovery failures instead of empty-asset success", async () => {
+    const graphGet: GraphGet = async () => ({
+      ok: false,
+      error: "graph_timeout_simulated",
+    });
+    const discovered = await discoverWhatsAppAssetsWithToken("tok", { graphGet });
+    assert.equal(discovered.ok, false);
+    if (!discovered.ok) assert.equal(discovered.error, "graph_timeout_simulated");
+
+    const resolved = await resolveVerifiedWhatsAppAssets({
+      accessToken: "tok",
+      deps: { graphGet },
+    });
+    assert.equal(resolved.ok, false);
+    if (!resolved.ok) assert.equal(resolved.error, "graph_timeout_simulated");
+  });
+
+  it("rejects ambiguous multi-asset discovery without a unique claim", async () => {
+    const graphGet: GraphGet = async <T>(path: string) => {
+      if (path === "/debug_token") {
+        return {
+          ok: true as const,
+          data: {
+            data: {
+              app_id: process.env.META_APP_ID,
+              is_valid: true,
+              expires_at: Math.floor(Date.now() / 1000) + 3600,
+            },
+          } as T,
+        };
+      }
+      if (path === "/me/whatsapp_business_accounts") {
+        return {
+          ok: true as const,
+          data: {
+            data: [
+              {
+                id: "waba_a",
+                phone_numbers: {
+                  data: [{ id: "phone_a", display_phone_number: "+1" }],
+                },
+              },
+              {
+                id: "waba_b",
+                phone_numbers: {
+                  data: [{ id: "phone_b", display_phone_number: "+2" }],
+                },
+              },
+            ],
+          } as T,
+        };
+      }
+      return { ok: false as const, error: `unexpected_${path}` };
+    };
+
+    const ambiguous = await resolveVerifiedWhatsAppAssets({
+      accessToken: "tok",
+      deps: { graphGet },
+    });
+    assert.equal(ambiguous.ok, false);
+    if (!ambiguous.ok) assert.equal(ambiguous.error, "asset_ambiguous");
+
+    const unique = await resolveVerifiedWhatsAppAssets({
+      accessToken: "tok",
+      claimedWabaId: "waba_b",
+      claimedPhoneNumberId: "phone_b",
+      deps: {
+        graphGet: async <T>(path: string) => {
+          if (path === "/waba_b") return { ok: true as const, data: { id: "waba_b" } as T };
+          if (path === "/waba_b/phone_numbers") {
+            return {
+              ok: true as const,
+              data: {
+                data: [{ id: "phone_b", display_phone_number: "+2" }],
+              } as T,
+            };
+          }
+          if (path === "/phone_b") {
+            return {
+              ok: true as const,
+              data: { id: "phone_b", display_phone_number: "+2" } as T,
+            };
+          }
+          return graphGet(path, "tok");
+        },
+      },
+    });
+    assert.equal(unique.ok, true);
+    if (unique.ok) {
+      assert.equal(unique.waba_id, "waba_b");
+      assert.equal(unique.phone_number_id, "phone_b");
+    }
+  });
+
+  it("oauth state is single-use, tenant-bound, and rejects reuse / expiry", async () => {
+    const rows = await sql<{ id: string }>(
+      `select id from accounts order by created_at asc limit 2`,
+    );
+    const otherAccountId = rows[1]?.id;
+    assert.ok(otherAccountId && otherAccountId !== accountId);
+
     const session = await createWhatsAppOAuthState({
       accountId,
       userId: null,
     });
     assert.ok(session.state);
     assert.equal(session.configured, true);
+
+    const crossTenant = await consumeWhatsAppOAuthState(session.state, otherAccountId);
+    assert.equal(crossTenant, false);
 
     const first = await consumeWhatsAppOAuthState(session.state, accountId);
     assert.equal(first, true);
@@ -318,4 +446,29 @@ describe("whatsapp embedded signup security (phase 3)", () => {
     const expired = await consumeWhatsAppOAuthState(expiredState, accountId);
     assert.equal(expired, false);
   });
+
+  it("account-scoped ES rate-limit bucket returns 429 when exceeded", () => {
+    resetRateLimitBuckets();
+    const prevLimit = process.env.RATE_LIMIT_DEALER_API_LIMIT;
+    process.env.RATE_LIMIT_DEALER_API_LIMIT = "3";
+    try {
+      const req = new Request("http://local.test/api/whatsapp/embedded-signup/complete", {
+        method: "POST",
+        headers: { "x-forwarded-for": "203.0.113.50" },
+      });
+      // Mirror complete route account bucket keying.
+      const key = `wa-es-complete:acct:${accountId}`;
+      assert.equal(enforceRateLimit(req, "dealer_api", key), null);
+      assert.equal(enforceRateLimit(req, "dealer_api", key), null);
+      assert.equal(enforceRateLimit(req, "dealer_api", key), null);
+      const blocked = enforceRateLimit(req, "dealer_api", key);
+      assert.ok(blocked);
+      assert.equal(blocked!.status, 429);
+    } finally {
+      if (prevLimit === undefined) delete process.env.RATE_LIMIT_DEALER_API_LIMIT;
+      else process.env.RATE_LIMIT_DEALER_API_LIMIT = prevLimit;
+      resetRateLimitBuckets();
+    }
+  });
 });
+

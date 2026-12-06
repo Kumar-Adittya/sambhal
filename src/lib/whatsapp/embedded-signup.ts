@@ -114,7 +114,11 @@ export async function discoverWhatsAppAssetsWithToken(
     fields: "id,name,phone_numbers{id,display_phone_number}",
   });
 
-  if (wabas.ok && Array.isArray(wabas.data.data)) {
+  if (!wabas.ok) {
+    return { ok: false, error: wabas.error || "graph_discovery_failed" };
+  }
+
+  if (Array.isArray(wabas.data.data)) {
     for (const waba of wabas.data.data) {
       if (!waba.id) continue;
       const phones = waba.phone_numbers?.data || [];
@@ -257,7 +261,8 @@ export async function resolveVerifiedWhatsAppAssets(input: {
       ok: true,
       waba_id: claimedWaba,
       phone_number_id: claimedPhone,
-      display_number: input.claimedDisplayNumber?.trim() || verified.display_number,
+      // Prefer Graph-verified display; client value is fallback only.
+      display_number: verified.display_number || input.claimedDisplayNumber?.trim() || undefined,
       source: "claimed_verified",
     };
   }
@@ -268,31 +273,40 @@ export async function resolveVerifiedWhatsAppAssets(input: {
     return { ok: false, error: "waba_assets_required" };
   }
 
-  // Partial claim: must match a discovered pair.
+  // Partial claim: must uniquely match a discovered pair.
   if (claimedWaba || claimedPhone) {
-    const match = discovered.assets.find(
+    const matches = discovered.assets.filter(
       (a) =>
         (!claimedWaba || a.waba_id === claimedWaba) &&
         (!claimedPhone || a.phone_number_id === claimedPhone),
     );
-    if (!match) {
+    if (matches.length === 0) {
       return { ok: false, error: "asset_mismatch" };
     }
+    if (matches.length > 1) {
+      return { ok: false, error: "asset_ambiguous" };
+    }
+    const match = matches[0]!;
     return {
       ok: true,
       waba_id: match.waba_id,
       phone_number_id: match.phone_number_id,
-      display_number: input.claimedDisplayNumber?.trim() || match.display_number,
+      display_number: match.display_number || input.claimedDisplayNumber?.trim() || undefined,
       source: "discovered",
     };
   }
 
-  const first = discovered.assets[0]!;
+  if (discovered.assets.length > 1) {
+    // Do not silently bind an arbitrary WABA/phone — client must claim IDs.
+    return { ok: false, error: "asset_ambiguous" };
+  }
+
+  const only = discovered.assets[0]!;
   return {
     ok: true,
-    waba_id: first.waba_id,
-    phone_number_id: first.phone_number_id,
-    display_number: first.display_number,
+    waba_id: only.waba_id,
+    phone_number_id: only.phone_number_id,
+    display_number: only.display_number,
     source: "discovered",
   };
 }
