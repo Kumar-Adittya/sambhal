@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSessionUser, signedInAppPath, type PortalRole } from "@/lib/auth";
+import { showBootstrapLoginHints } from "@/lib/bootstrap-hints";
 import { LoginScreen } from "./login-form";
 
 function safeNext(next: string | undefined, role: PortalRole) {
@@ -19,5 +20,5 @@ export default async function LoginPage({
     const next = safeNext((await searchParams).next, user.role);
     redirect(next || signedInAppPath(user.role));
   }
-  return <LoginScreen />;
+  return <LoginScreen showBootstrapHints={showBootstrapLoginHints()} />;
 }

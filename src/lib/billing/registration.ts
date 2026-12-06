@@ -11,14 +11,20 @@ export async function isSlugAvailable(slug: string) {
   return !row;
 }
 
-export async function registerDealer(input: {
+type CreateDealerInput = {
   email: string;
   password: string;
   agencyName: string;
   ownerName: string;
   mobile: string;
   slug?: string;
-}) {
+  /** When true, mark account as demo (admin-created demo tenants). */
+  isDemo?: boolean;
+  /** Start as active instead of onboarding (admin-provisioned). */
+  activate?: boolean;
+};
+
+async function createDealerAccount(input: CreateDealerInput) {
   await ensureSeeded();
   await ensureSubscriptionPlans();
 
@@ -47,12 +53,14 @@ export async function registerDealer(input: {
     slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
   }
 
+  const status = input.activate ? "active" : "onboarding";
+  const subStatus = input.activate ? "active" : "pending";
   const account = await sqlOne<{ id: string; slug: string }>(
     `insert into accounts
       (slug, product_name, status, owner_email, billing_email, is_demo, subscription_plan, subscription_status)
-     values ($1,'Sambhal Property','onboarding',$2,$2,false,'starter','pending')
+     values ($1,'Sambhal Property',$2,$3,$3,$4,'starter',$5)
      returning id, slug`,
-    [slug, email],
+    [slug, status, email, Boolean(input.isDemo), subStatus],
   );
   if (!account) return { ok: false as const, error: "account_create_failed" };
 
@@ -60,8 +68,16 @@ export async function registerDealer(input: {
     `insert into dealer_profiles
       (account_id, business_name, owner_name, mobile, whatsapp_number, email,
        onboarding_step, onboarding_completed)
-     values ($1,$2,$3,$4,$4,$5,1,false)`,
-    [account.id, agencyName, ownerName, mobile, email],
+     values ($1,$2,$3,$4,$4,$5,$6,$7)`,
+    [
+      account.id,
+      agencyName,
+      ownerName,
+      mobile,
+      email,
+      input.activate ? 6 : 1,
+      Boolean(input.activate),
+    ],
   );
 
   await sql(
@@ -76,9 +92,9 @@ export async function registerDealer(input: {
   );
   await sql(
     `insert into microsite_settings (account_id, template_id, hero_title, hero_subtitle, published)
-     values ($1,'professional',$2,$3,false)
+     values ($1,'professional',$2,$3,$4)
      on conflict (account_id) do nothing`,
-    [account.id, agencyName, `Property experts · ${agencyName}`],
+    [account.id, agencyName, `Property experts · ${agencyName}`, Boolean(input.activate)],
   );
   await sql(
     `insert into usage_caps (account_id) values ($1) on conflict (account_id) do nothing`,
@@ -101,29 +117,65 @@ export async function registerDealer(input: {
   );
   if (!user) return { ok: false as const, error: "user_create_failed" };
 
-  await sql(
-    `update accounts set owner_user_id=$2 where id=$1`,
-    [account.id, user.id],
-  );
+  await sql(`update accounts set owner_user_id=$2 where id=$1`, [account.id, user.id]);
 
   await sql(
     `insert into billing_events (account_id, event_type, payload, processed)
      values ($1,'account.registered',$2::jsonb,true)`,
-    [account.id, JSON.stringify({ email, slug: account.slug })],
+    [
+      account.id,
+      JSON.stringify({ email, slug: account.slug, provisioned_by: input.activate ? "admin" : "self" }),
+    ],
   );
 
-  // Journey 1+5: every new dealer gets a default brand immediately
   const { ensureDefaultBrand } = await import("@/lib/brands");
   await ensureDefaultBrand(account.id);
 
-  const session = await createSession(user.id);
   return {
     ok: true as const,
     account_id: account.id,
     slug: account.slug,
     user_id: user.id,
+  };
+}
+
+export async function registerDealer(input: {
+  email: string;
+  password: string;
+  agencyName: string;
+  ownerName: string;
+  mobile: string;
+  slug?: string;
+}) {
+  const created = await createDealerAccount(input);
+  if (!created.ok) return created;
+
+  const session = await createSession(created.user_id);
+  return {
+    ok: true as const,
+    account_id: created.account_id,
+    slug: created.slug,
+    user_id: created.user_id,
     session,
   };
+}
+
+/** Super-admin provisions a dealer without starting a session as that dealer. */
+export async function createTenantByAdmin(input: {
+  email: string;
+  password: string;
+  agencyName: string;
+  ownerName: string;
+  mobile: string;
+  slug?: string;
+  isDemo?: boolean;
+  activate?: boolean;
+}) {
+  return createDealerAccount({
+    ...input,
+    activate: input.activate !== false,
+    isDemo: Boolean(input.isDemo),
+  });
 }
 
 export async function updatePublicOnboarding(

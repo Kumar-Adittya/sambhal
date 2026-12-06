@@ -98,9 +98,16 @@ export async function resetPilotTenant(opts?: { confirm?: boolean }) {
   return { ok: true as const, deleted: Boolean(existing) };
 }
 
-export async function ensurePilotTenant(opts?: { reset?: boolean; skipSeed?: boolean }) {
+export async function ensurePilotTenant(opts?: {
+  reset?: boolean;
+  skipSeed?: boolean;
+  /** Empty-DB dump bootstrap may force-create even on production-like hosts. */
+  force?: boolean;
+  /** Override default demo password (e.g. BOOTSTRAP_PILOT_PASSWORD). */
+  password?: string;
+}) {
   const { isDemoBootstrapAllowed } = await import("@/lib/security/demo-bootstrap");
-  if (!isDemoBootstrapAllowed()) {
+  if (!opts?.force && !isDemoBootstrapAllowed()) {
     return { ok: false as const, error: "demo_seed_blocked_on_production_like_host" };
   }
   // skipSeed when invoked from ensureSeeded itself (avoids deadlock on the seed promise)
@@ -108,6 +115,10 @@ export async function ensurePilotTenant(opts?: { reset?: boolean; skipSeed?: boo
     await ensureSeeded();
   }
   await ensureSubscriptionPlans();
+  const password =
+    opts?.password?.trim() ||
+    process.env.BOOTSTRAP_PILOT_PASSWORD?.trim() ||
+    PILOT_PASSWORD;
 
   if (opts?.reset) {
     const reset = await resetPilotTenant({ confirm: true });
@@ -137,7 +148,7 @@ export async function ensurePilotTenant(opts?: { reset?: boolean; skipSeed?: boo
         counts,
         credentials: {
           email: PILOT_EMAIL,
-          password: PILOT_PASSWORD,
+          password,
           slug: PILOT_SLUG,
           microsite: `/site/${PILOT_SLUG}`,
         },
@@ -211,7 +222,7 @@ export async function ensurePilotTenant(opts?: { reset?: boolean; skipSeed?: boo
     `insert into portal_users (email, name, password_hash, role, account_id, active)
      values ($1,$2,$3,'dealer_admin',$4,true)
      returning id, email`,
-    [PILOT_EMAIL, PILOT_OWNER, hashPassword(PILOT_PASSWORD), account.id],
+    [PILOT_EMAIL, PILOT_OWNER, hashPassword(password), account.id],
   );
   if (user) {
     await sql(`update accounts set owner_user_id=$2 where id=$1`, [account.id, user.id]);
@@ -376,7 +387,7 @@ export async function ensurePilotTenant(opts?: { reset?: boolean; skipSeed?: boo
     counts: await pilotCounts(account.id),
     credentials: {
       email: PILOT_EMAIL,
-      password: PILOT_PASSWORD,
+      password,
       slug: PILOT_SLUG,
       microsite: `/site/${PILOT_SLUG}`,
     },

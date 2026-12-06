@@ -176,11 +176,14 @@ export async function ensureSeeded() {
         const demoOk = isDemoBootstrapAllowed();
         const row = await sqlOne<{ c: number }>("select count(*)::int as c from accounts");
         if ((row?.c ?? 0) === 0) {
+          // Fresh deploy anywhere: admin + Demo Realty pilot (+ feature samples).
+          const { loadEmptyDbDump } = await import("../../dump/seed");
+          await loadEmptyDbDump({ force: true });
           if (demoOk) {
+            // Local/dev: also seed Aura / NestFind / Sharma catalogue dealers.
             const { seedDemoData } = await import("./seed");
             await seedDemoData();
           }
-          // Production-like empty DB: skip fictional dealers; plans/brands still run below.
         } else {
           const { ensurePortalIntegrations } = await import("./seed");
           if (demoOk) {

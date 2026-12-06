@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
+import { CreateTenantForm } from "@/components/admin/create-tenant-form";
+import { OpenTenantPortal } from "@/components/admin/open-tenant-portal";
 import { ensureSeeded, sql } from "@/lib/db";
 import { getSuperAdminPortalAnalytics } from "@/lib/integrations/portals/admin-analytics";
 import { matchesQuery, paginate, parsePage, spGet } from "@/lib/list-query";
@@ -192,6 +194,8 @@ export default async function AdminPage({
         ]}
       />
 
+      <CreateTenantForm />
+
       <Card>
         <CardHeader>
           <CardTitle>
@@ -242,9 +246,7 @@ export default async function AdminPage({
                           >
                             Site
                           </Link>
-                          <Link href="/portal" className="text-[var(--muted-foreground)] underline">
-                            Portal
-                          </Link>
+                          <OpenTenantPortal slug={a.slug} />
                         </td>
                       </tr>
                     ))}

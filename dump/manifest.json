@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "name": "sambhal-empty-db-bootstrap",
+  "description": "Admin + Demo Realty pilot with sample feature data for fresh deploys",
+  "logins": {
+    "super_admin": {
+      "email": "admin@sambhalhub.in",
+      "password_env": "BOOTSTRAP_ADMIN_PASSWORD",
+      "password_default": "admin1234",
+      "role": "super_admin"
+    },
+    "pilot_dealer": {
+      "email": "pilot@demo-realty.example",
+      "password_env": "BOOTSTRAP_PILOT_PASSWORD",
+      "password_default": "DemoPilot1234!",
+      "slug": "demo-realty",
+      "role": "dealer_admin"
+    }
+  },
+  "features_seeded": [
+    "accounts",
+    "portal_users",
+    "dealer_profiles",
+    "brands",
+    "projects",
+    "listings",
+    "leads",
+    "microsite",
+    "whatsapp_shell",
+    "inbox_conversation",
+    "subscription_plans"
+  ]
+}

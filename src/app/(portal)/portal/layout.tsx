@@ -10,6 +10,7 @@ import { SoftGetForm } from "@/components/portal/soft-get-form";
 import { ThemeToggle } from "@/components/portal/theme-toggle";
 import { getDealerContext } from "@/lib/session";
 import { getTenantEntitlements } from "@/lib/billing/tenant-entitlements";
+import { sql } from "@/lib/db";
 import PortalLoading from "./loading";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +18,14 @@ export const dynamic = "force-dynamic";
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const { account, profile, user } = await getDealerContext();
   const canSwitch = user.role === "super_admin";
+  const switcherDealers = canSwitch
+    ? await sql<{ slug: string; business_name: string | null }>(
+        `select a.slug, p.business_name
+         from accounts a
+         left join dealer_profiles p on p.account_id = a.id
+         order by coalesce(p.business_name, a.slug)`,
+      )
+    : [];
   const entitlements = await getTenantEntitlements(account.id);
   const featureFlags: Record<string, boolean | number> = {};
   for (const [k, v] of Object.entries(entitlements.features || {})) {
@@ -61,7 +70,15 @@ export default async function PortalLayout({ children }: { children: React.React
                 />
               </label>
             </SoftGetForm>
-            {canSwitch ? <AccountSwitcher current={account.slug} /> : null}
+            {canSwitch ? (
+              <AccountSwitcher
+                current={account.slug}
+                dealers={switcherDealers.map((d) => ({
+                  slug: d.slug,
+                  label: d.business_name ? `${d.business_name} (${d.slug})` : d.slug,
+                }))}
+              />
+            ) : null}
             <Link
               href={`/site/${account.slug}`}
               className="hidden h-8 items-center gap-2 rounded-md border border-border bg-card px-3 text-[13px] font-medium shadow-xs hover:bg-accent sm:inline-flex"

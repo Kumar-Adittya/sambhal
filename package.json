@@ -9,6 +9,7 @@
     "start": "next start -p ${PORT:-3847}",
     "lint": "eslint .",
     "migrate": "node scripts/migrate.mjs",
+    "dump:load": "tsx scripts/load-dump.ts",
     "dev:safe": "env -u DATABASE_URL next dev -p 3847",
     "seed": "tsx scripts/seed-pg.ts",
     "demo:pilot": "tsx scripts/demo-pilot-setup.ts",
