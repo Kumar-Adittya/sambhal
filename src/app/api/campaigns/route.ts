@@ -587,6 +587,43 @@ export async function PATCH(request: Request) {
        order by status, skip_reason`,
       [account.id, existing.id],
     );
+    // If the queue is empty after Run now (including already-delivered rows),
+    // close the campaign so UI does not stay stuck on "sending".
+    const queuedLeft = await sqlOne<{ c: number }>(
+      `select count(*)::int as c from campaign_audience
+       where account_id=$1 and campaign_id=$2 and status='queued'`,
+      [account.id, existing.id],
+    );
+    if ((queuedLeft?.c || 0) === 0) {
+      const statsRow = await sqlOne<{ sent: number; failed: number; spent: number }>(
+        `select
+           count(*) filter (where status in ('sent','demo_simulated'))::int as sent,
+           count(*) filter (where status='failed')::int as failed,
+           (select coalesce(-sum(amount_paise), 0) from wallet_transactions
+             where account_id = $1 and campaign_id = $2
+               and type in ('reserve', 'release')) as spent
+         from campaign_audience where account_id=$1 and campaign_id=$2`,
+        [account.id, existing.id],
+      );
+      if ((statsRow?.sent || 0) + (statsRow?.failed || 0) > 0) {
+        await sql(
+          `update marketing_campaigns set
+             status='sent',
+             sent_count=$3,
+             failed_count=$4,
+             actual_cost_paise=$5,
+             completed_at=coalesce(completed_at, now())
+           where account_id=$1 and id=$2 and status in ('sending','scheduled','paused')`,
+          [
+            account.id,
+            existing.id,
+            statsRow?.sent || 0,
+            statsRow?.failed || 0,
+            statsRow?.spent || 0,
+          ],
+        );
+      }
+    }
     const campaign = await sqlOne(
       `select * from marketing_campaigns where account_id=$1 and id=$2`,
       [account.id, existing.id],
