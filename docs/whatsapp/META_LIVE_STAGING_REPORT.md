@@ -1,6 +1,6 @@
 # Meta Live Staging Certification Report
 
-**Infrastructure readiness commit:** _(filled after commit)_  
+**Infrastructure readiness commit:** `88bd642`  
 **Prior certification audit commit:** `c5399dd`  
 **Date:** 2026-12-06  
 **Objective:** Prepare staging infrastructure for real Meta WhatsApp Cloud API certification.  
