@@ -27,7 +27,7 @@
 |-------|------|--------|----------------------|--------------------|-------|---------|-------------|----------|------------|
 | 0 | Repository audit & baseline | `complete` | Read-only audit; three MASTER docs; baseline commands | `docs/whatsapp/MASTER_*.md` only | tsc, test:whatsapp, test:communications, lint | See §Baseline (Phase 0) | Build deferred in Phase 0 | None for docs | `2910ab6` |
 | — | Baseline stabilization | `complete` | Fix cert/staging test drift; wallet fixture isolation; lint | Tests/lint/docs only — no WA product phases | See §Baseline (post-stabilization) | All listed checks PASS | — | — | `3c25572` |
-| 1 | Super Admin Meta platform | `blocked_on_phase0_review` | Meta overview, config, webhook monitor, tenant connections | Admin routes + readiness APIs | Admin health / no secret leak | — | — | Phase 0 review | — |
+| 1 | Super Admin Meta platform | `complete` | Meta overview, config, webhook monitor, tenant connections, ops statuses | `migrations/030_*`, `platform-meta.ts`, `/admin/communications/meta*`, admin meta APIs | platform-meta + whatsapp/comms suites | PASS (47 WA / 41 comms) | Deploy not performed | — | see Phase 1 commit |
 | 2 | Tenant self-service UI | `blocked_on_phase0_review` | Connect with Meta UX states; settings route; advanced manual | Portal whatsapp/settings | UI/API smoke | — | — | Phase 0 review | — |
 | 3 | Embedded Signup backend | `blocked_on_phase0_review` | State security; asset discovery; subscribe/register; lifecycle | `embedded-signup.ts`, complete/start routes | New ES tests | — | Client asset trust | Meta ES config / App Review (`blocked_external` for prod enable) | — |
 | 4 | Multi-connection DB | `blocked_on_phase0_review` | Additive connections/phones/credentials/audit/webhook events | `migrations/03x_*.sql` | Backfill + constraint tests | — | — | Phase 0 review | — |
@@ -107,6 +107,7 @@
 | 2026-12-06 | Phases 1–14 blocked on stakeholder review of MASTER plan (Step 2) |
 | 2026-12-06 | Deploy only with explicit authorization (Phase 14) |
 | 2026-12-06 | Baseline stabilization authorized separately; no Phase 1–14 feature work; no push unless authorized |
+| 2026-12-06 | Phase 1 Super Admin Meta Platform Console implemented; Phases 2–14 still blocked; no deploy/push without auth |
 
 ---
 

@@ -23,9 +23,14 @@ export default async function AdminWhatsAppHealthPage() {
             Certified never comes from config checks alone. Secrets are never shown.
           </p>
         </div>
-        <Link href="/admin" className="text-sm text-[var(--primary)] underline">
-          ← Super admin
-        </Link>
+        <div className="flex flex-wrap gap-3 text-sm">
+          <Link href="/admin/communications/meta" className="text-[var(--primary)] underline">
+            Meta platform
+          </Link>
+          <Link href="/admin" className="text-[var(--primary)] underline">
+            ← Super admin
+          </Link>
+        </div>
       </div>
 
       <div className="kpi-grid">

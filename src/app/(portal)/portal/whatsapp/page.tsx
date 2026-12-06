@@ -25,19 +25,20 @@ export default async function WhatsAppSetupPage() {
       [account.id],
     ),
   ]);
-  const embeddedSignupAvailable = Boolean(
-    process.env.META_APP_ID?.trim() &&
-      process.env.META_APP_SECRET?.trim() &&
-      process.env.WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID?.trim(),
-  );
+  const { embeddedSignupConfigured } = await import("@/lib/whatsapp/embedded-signup");
+  const { getPlatformMetaRuntimeConfig } = await import("@/lib/whatsapp/platform-meta");
+  const [embeddedSignupAvailable, platformMeta] = await Promise.all([
+    embeddedSignupConfigured(),
+    getPlatformMetaRuntimeConfig(),
+  ]);
   const origin = (
     process.env.APP_ORIGIN?.trim() ||
     process.env.NEXT_PUBLIC_APP_URL?.trim() ||
     ""
   ).replace(/\/$/, "");
   const webhookUrl = origin
-    ? `${origin}/api/webhooks/whatsapp`
-    : "/api/webhooks/whatsapp";
+    ? `${origin}${platformMeta.webhook_callback_path || "/api/webhooks/whatsapp"}`
+    : platformMeta.webhook_callback_path || "/api/webhooks/whatsapp";
 
   return (
     <div className="space-y-6 animate-rise">
@@ -116,8 +117,8 @@ export default async function WhatsAppSetupPage() {
                 token_expiring_soon: status.token_expiring_soon,
               }}
               embeddedSignupAvailable={embeddedSignupAvailable}
-              metaAppId={process.env.META_APP_ID?.trim() || ""}
-              embeddedConfigId={process.env.WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID?.trim() || ""}
+              metaAppId={platformMeta.meta_app_id || ""}
+              embeddedConfigId={platformMeta.embedded_signup_config_id || ""}
             />
           </CardContent>
         </Card>

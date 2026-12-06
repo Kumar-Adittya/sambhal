@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { saveWaCloudConfig } from "@/lib/whatsapp/cloud-api";
+import { getPlatformMetaRuntimeConfig } from "@/lib/whatsapp/platform-meta";
 
 /**
  * Meta WhatsApp Embedded Signup helpers.
@@ -8,11 +9,10 @@ import { saveWaCloudConfig } from "@/lib/whatsapp/cloud-api";
  * Tokens are stored via existing saveWaCloudConfig encryption.
  */
 
-export function embeddedSignupConfigured() {
+export async function embeddedSignupConfigured() {
+  const cfg = await getPlatformMetaRuntimeConfig();
   return Boolean(
-    process.env.META_APP_ID?.trim() &&
-      process.env.META_APP_SECRET?.trim() &&
-      process.env.WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID?.trim(),
+    cfg.meta_app_id && cfg.meta_app_secret && cfg.embedded_signup_config_id,
   );
 }
 
@@ -21,6 +21,7 @@ export async function createWhatsAppOAuthState(input: {
   userId?: string | null;
 }) {
   await ensureSeeded();
+  const cfg = await getPlatformMetaRuntimeConfig();
   const state = randomBytes(24).toString("hex");
   const expires = new Date(Date.now() + 15 * 60_000).toISOString();
   await sql(
@@ -30,9 +31,11 @@ export async function createWhatsAppOAuthState(input: {
   );
   return {
     state,
-    appId: process.env.META_APP_ID?.trim() || "",
-    configId: process.env.WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID?.trim() || "",
-    configured: embeddedSignupConfigured(),
+    appId: cfg.meta_app_id || "",
+    configId: cfg.embedded_signup_config_id || "",
+    configured: Boolean(
+      cfg.meta_app_id && cfg.meta_app_secret && cfg.embedded_signup_config_id,
+    ),
   };
 }
 
@@ -54,8 +57,9 @@ export async function exchangeEmbeddedSignupCode(input: {
   wabaId?: string;
   displayNumber?: string;
 }) {
-  const appId = process.env.META_APP_ID?.trim();
-  const appSecret = process.env.META_APP_SECRET?.trim();
+  const platform = await getPlatformMetaRuntimeConfig();
+  const appId = platform.meta_app_id;
+  const appSecret = platform.meta_app_secret;
   if (!appId || !appSecret) {
     return { ok: false as const, error: "meta_app_not_configured" };
   }

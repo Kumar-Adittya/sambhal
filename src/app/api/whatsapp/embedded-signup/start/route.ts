@@ -10,12 +10,12 @@ export async function POST() {
   await ensureSeeded();
   const ctx = await getApiDealerContext();
   if (!ctx.ok) return ctx.response;
-  if (!embeddedSignupConfigured()) {
+  if (!(await embeddedSignupConfigured())) {
     return NextResponse.json(
       {
         error: "embedded_signup_not_configured",
         detail:
-          "Set META_APP_ID, META_APP_SECRET, and WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID. Live verification remains BLOCKED until Meta App Review.",
+          "Configure Meta App ID, App Secret, and Embedded Signup config ID in Super Admin Meta platform (or env). Live verification remains BLOCKED until Meta App Review.",
       },
       { status: 503 },
     );

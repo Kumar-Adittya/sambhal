@@ -37,9 +37,9 @@ export async function GET(request: Request) {
   const challenge = url.searchParams.get("hub.challenge");
 
   // Platform Meta app verify token (preferred for shared callback URL)
-  const envToken =
-    process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN?.trim() ||
-    process.env.WHATSAPP_VERIFY_TOKEN?.trim();
+  const { getPlatformMetaRuntimeConfig } = await import("@/lib/whatsapp/platform-meta");
+  const platformCfg = await getPlatformMetaRuntimeConfig();
+  const envToken = platformCfg.webhook_verify_token;
   const verifiedEnv = verifyMetaWebhookChallenge({
     mode,
     verifyToken: token,

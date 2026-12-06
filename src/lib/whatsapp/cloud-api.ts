@@ -82,9 +82,11 @@ export async function getWaCredentialPublicStatus(accountId: string) {
   };
 }
 
-/** True when platform env or any tenant has an app secret for webhook HMAC. */
+/** True when platform env/DB or any tenant has an app secret for webhook HMAC. */
 export async function hasWhatsAppWebhookAppSecretConfigured(): Promise<boolean> {
-  if (process.env.WHATSAPP_APP_SECRET?.trim()) return true;
+  const { getPlatformMetaRuntimeConfig } = await import("@/lib/whatsapp/platform-meta");
+  const platform = await getPlatformMetaRuntimeConfig();
+  if (platform.whatsapp_app_secret) return true;
   await ensureSeeded();
   const row = await sqlOne<{ ok: boolean }>(
     `select true as ok from wa_credentials where app_secret_encrypted is not null limit 1`,
@@ -151,7 +153,9 @@ export async function verifyWhatsAppWebhookSignatureMultiTenant(
     }
   }
 
-  if (trySecret(process.env.WHATSAPP_APP_SECRET)) return true;
+  const { getPlatformMetaRuntimeConfig } = await import("@/lib/whatsapp/platform-meta");
+  const platform = await getPlatformMetaRuntimeConfig();
+  if (trySecret(platform.whatsapp_app_secret)) return true;
 
   const tenants = await sql<{ account_id: string }>(
     `select account_id from wa_credentials where app_secret_encrypted is not null`,

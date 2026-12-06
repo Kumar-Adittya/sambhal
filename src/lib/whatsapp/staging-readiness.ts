@@ -496,8 +496,9 @@ export async function getWhatsAppAdminHealthReport(): Promise<WhatsAppAdminHealt
     live_certified,
   });
 
-  const verifyConfigured =
-    present("WHATSAPP_WEBHOOK_VERIFY_TOKEN") || present("WHATSAPP_VERIFY_TOKEN");
+  const { getPlatformMetaRuntimeConfig } = await import("@/lib/whatsapp/platform-meta");
+  const platformRuntime = await getPlatformMetaRuntimeConfig();
+  const verifyConfigured = Boolean(platformRuntime.webhook_verify_token);
   const signature_enforced =
     process.env.WHATSAPP_REQUIRE_SIGNATURE?.trim() === "1" ||
     process.env.WHATSAPP_REQUIRE_SIGNATURE?.trim()?.toLowerCase() === "true" ||
@@ -552,7 +553,7 @@ export async function getWhatsAppAdminHealthReport(): Promise<WhatsAppAdminHealt
         : "BLOCKED",
     platform,
     webhook: {
-      path: "/api/webhooks/whatsapp",
+      path: platformRuntime.webhook_callback_path || "/api/webhooks/whatsapp",
       signature_enforced,
       verify_token_configured: verifyConfigured,
       inbound_verified,

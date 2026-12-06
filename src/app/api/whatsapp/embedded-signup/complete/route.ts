@@ -42,9 +42,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: result.error, ok: false }, { status: 400 });
   }
 
-  const platformVerify =
-    process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN?.trim() ||
-    process.env.WHATSAPP_VERIFY_TOKEN?.trim();
+  const { getPlatformMetaRuntimeConfig } = await import("@/lib/whatsapp/platform-meta");
+  const platformVerify = (await getPlatformMetaRuntimeConfig()).webhook_verify_token;
   if (platformVerify) {
     await saveWaCloudConfig({
       accountId: ctx.account.id,
