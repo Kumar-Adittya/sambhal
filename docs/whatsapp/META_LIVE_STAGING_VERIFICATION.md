@@ -2,6 +2,8 @@
 
 **Status: BLOCKED** — no live Meta send/receive evidence recorded in this environment.
 
+Certification attempt for commit `4148450`: see [`META_LIVE_STAGING_REPORT.md`](./META_LIVE_STAGING_REPORT.md) (decision **BLOCKED**).
+
 Do **not** mark staging PASS until every checkbox below has real evidence (screenshots, Graph response ids, or webhook logs). Simulated / demo_simulated responses do **not** count.
 
 ## Prerequisites
