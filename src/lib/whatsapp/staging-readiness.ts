@@ -16,7 +16,6 @@ import {
   listCertificationEvidence,
   multiTenantCertificationReady,
   resolveCertificationEnvironment,
-  stagingCertificationEnvironment,
   type CertificationEvidenceRow,
   type TenantEvidenceSummary,
 } from "@/lib/whatsapp/certification-evidence";

@@ -2,9 +2,12 @@
 
 **Phase:** 0 (read-only)  
 **Date:** 2026-12-06  
-**Branch / HEAD:** `main` @ `3159b59` — *Fix inbox Meta template #132012 by planning components before send.*  
+**Branch:** `main`  
+**Code baseline audited:** `3159b59` — *Fix inbox Meta template #132012 by planning components before send.*  
+**Phase 0 docs commit:** `2910ab6` (three MASTER docs).  
+**Tracker SHA note commit:** `96c91a0` (documentation-only follow-up; not a second audit).  
 **Scope:** Multi-tenant WhatsApp Business platform readiness vs target Tech Provider / Embedded Signup self-service architecture.  
-**Constraint:** No application code was modified for this audit.
+**Constraint:** Phase 0 itself modified no application code (docs only).
 
 ---
 
@@ -291,17 +294,19 @@ Never mark Meta App Review / Tech Provider complete from local env alone.
 - **No** `.github/workflows` CI found in repo  
 - Scripts: `test:whatsapp`, `test:communications`, plus billing/security/ads suites  
 
-### Baseline results (2026-12-06, HEAD `3159b59`)
+### Baseline results
+
+**Phase 0 reproduction (code `3159b59`):**
 
 | Check | Result | Detail |
 |-------|--------|--------|
-| `npx tsc --noEmit` | **PASS** (exit 0) | Clean |
-| `npm run test:whatsapp` | **FAIL** (1 of 43) | `production environment evidence never qualifies for staging live` in `certification-evidence.integration.test.ts` (`true !== false`) |
-| `npm run test:communications` | **FAIL** (4 of 41) | Wallet suite: expected balance `0` got `50000` on immutability / consent isolation / insufficient funds / duplicate admin adjust tests — likely shared PGlite seed pollution or wallet credit leakage across tests |
-| `npm run lint` | **FAIL** (8 errors, 1 warning) | Unused vars (`inbox/queries`, WA staging-readiness, voice); false-positive hooks rules on `db.ts`; `prefer-const` in seed script |
-| `npm run build` | **Deferred** | Not run in Phase 0 to avoid migrate/side effects; run before Phase 1 implementation |
+| `npx tsc --noEmit` | PASS | Clean |
+| `npm run test:whatsapp` | FAIL 42/43 | Cert evidence: production `qualifies_as_live` vs staging isolation assertion drift after `9fca8ac` |
+| `npm run test:communications` | FAIL 37/41 | Nestfind wallet pre-credited `50000` by voice demo seed |
+| `npm run lint` | FAIL | 8 errors, 1 warning |
+| `npm run build` | Deferred | Phase 0 |
 
-**Rule:** Do not weaken failing tests to greenwash baseline; fix in later phases or document flaky isolation.
+**Post-stabilization:** see `MASTER_IMPLEMENTATION_TRACKER.md` §Baseline results (checks green; no WhatsApp feature phases started).
 
 ---
 

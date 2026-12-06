@@ -99,9 +99,12 @@ describe("whatsapp certification evidence ledger", () => {
       source: "meta_webhook",
       status: "ok",
       claimLive: true,
+      providerMessageId: "wamid.PROD_LEDGER_NOT_FOR_STAGING",
     });
     assert.equal(row?.environment, "production");
-    assert.equal(row?.qualifies_as_live, false);
+    // Production ledger may mark real Meta traffic as live for production Connection Verified.
+    // That flag must never leak into staging certification decisions.
+    assert.equal(row?.qualifies_as_live, true);
 
     const stagingLive = await listCertificationEvidence({
       environment: "staging",
@@ -111,6 +114,20 @@ describe("whatsapp certification evidence ledger", () => {
     assert.equal(
       stagingLive.some((r) => r.id === row?.id),
       false,
+    );
+    assert.equal(
+      stagingLive.some((r) => r.environment === "production"),
+      false,
+    );
+
+    const productionLive = await listCertificationEvidence({
+      environment: "production",
+      liveOnly: true,
+      limit: 100,
+    });
+    assert.equal(
+      productionLive.some((r) => r.id === row?.id),
+      true,
     );
   });
 

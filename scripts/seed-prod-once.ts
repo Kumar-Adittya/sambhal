@@ -66,7 +66,7 @@ async function main() {
     );
     console.log("seed-prod-once: dealers", accounts.rows);
 
-    let pilot = await client.query<{ id: string }>(
+    const pilot = await client.query<{ id: string }>(
       `select id from accounts where slug=$1 and is_demo=true`,
       [PILOT_SLUG],
     );

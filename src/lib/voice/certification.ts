@@ -194,6 +194,7 @@ export async function recordWebhookCertificationFromProviderEvent(input: {
 
 export async function getVoiceCertificationReport(accountId?: string | null) {
   await ensureSeeded();
+  void accountId;
 
   const mode = voiceProviderMode();
   const evidence = await listCertificationEvidence(30);

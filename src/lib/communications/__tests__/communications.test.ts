@@ -196,6 +196,22 @@ describe("communication wallet, dispatch, and webhooks", () => {
     accountId = account.id;
     otherAccountId = other.id;
     adminUserId = admin?.id ?? null;
+
+    // Voice demo seed credits demo tenants (e.g. 50_000 paise). Isolation and
+    // insufficient-funds cases require the counterparty wallet to start at zero
+    // without changing wallet accounting rules.
+    const otherWallet = await getWallet(otherAccountId);
+    if (otherWallet.balancePaise > 0) {
+      const reset = await adjustWallet({
+        accountId: otherAccountId,
+        amountPaise: -otherWallet.balancePaise,
+        idempotencyKey: `comms_test_reset_other_${otherAccountId}`,
+        reason: "communications test isolation reset",
+        actorUserId: adminUserId,
+      });
+      assert.equal(reset.ok, true);
+      assert.equal((await getWallet(otherAccountId)).balancePaise, 0);
+    }
   });
 
   async function lead(target: string, mobile: string, smsConsent: boolean) {

@@ -60,6 +60,7 @@ export function NavProgress() {
       window.removeEventListener(NAV_START_EVENT, onStart);
       clearTimers();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only NAV_START listener
   }, []);
 
   useEffect(() => {

@@ -339,7 +339,6 @@ describe("voice certification scenarios (mock-separated)", () => {
 
   it("blocks wallet charge when insufficient and dry-run off", async () => {
     process.env.VOICE_CERTIFICATION_DRY_RUN = "false";
-    const wallet = await getWallet(accountId);
     // Drain-ish: attempt reserve larger than balance via dial path using empty wallet account clone is hard;
     // assert settle once + insufficient by zeroing isn't safe globally. Instead verify settle once.
     const call = await createVoiceCallRecord({

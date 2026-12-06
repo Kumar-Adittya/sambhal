@@ -1,8 +1,10 @@
 # Sambhaal WhatsApp Master Implementation Tracker
 
 **Updated:** 2026-12-06  
-**Baseline code HEAD (pre-Phase-0-docs):** `3159b59`  
+**Baseline code HEAD (Phase 0 audit):** `3159b59`  
 **Phase 0 docs commit:** `2910ab6`  
+**Phase 0 tracker SHA note:** `96c91a0` (docs-only follow-up; different commit from `2910ab6`)  
+**Commit reconciliation:** `2910ab6` adds the three MASTER docs; `96c91a0` only fills SHA placeholders in this tracker. Neither changed application code.
 
 ---
 
@@ -23,7 +25,8 @@
 
 | Phase | Name | Status | Requirements summary | Files / migrations | Tests | Results | Outstanding | Blockers | Commit SHA |
 |-------|------|--------|----------------------|--------------------|-------|---------|-------------|----------|------------|
-| 0 | Repository audit & baseline | `complete` | Read-only audit; three MASTER docs; baseline commands | `docs/whatsapp/MASTER_*.md` only | tsc, test:whatsapp, test:communications, lint | See §Baseline | Build deferred | None for docs | `2910ab6` |
+| 0 | Repository audit & baseline | `complete` | Read-only audit; three MASTER docs; baseline commands | `docs/whatsapp/MASTER_*.md` only | tsc, test:whatsapp, test:communications, lint | See §Baseline (Phase 0) | Build deferred in Phase 0 | None for docs | `2910ab6` |
+| — | Baseline stabilization | `complete` | Fix cert/staging test drift; wallet fixture isolation; lint | Tests/lint/docs only — no WA product phases | See §Baseline (post-stabilization) | All listed checks PASS | — | — | see HEAD after stabilization commit |
 | 1 | Super Admin Meta platform | `blocked_on_phase0_review` | Meta overview, config, webhook monitor, tenant connections | Admin routes + readiness APIs | Admin health / no secret leak | — | — | Phase 0 review | — |
 | 2 | Tenant self-service UI | `blocked_on_phase0_review` | Connect with Meta UX states; settings route; advanced manual | Portal whatsapp/settings | UI/API smoke | — | — | Phase 0 review | — |
 | 3 | Embedded Signup backend | `blocked_on_phase0_review` | State security; asset discovery; subscribe/register; lifecycle | `embedded-signup.ts`, complete/start routes | New ES tests | — | Client asset trust | Meta ES config / App Review (`blocked_external` for prod enable) | — |
@@ -33,32 +36,38 @@
 | 7 | Campaign template dispatch | `blocked_on_phase0_review` | `sendWhatsAppTemplate` for campaigns; no text fallback | `campaign-send.ts` | Communications + WA | — | Meta policy gap today | — | — |
 | 8 | Inbox & Bot Builder | `blocked_on_phase0_review` | Line routing; bot portal UI | inbox + bot UI | Inbox functional | — | No bot UI today | — | — |
 | 9 | Webhook & security | `blocked_on_phase0_review` | Event ledger; inbox feature gate; fail-closed | webhook route | Signature / isolation | — | — | — | — |
-| 10 | Billing & pricing | `blocked_on_phase0_review` | Accurate template category; wallet rules | wallet / pricing / campaign-send | Wallet tests (fix baseline flakes) | — | Wallet test failures | — | — |
+| 10 | Billing & pricing | `blocked_on_phase0_review` | Accurate template category; wallet rules | wallet / pricing / campaign-send | Wallet tests | — | — | — | — |
 | 11 | Admin & tenant UX nav | `blocked_on_phase0_review` | Full nav surfaces | layouts/nav | Manual QA | — | — | — | — |
-| 12 | Testing & non-regression | `blocked_on_phase0_review` | Full suites green without weakening | `__tests__/**` | All listed scripts | — | Known failures §Baseline | — | — |
+| 12 | Testing & non-regression | `blocked_on_phase0_review` | Full suites green without weakening | `__tests__/**` | All listed scripts | — | — | — | — |
 | 13 | Meta staging & live cert | `blocked_external` | Real evidence classes 1–7 | docs + evidence table | Live/staging only | Partial historical evidence in `META_LIVE_*` | Tech Provider / App Review | Meta approvals | — |
 | 14 | Production rollout | `blocked_external` | Flagged rollout + rollback | flags + runbook | Prod verify | — | Explicit deploy authorization required | Deploy auth | — |
 
 ---
 
-## Baseline results (Phase 0)
+## Baseline results
 
-Recorded against code `3159b59` on 2026-12-06.
+### Phase 0 (code `3159b59`)
 
 | Command | Exit | Summary |
 |---------|------|---------|
 | `npx tsc --noEmit` | 0 | PASS |
-| `npm run test:whatsapp` | 1 | 42 pass / 1 fail / 43 tests — fail: `production environment evidence never qualifies for staging live` (`certification-evidence.integration.test.ts`) |
-| `npm run test:communications` | 1 | 37 pass / 4 fail / 41 tests — wallet suite balance assertions (`50000 !== 0`) on immutability, consent isolation, insufficient funds, duplicate admin adjustments |
-| `npm run lint` | 1 | 8 errors, 1 warning — unused vars (inbox queries, WA/voice staging), `db.ts` hooks false positives, seed `prefer-const` |
-| `npm run build` | — | **Deferred** (Phase 0); run before Phase 1 implementation |
-| CI workflows | — | No `.github/workflows` present |
+| `npm run test:whatsapp` | 1 | 42 pass / 1 fail / 43 — cert production vs staging assertion drift |
+| `npm run test:communications` | 1 | 37 pass / 4 fail / 41 — nestfind wallet `50000` from voice demo seed |
+| `npm run lint` | 1 | 8 errors, 1 warning |
+| `npm run build` | — | Deferred in Phase 0 |
 
-**Known failures (do not weaken):**
+### Post-stabilization (reproduced on `main`)
 
-1. Certification evidence: production environment row incorrectly qualifying for staging live.  
-2. Communications wallet tests: unexpected non-zero balances (likely cross-test wallet seed / isolation).  
-3. Lint debt in listed files.
+| Command | Exit | Summary |
+|---------|------|---------|
+| `npx tsc --noEmit` | 0 | PASS |
+| `npm run test:whatsapp` | 0 | 43 pass / 0 fail / 43 |
+| `npm run test:communications` | 0 | 41 pass / 0 fail / 41 |
+| `npm run lint` | 0 | 0 errors, 0 warnings |
+| `env -u DATABASE_URL SKIP_DB_MIGRATE=1 npm run build` | 0 | PASS (migrate skipped; no deploy) |
+| Inbox functional integration test | 0 | 8 pass / 0 fail |
+
+**Stabilization root causes:** (1) cert test conflated production `qualifies_as_live` with staging isolation — security rule kept: production rows never appear in staging live lists; (2) voice demo seed credits demo wallets — communications suite resets counterparty wallet after seed; (3) lint unused vars / hooks false positive / prefer-const / nav deps.
 
 ---
 
@@ -72,8 +81,7 @@ Recorded against code `3159b59` on 2026-12-06.
 | B4 | No Super Admin Meta config console | Code | Phase 1 |
 | B5 | Meta App Review / Tech Provider | External | Phase 13–14 |
 | B6 | Temporary tokens vs system user | Ops | Document; Phase 3 metadata |
-| B7 | Baseline test failures | Code | Phase 12 |
-| B8 | Prisma vs legacy SQL drift | Infra | Phase 4 hygiene |
+| B7 | Prisma vs legacy SQL drift | Infra | Phase 4 hygiene |
 
 ---
 
@@ -98,6 +106,7 @@ Recorded against code `3159b59` on 2026-12-06.
 | 2026-12-06 | Canonical schema path = `migrations/*.sql` until Prisma parity |
 | 2026-12-06 | Phases 1–14 blocked on stakeholder review of MASTER plan (Step 2) |
 | 2026-12-06 | Deploy only with explicit authorization (Phase 14) |
+| 2026-12-06 | Baseline stabilization authorized separately; no Phase 1–14 feature work; no push unless authorized |
 
 ---
 
@@ -108,4 +117,4 @@ Recorded against code `3159b59` on 2026-12-06.
 3. Authorize Phase 1 (and optionally early Phase 7 campaign template fix)  
 4. Do **not** start multi-phase implementation without that confirmation  
 
-**Agent stop condition:** Phase 0 complete; awaiting review before Phase 1+ code.
+**Agent stop condition:** Baseline stabilization complete; awaiting review before Phase 1+ product code.

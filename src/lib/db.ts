@@ -87,6 +87,8 @@ export async function sql<T = Record<string, unknown>>(
   text: string,
   params: unknown[] = [],
 ): Promise<T[]> {
+  // usePostgres is a DB transport probe, not a React Hook.
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- named use* for readability; not React
   if (await usePostgres()) {
     pool ??= createPool();
     return (await pool.query(text, params)).rows as T[];
@@ -113,6 +115,8 @@ type TxSql = {
  * Nested calls do not create savepoints — keep usage flat.
  */
 export async function withTransaction<T>(fn: (tx: TxSql) => Promise<T>): Promise<T> {
+  // usePostgres is a DB transport probe, not a React Hook.
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- named use* for readability; not React
   if (await usePostgres()) {
     pool ??= createPool();
     const client = await pool.connect();

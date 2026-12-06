@@ -2,7 +2,8 @@
 
 **Phase:** 0 planning artifact  
 **Date:** 2026-12-06  
-**Baseline HEAD:** `3159b59`  
+**Code baseline (audit):** `3159b59`  
+**Phase 0 docs:** `2910ab6` (+ tracker SHA note `96c91a0`)  
 **Companion:** [MASTER_ARCHITECTURE_AUDIT.md](./MASTER_ARCHITECTURE_AUDIT.md) · [MASTER_IMPLEMENTATION_TRACKER.md](./MASTER_IMPLEMENTATION_TRACKER.md)
 
 ---

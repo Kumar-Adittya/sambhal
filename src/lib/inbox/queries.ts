@@ -467,9 +467,15 @@ export async function listInboxTemplates(accountId: string) {
       bodyParams: [],
       templateName: t.title,
     });
-    const { components: _components, ...rest } = t;
     return {
-      ...rest,
+      id: t.id,
+      title: t.title,
+      body: t.body,
+      category: t.category,
+      status: t.status,
+      source: t.source,
+      variables: t.variables,
+      language: t.language,
       inbox_sendable: plan.ok,
       inbox_send_error: plan.ok ? null : plan.error || plan.code || "unsupported",
       template_kind: plan.kind,

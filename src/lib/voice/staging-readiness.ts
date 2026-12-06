@@ -3,7 +3,6 @@ import {
   hasExotelEnvCredentials,
   voiceCertificationDryRun,
   voiceLiveAuthorized,
-  voiceProviderMode,
   voiceStagingCallAuthorized,
 } from "@/lib/voice/env";
 
