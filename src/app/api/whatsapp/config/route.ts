@@ -99,12 +99,15 @@ export async function POST(request: Request) {
         deletedConversations += 1;
       }
     }
+    // sanitizeMetaMessageId("wamid.TEST_…") → "wamid.TE…xxxx"
     const evidence = await sql<{ id: string }>(
       `delete from wa_certification_evidence
        where account_id=$1
+         and event_type = 'inbound_message'
          and (
-           provider_message_id_sanitized like '%TEST_INBOUND%'
+           provider_message_id_sanitized like 'wamid.TE%'
            or detail->>'synthetic_test' = 'true'
+           or coalesce(detail->>'fixture','') = 'true'
          )
        returning id`,
       [account.id],
