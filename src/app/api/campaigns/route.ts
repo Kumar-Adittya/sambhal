@@ -573,16 +573,26 @@ export async function PATCH(request: Request) {
         demo: result.demo,
         blocked: result.blocked,
         processed: result.processed,
+        channel_disabled: "channel_disabled" in result ? result.channel_disabled : false,
+        rate_limited: "rate_limited" in result ? result.rate_limited : false,
       };
     } else {
       stats = await dispatchQueuedCampaign(account.id, existing.id);
     }
+    const audienceDiag = await sql<{ status: string; skip_reason: string | null; c: number }>(
+      `select status, skip_reason, count(*)::int as c
+       from campaign_audience
+       where account_id=$1 and campaign_id=$2
+       group by status, skip_reason
+       order by status, skip_reason`,
+      [account.id, existing.id],
+    );
     const campaign = await sqlOne(
       `select * from marketing_campaigns where account_id=$1 and id=$2`,
       [account.id, existing.id],
     );
     revalidatePath("/portal/campaigns");
-    return NextResponse.json({ campaign, stats });
+    return NextResponse.json({ campaign, stats, audience: audienceDiag });
   }
 
   if (body.action === "pause" || body.action === "resume") {
