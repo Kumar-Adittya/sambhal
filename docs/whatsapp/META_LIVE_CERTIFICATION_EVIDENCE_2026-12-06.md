@@ -1,6 +1,6 @@
 # WhatsApp Live Certification Evidence Ledger — 2026-12-06
 
-**Phase 4 commit:** _(filled after commit)_  
+**Phase 4 commit:** `1c83c88`  
 **Prior Phase 3:** `009b07d` / `1090eda`  
 **Date:** 2026-12-06  
 **Final staging decision: BLOCKED**
