@@ -45,6 +45,22 @@ export async function GET(request: Request) {
     expectedToken: envToken || null,
   });
   if (verifiedEnv) {
+    try {
+      const { recordCertificationEvidence } = await import(
+        "@/lib/whatsapp/certification-evidence"
+      );
+      await recordCertificationEvidence({
+        accountId: null,
+        eventType: "webhook_verify",
+        source: "meta_webhook",
+        status: "ok",
+        claimLive: true,
+        detail: { scope: "platform_verify_token" },
+        recordedBy: "webhook_get",
+      });
+    } catch {
+      /* evidence must not break challenge */
+    }
     return new NextResponse(verifiedEnv, {
       status: 200,
       headers: { "Content-Type": "text/plain" },
@@ -65,6 +81,22 @@ export async function GET(request: Request) {
       expectedToken: creds?.webhook_verify_token || null,
     });
     if (verified) {
+      try {
+        const { recordCertificationEvidence } = await import(
+          "@/lib/whatsapp/certification-evidence"
+        );
+        await recordCertificationEvidence({
+          accountId: row.account_id,
+          eventType: "webhook_verify",
+          source: "meta_webhook",
+          status: "ok",
+          claimLive: true,
+          detail: { scope: "tenant_verify_token" },
+          recordedBy: "webhook_get",
+        });
+      } catch {
+        /* evidence must not break challenge */
+      }
       return new NextResponse(verified, {
         status: 200,
         headers: { "Content-Type": "text/plain" },
@@ -232,6 +264,31 @@ export async function POST(request: Request) {
             errors: st.errors || [],
           },
         });
+        try {
+          const { recordCertificationEvidence } = await import(
+            "@/lib/whatsapp/certification-evidence"
+          );
+          await recordCertificationEvidence({
+            accountId,
+            wabaId: entry.id,
+            phoneNumberId: value.metadata?.phone_number_id,
+            eventType: "delivery_status",
+            source: "meta_webhook",
+            status: mapped,
+            providerMessageId: st.id,
+            claimLive: true,
+            occurredAt: st.timestamp
+              ? new Date(Number(st.timestamp) * 1000).toISOString()
+              : undefined,
+            detail: {
+              recipient_id: st.recipient_id || null,
+              error: st.errors?.[0]?.message || null,
+            },
+            recordedBy: "webhook_post",
+          });
+        } catch {
+          /* evidence must not break webhook */
+        }
         logInfo("wa.status", {
           account_id: accountId,
           provider_message_id: st.id,
@@ -347,6 +404,32 @@ export async function POST(request: Request) {
             provider_message_id: msg.id || null,
             type: msg.type || "text",
           });
+
+          try {
+            const { recordCertificationEvidence } = await import(
+              "@/lib/whatsapp/certification-evidence"
+            );
+            await recordCertificationEvidence({
+              accountId,
+              wabaId: entry.id,
+              phoneNumberId: value.metadata?.phone_number_id,
+              eventType: "inbound_message",
+              source: "meta_webhook",
+              status: "received",
+              providerMessageId: msg.id || null,
+              claimLive: true,
+              occurredAt: msg.timestamp
+                ? new Date(Number(msg.timestamp) * 1000).toISOString()
+                : undefined,
+              detail: {
+                message_type: msg.type || "text",
+                from: from,
+              },
+              recordedBy: "webhook_post",
+            });
+          } catch {
+            /* evidence must not break webhook */
+          }
 
           const lead = await upsertLeadFromWhatsApp({
             accountId,

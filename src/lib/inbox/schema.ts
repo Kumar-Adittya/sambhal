@@ -75,4 +75,10 @@ export async function ensureInboxSchema() {
   await sql(`alter table wa_message_templates add column if not exists synced_at timestamptz`);
   await sql(`alter table account_wa add column if not exists templates_synced_at timestamptz`);
   await sql(`alter table account_wa add column if not exists last_wa_error text`);
+
+  // Migration 026 — certification evidence ledger
+  const { ensureWaCertificationEvidenceSchema } = await import(
+    "@/lib/whatsapp/certification-evidence"
+  );
+  await ensureWaCertificationEvidenceSchema();
 }

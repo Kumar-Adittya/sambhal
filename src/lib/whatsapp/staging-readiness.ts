@@ -11,6 +11,14 @@ import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { getWaCredentialPublicStatus, getWaCredentialsServerOnly } from "@/lib/whatsapp/cloud-api";
 import { getTemplatesSyncedAt } from "@/lib/whatsapp/templates";
 import { sanitizeWaDiagnostic, sanitizeMetaMessageId } from "@/lib/whatsapp/sanitize-diagnostics";
+import {
+  getTenantEvidenceSummary,
+  listCertificationEvidence,
+  multiTenantCertificationReady,
+  stagingCertificationEnvironment,
+  type CertificationEvidenceRow,
+  type TenantEvidenceSummary,
+} from "@/lib/whatsapp/certification-evidence";
 
 export type EnvDiag = {
   name: string;
@@ -206,11 +214,13 @@ export type TenantWaHealth = {
   last_delivery_or_read_at: string | null;
   /** Config present (IDs + token decryptable). Not Graph-proven. */
   configuration_ready: boolean;
-  /** Successful Meta Graph connection test. */
+  /** Meta API probe + webhook verify evidence (staging ledger). */
   connection_verified: boolean;
-  /** Real inbound + outbound Meta traffic — never from config alone. */
+  /** Real inbound + outbound Meta traffic in evidence ledger — never config alone. */
   live_certified: boolean;
+  template_certified: boolean;
   certification_state: CertificationState;
+  evidence: TenantEvidenceSummary | null;
   /** @deprecated Prefer configuration_ready / connection_verified / live_certified */
   tenant_live_ready: boolean;
   /** @deprecated Prefer connection_verified && platform gates */
@@ -251,7 +261,9 @@ export async function getTenantWhatsAppHealth(accountId: string): Promise<Tenant
     configuration_ready: false,
     connection_verified: false,
     live_certified: false,
+    template_certified: false,
     certification_state: "NOT_READY",
+    evidence: null,
     tenant_live_ready: false,
     overall_live_ready: false,
     blockers,
@@ -318,17 +330,23 @@ export async function getTenantWhatsAppHealth(accountId: string): Promise<Tenant
   const configuration_ready =
     mode === "live" && phoneConfigured && wabaConfigured && tokenOk && platform.configuration_ready;
 
+  const evidenceEnv = stagingCertificationEnvironment();
+  const evidence = await getTenantEvidenceSummary(accountId, evidenceEnv);
+
+  // Operational Graph connection (helpful, not sufficient alone for Connection Verified)
+  const graph_connected =
+    status.connection_status === "connected" && status.last_connection_test_ok === true;
+
+  // Connection Verified = config + Meta API (ledger probe or Graph) + webhook verify ledger
   const connection_verified =
     configuration_ready &&
-    status.connection_status === "connected" &&
-    status.last_connection_test_ok === true;
+    (evidence.meta_probe_ok || graph_connected) &&
+    evidence.webhook_verified;
 
-  // Live Certified requires real Meta traffic evidence — never config/connection alone.
+  // Live Certified: staging ledger inbound + outbound template. Never config alone.
   const live_certified =
-    connection_verified &&
-    Boolean(templates_synced_at) &&
-    Boolean(inbound?.provider_message_id) &&
-    Boolean(outboundLive?.provider_message_id);
+    connection_verified && evidence.inbound_message && evidence.outbound_template;
+  const template_certified = evidence.template_certified;
 
   const blockers: string[] = [];
   if (mode !== "live") blockers.push("mode_not_live");
@@ -338,13 +356,12 @@ export async function getTenantWhatsAppHealth(accountId: string): Promise<Tenant
   if (token_encryption_ok === false) blockers.push("access_token_decrypt_failed");
   if (!platform.configuration_ready) blockers.push(...platform.blockers.map((b) => `platform:${b}`));
   if (configuration_ready && !connection_verified) {
-    if (status.connection_status !== "connected") blockers.push("connection_not_connected");
-    if (status.last_connection_test_ok !== true) blockers.push("last_connection_test_not_ok");
+    if (!evidence.meta_probe_ok && !graph_connected) blockers.push("meta_api_not_verified");
+    if (!evidence.webhook_verified) blockers.push("webhook_not_verified_in_ledger");
   }
   if (connection_verified && !live_certified) {
-    if (!templates_synced_at) blockers.push("templates_not_synced");
-    if (!inbound?.provider_message_id) blockers.push("no_live_inbound_provider_message");
-    if (!outboundLive?.provider_message_id) blockers.push("no_live_outbound_provider_message");
+    if (!evidence.outbound_template) blockers.push("no_live_outbound_template_evidence");
+    if (!evidence.inbound_message) blockers.push("no_live_inbound_evidence");
   }
 
   const meta_api_connection_status: TenantWaHealth["meta_api_connection_status"] =
@@ -380,7 +397,8 @@ export async function getTenantWhatsAppHealth(accountId: string): Promise<Tenant
           (c.name === "WHATSAPP_WEBHOOK_VERIFY_TOKEN" || c.name === "WHATSAPP_VERIFY_TOKEN") &&
           c.present,
       ),
-    webhook_inbound_evidence: Boolean(inbound?.provider_message_id),
+    webhook_inbound_evidence:
+      evidence.inbound_message || Boolean(inbound?.provider_message_id),
     meta_api_connection_status,
     template_sync_status: templates_synced_at ? "synced" : "never",
     last_connection_test_at: status.last_connection_test_at,
@@ -397,7 +415,9 @@ export async function getTenantWhatsAppHealth(accountId: string): Promise<Tenant
     configuration_ready,
     connection_verified,
     live_certified,
+    template_certified,
     certification_state,
+    evidence,
     tenant_live_ready: connection_verified,
     overall_live_ready: connection_verified,
     blockers: live_certified ? [] : blockers,
@@ -426,6 +446,8 @@ export type WhatsAppAdminHealthReport = {
     status: "not_configured" | "configured_unverified" | "inbound_evidence";
   };
   tenants: TenantWaHealth[];
+  evidence_history: CertificationEvidenceRow[];
+  multi_tenant: { ok: boolean; tenant_ids: string[] };
   summary: {
     total_accounts_with_wa: number;
     live_mode_accounts: number;
@@ -433,6 +455,7 @@ export type WhatsAppAdminHealthReport = {
     configuration_ready_accounts: number;
     connection_verified_accounts: number;
     live_certified_accounts: number;
+    template_certified_accounts: number;
     overall_live_ready_accounts: number;
   };
   operator_notes: string[];
@@ -459,6 +482,7 @@ export async function getWhatsAppAdminHealthReport(): Promise<WhatsAppAdminHealt
   const configuration_ready_accounts = tenants.filter((t) => t.configuration_ready).length;
   const connection_verified_accounts = tenants.filter((t) => t.connection_verified).length;
   const live_certified_accounts = tenants.filter((t) => t.live_certified).length;
+  const template_certified_accounts = tenants.filter((t) => t.template_certified).length;
   const inbound_verified = tenants.some((t) => t.webhook_inbound_evidence);
 
   const configuration_ready = platform.configuration_ready && configuration_ready_accounts > 0;
@@ -480,6 +504,12 @@ export async function getWhatsAppAdminHealthReport(): Promise<WhatsAppAdminHealt
     process.env.VERCEL_ENV === "production" ||
     process.env.COMMUNICATIONS_PROVIDER_MODE === "live";
 
+  const evidence_history = await listCertificationEvidence({
+    environment: stagingCertificationEnvironment(),
+    limit: 40,
+  });
+  const multi_tenant = await multiTenantCertificationReady();
+
   const operator_notes: string[] = [];
   if (!platform.configuration_ready) {
     operator_notes.push(
@@ -493,12 +523,17 @@ export async function getWhatsAppAdminHealthReport(): Promise<WhatsAppAdminHealt
   }
   if (connection_verified_accounts === 0) {
     operator_notes.push(
-      "Connection Verified requires a successful Meta Graph phone lookup (test connection).",
+      "Connection Verified requires Meta API evidence plus webhook verification in the staging evidence ledger.",
     );
   }
   if (live_certified_accounts === 0) {
     operator_notes.push(
-      "Live Certified requires real inbound + outbound Meta message IDs and template sync — never granted from config alone.",
+      "Live Certified requires ledger rows for live inbound + outbound template — never granted from config or fixtures.",
+    );
+  }
+  if (!multi_tenant.ok) {
+    operator_notes.push(
+      "Multi-tenant certification requires ≥2 tenants with Live Certified evidence in staging.",
     );
   }
 
@@ -527,6 +562,8 @@ export async function getWhatsAppAdminHealthReport(): Promise<WhatsAppAdminHealt
           : "not_configured",
     },
     tenants,
+    evidence_history,
+    multi_tenant,
     summary: {
       total_accounts_with_wa: tenants.length,
       live_mode_accounts,
@@ -534,6 +571,7 @@ export async function getWhatsAppAdminHealthReport(): Promise<WhatsAppAdminHealt
       configuration_ready_accounts,
       connection_verified_accounts,
       live_certified_accounts,
+      template_certified_accounts,
       overall_live_ready_accounts: connection_verified_accounts,
     },
     operator_notes,
@@ -551,6 +589,7 @@ export async function getDealerWhatsAppReadinessFlags(accountId: string) {
     configuration_ready: health.configuration_ready,
     connection_verified: health.connection_verified,
     live_certified: health.live_certified,
+    template_certified: health.template_certified,
     certification_state: health.certification_state,
     live_ready: health.connection_verified,
     tenant_live_ready: health.connection_verified,

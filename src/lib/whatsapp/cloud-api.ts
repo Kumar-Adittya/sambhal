@@ -533,11 +533,36 @@ export async function sendWhatsAppTemplate(input: {
         simulated: false,
       };
     }
+    const providerMessageId = json.messages?.[0]?.id ?? null;
+    try {
+      const { recordCertificationEvidence } = await import(
+        "@/lib/whatsapp/certification-evidence"
+      );
+      await recordCertificationEvidence({
+        accountId: input.accountId,
+        wabaId: creds?.waba_id,
+        phoneNumberId: creds?.phone_number_id,
+        eventType: "outbound_template",
+        source: "meta_graph",
+        status: "sent",
+        providerMessageId,
+        claimLive: true,
+        simulated: false,
+        forceDemo: false,
+        detail: {
+          template_name: name,
+          language,
+        },
+        recordedBy: "cloud_api",
+      });
+    } catch {
+      // Evidence ledger must not break send path
+    }
     return {
       ok: true,
       mode: "live",
       delivery_status: "sent",
-      provider_message_id: json.messages?.[0]?.id ?? null,
+      provider_message_id: providerMessageId,
       simulated: false,
     };
   } catch (e) {

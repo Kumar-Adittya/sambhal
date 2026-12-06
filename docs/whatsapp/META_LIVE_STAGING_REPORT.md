@@ -1,12 +1,13 @@
 # Meta Live Staging Certification Report
 
+**Phase 4 evidence ledger:** see [`META_LIVE_CERTIFICATION_EVIDENCE_2026-12-06.md`](./META_LIVE_CERTIFICATION_EVIDENCE_2026-12-06.md)  
 **Phase 3 commit:** `009b07d`  
 **Infrastructure readiness commits:** `88bd642` / `fcc292c`  
 **Prior audit base:** `c5399dd`  
 **Date:** 2026-12-06  
 **Session timestamp (UTC):** 2026-12-06T04:00:00Z (report generation; see per-check times below)  
 **Objective:** Complete operator-side staging configuration and establish genuine Meta connectivity.  
-**Final decision: BLOCKED**
+**Final decision: BLOCKED** (ledger shipped; still no real Meta traffic)
 
 This report does **not** claim Meta Graph verification PASS, Live Certified, or production readiness. No Meta traffic was fabricated. Production credentials were not used or changed.
 

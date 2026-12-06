@@ -248,6 +248,67 @@ export default async function AdminWhatsAppHealthPage() {
         </CardContent>
       </Card>
 
+      <Card>
+        <CardHeader>
+          <CardTitle>Staging evidence ledger</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-[var(--muted-foreground)]">
+            Immutable Meta traffic evidence for environment{" "}
+            <code>staging</code>. Fixtures/demo never qualify as live. Multi-tenant certified:{" "}
+            {report.multi_tenant.ok ? "yes" : "no"} (
+            {report.multi_tenant.tenant_ids.length} tenants). Template certified accounts:{" "}
+            {report.summary.template_certified_accounts}.
+          </p>
+          {report.evidence_history.length === 0 ? (
+            <p className="text-sm text-[var(--muted-foreground)]">
+              No staging ledger rows yet — real Meta probe / webhook / send traffic required.
+            </p>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>When</th>
+                    <th>Type</th>
+                    <th>Live?</th>
+                    <th>Status</th>
+                    <th>Message id</th>
+                    <th>Tenant / WABA</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.evidence_history.map((e) => (
+                    <tr key={e.id}>
+                      <td className="text-xs">{formatDate(e.occurred_at)}</td>
+                      <td className="text-xs font-mono">{e.event_type}</td>
+                      <td>
+                        <Badge tone={e.qualifies_as_live ? "success" : "warning"}>
+                          {e.qualifies_as_live ? "live" : "no"}
+                        </Badge>
+                      </td>
+                      <td className="text-xs">{e.status || "—"}</td>
+                      <td className="text-xs font-mono">
+                        {e.provider_message_id_sanitized || "—"}
+                      </td>
+                      <td className="text-xs">
+                        {e.account_id ? e.account_id.slice(0, 8) + "…" : "platform"}
+                        {e.waba_id ? (
+                          <>
+                            <br />
+                            waba {e.waba_id.slice(0, 6)}…
+                          </>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       <p className="text-xs text-[var(--muted-foreground)]">
         Generated {report.generated_at}. See{" "}
         <code>docs/whatsapp/META_LIVE_STAGING_REPORT.md</code>. Demo mode remains available without

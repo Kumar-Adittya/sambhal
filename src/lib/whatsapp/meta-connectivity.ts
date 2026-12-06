@@ -6,6 +6,7 @@ import { ensureSeeded } from "@/lib/db";
 import { getWaCredentialsServerOnly, testWaConnection } from "@/lib/whatsapp/cloud-api";
 import { syncWaTemplates } from "@/lib/whatsapp/templates";
 import { sanitizeWaDiagnostic, sanitizeMetaMessageId } from "@/lib/whatsapp/sanitize-diagnostics";
+import { recordCertificationEvidence } from "@/lib/whatsapp/certification-evidence";
 
 export type MetaProbeResult = {
   checked_at: string;
@@ -208,6 +209,41 @@ export async function probeMetaConnectivity(accountId: string): Promise<MetaProb
     detail:
       "NOT VERIFIED in this probe — confirm Meta App webhook callback URL + verify token separately; inbound POST proves subscription.",
   };
+
+  const probeOk =
+    base.access_token.ok && base.waba.ok && base.phone_number.ok && base.connection_test.ok;
+  await recordCertificationEvidence({
+    accountId,
+    wabaId,
+    phoneNumberId: phoneId,
+    eventType: "meta_probe",
+    source: "meta_graph",
+    status: probeOk ? "ok" : "failed",
+    claimLive: probeOk,
+    detail: {
+      access_token_ok: base.access_token.ok,
+      waba_ok: base.waba.ok,
+      phone_ok: base.phone_number.ok,
+      connection_test_ok: base.connection_test.ok,
+      templates_synced: base.templates.synced,
+      templates_ok: base.templates.ok,
+    },
+    recordedBy: "admin_probe",
+  });
+
+  if (base.templates.ok) {
+    await recordCertificationEvidence({
+      accountId,
+      wabaId,
+      phoneNumberId: phoneId,
+      eventType: "template_sync",
+      source: "meta_graph",
+      status: "ok",
+      claimLive: true,
+      detail: { synced: base.templates.synced },
+      recordedBy: "admin_probe",
+    });
+  }
 
   return base;
 }
