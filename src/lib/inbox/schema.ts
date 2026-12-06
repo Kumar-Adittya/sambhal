@@ -65,4 +65,14 @@ export async function ensureInboxSchema() {
     create index if not exists conversations_account_activity_idx
       on conversations(account_id, last_message_at desc nulls last)
   `);
+
+  // Migration 025 — Meta template sync columns (idempotent)
+  await sql(`alter table wa_message_templates add column if not exists meta_template_id text`);
+  await sql(
+    `alter table wa_message_templates add column if not exists components jsonb not null default '[]'::jsonb`,
+  );
+  await sql(`alter table wa_message_templates add column if not exists rejected_reason text`);
+  await sql(`alter table wa_message_templates add column if not exists synced_at timestamptz`);
+  await sql(`alter table account_wa add column if not exists templates_synced_at timestamptz`);
+  await sql(`alter table account_wa add column if not exists last_wa_error text`);
 }

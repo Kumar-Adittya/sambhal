@@ -414,6 +414,143 @@ export async function sendWhatsAppText(input: {
   }
 }
 
+export type WaTemplateComponent = {
+  type: "header" | "body" | "button";
+  sub_type?: string;
+  index?: number;
+  parameters: Array<
+    | { type: "text"; text: string }
+    | { type: "image"; image: { link: string } }
+    | { type: "document"; document: { link: string; filename?: string } }
+  >;
+};
+
+/**
+ * Send an approved WhatsApp message template via Graph API (`type: "template"`).
+ * Demo: simulates acceptance without calling Meta.
+ */
+export async function sendWhatsAppTemplate(input: {
+  accountId: string;
+  toWaId: string;
+  templateName: string;
+  languageCode: string;
+  components?: WaTemplateComponent[];
+  /** Preview / log body only — not sent as free-form text. */
+  bodyPreview?: string | null;
+  forceDemo?: boolean;
+}): Promise<WaSendResult> {
+  await ensureSeeded();
+  const normalized = input.toWaId.replace(/\D/g, "");
+  if (await isWaOptedOut(input.accountId, normalized)) {
+    return {
+      ok: false,
+      mode: "live",
+      delivery_status: "failed",
+      error: "recipient_opted_out",
+      simulated: false,
+    };
+  }
+
+  const name = input.templateName.trim();
+  const language = (input.languageCode || "en").trim() || "en";
+  if (!name) {
+    return {
+      ok: false,
+      mode: "live",
+      delivery_status: "failed",
+      error: "template_name_required",
+      simulated: false,
+    };
+  }
+
+  const wa = await sqlOne<{ mode: string | null; connection_status: string }>(
+    `select mode, connection_status from account_wa where account_id=$1`,
+    [input.accountId],
+  );
+  const creds = await getWaCredentialsServerOnly(input.accountId);
+  const live =
+    !input.forceDemo &&
+    wa?.mode === "live" &&
+    wa.connection_status === "connected" &&
+    Boolean(creds?.access_token && creds.phone_number_id);
+
+  if (!live) {
+    await sql(
+      `insert into automation_execution_logs (account_id, status, detail, channel, message_preview)
+       values ($1,'simulated',$2,'whatsapp',$3)`,
+      [
+        input.accountId,
+        `DEMO WhatsApp template ${name}/${language} queued for ${normalized} (not delivered to Meta)`,
+        (input.bodyPreview || name).slice(0, 180),
+      ],
+    );
+    return {
+      ok: true,
+      mode: "demo",
+      delivery_status: "demo_simulated",
+      provider_message_id: null,
+      simulated: true,
+    };
+  }
+
+  const version = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0";
+  const templatePayload: Record<string, unknown> = {
+    name,
+    language: { code: language },
+  };
+  if (input.components?.length) {
+    templatePayload.components = input.components;
+  }
+
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/${version}/${creds!.phone_number_id}/messages`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${creds!.access_token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          messaging_product: "whatsapp",
+          to: normalized,
+          type: "template",
+          template: templatePayload,
+        }),
+        signal: AbortSignal.timeout(20_000),
+      },
+    );
+    const json = (await res.json()) as {
+      messages?: { id: string }[];
+      error?: { message?: string };
+    };
+    if (!res.ok) {
+      return {
+        ok: false,
+        mode: "live",
+        delivery_status: "failed",
+        error: json.error?.message || `HTTP ${res.status}`,
+        simulated: false,
+      };
+    }
+    return {
+      ok: true,
+      mode: "live",
+      delivery_status: "sent",
+      provider_message_id: json.messages?.[0]?.id ?? null,
+      simulated: false,
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      mode: "live",
+      delivery_status: "failed",
+      error: e instanceof Error ? e.message : "template_send_failed",
+      simulated: false,
+    };
+  }
+}
+
 function parseDataUrl(dataUrl: string): { mime: string; buffer: Buffer } | null {
   const match = /^data:([^;]+);base64,(.+)$/i.exec(dataUrl.trim());
   if (!match) return null;

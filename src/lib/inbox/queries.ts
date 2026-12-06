@@ -434,12 +434,13 @@ export async function listInboxTemplates(accountId: string) {
       status: string;
       source: string;
       variables: unknown;
+      language: string | null;
     }>(
       `select id, name as title, coalesce(body_preview,'') as body, category, status,
-              'wa_template' as source, variables
+              'wa_template' as source, variables, language
        from wa_message_templates
        where account_id=$1 and status in ('approved','demo')
-       order by name`,
+       order by name, language`,
       [accountId],
     ),
     sql<{
@@ -450,9 +451,10 @@ export async function listInboxTemplates(accountId: string) {
       status: string;
       source: string;
       variables: unknown;
+      language: string | null;
     }>(
       `select id, title, body, null::text as category, 'local' as status,
-              'quick_reply' as source, '[]'::jsonb as variables
+              'quick_reply' as source, '[]'::jsonb as variables, null::text as language
        from quick_replies where account_id=$1 order by title`,
       [accountId],
     ),

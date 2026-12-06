@@ -5,6 +5,8 @@ import { canUseFeature } from "@/lib/billing/tenant-entitlements";
 import { FeatureLocked } from "@/components/portal/feature-locked";
 import { getWaCredentialPublicStatus } from "@/lib/whatsapp/cloud-api";
 import { getWhatsAppAnalytics } from "@/lib/whatsapp/analytics";
+import { getTemplatesSyncedAt } from "@/lib/whatsapp/templates";
+import { sqlOne } from "@/lib/db";
 import { WhatsAppOnboardingForm } from "./wa-onboarding-form";
 import Link from "next/link";
 
@@ -14,10 +16,20 @@ export default async function WhatsAppSetupPage() {
   if (!gate.allowed) {
     return <FeatureLocked featureLabel="WhatsApp setup" featureKey="whatsapp_inbox" />;
   }
-  const [status, analytics] = await Promise.all([
+  const [status, analytics, templatesSyncedAt, errRow] = await Promise.all([
     getWaCredentialPublicStatus(account.id),
     getWhatsAppAnalytics(account.id),
+    getTemplatesSyncedAt(account.id),
+    sqlOne<{ last_wa_error: string | null }>(
+      `select last_wa_error from account_wa where account_id=$1`,
+      [account.id],
+    ),
   ]);
+  const embeddedSignupAvailable = Boolean(
+    process.env.META_APP_ID?.trim() &&
+      process.env.META_APP_SECRET?.trim() &&
+      process.env.WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID?.trim(),
+  );
 
   return (
     <div className="space-y-6 animate-rise">
@@ -75,11 +87,17 @@ export default async function WhatsAppSetupPage() {
                 display_number: status.display_number || "",
                 mode: (status.mode as "demo" | "live") || "demo",
                 token_expires_at: status.token_expires_at || "",
+                templates_synced_at: templatesSyncedAt,
+                last_wa_error: errRow?.last_wa_error ?? null,
               }}
+              embeddedSignupAvailable={embeddedSignupAvailable}
+              metaAppId={process.env.META_APP_ID?.trim() || ""}
+              embeddedConfigId={process.env.WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID?.trim() || ""}
             />
             <p className="mt-4 text-xs text-[var(--muted-foreground)]">
-              Webhook URL: <code>/api/webhooks/whatsapp</code> · Subscribe to messages and message
-              status. See{" "}
+              Webhook URL: <code>/api/webhooks/whatsapp</code> · Use platform{" "}
+              <code>WHATSAPP_WEBHOOK_VERIFY_TOKEN</code> in Meta Developer Console. Subscribe to
+              messages and message status. See{" "}
               <Link href="/portal/inbox" className="text-[var(--primary)] underline">
                 inbox
               </Link>

@@ -17,7 +17,19 @@ export async function GET() {
   const gate = await requireFeature(account.id, "whatsapp_inbox");
   if (!gate.allowed) return NextResponse.json(gate, { status: 402 });
   const status = await getWaCredentialPublicStatus(account.id);
-  return NextResponse.json({ whatsapp: status });
+  const { getTemplatesSyncedAt } = await import("@/lib/whatsapp/templates");
+  const { sqlOne } = await import("@/lib/db");
+  const errRow = await sqlOne<{ last_wa_error: string | null }>(
+    `select last_wa_error from account_wa where account_id=$1`,
+    [account.id],
+  );
+  return NextResponse.json({
+    whatsapp: {
+      ...status,
+      templates_synced_at: await getTemplatesSyncedAt(account.id),
+      last_wa_error: errRow?.last_wa_error ?? null,
+    },
+  });
 }
 
 export async function POST(request: Request) {
@@ -36,11 +48,20 @@ export async function POST(request: Request) {
     return NextResponse.json(result);
   }
 
+  // Prefer platform verify token when dealer leaves field blank (shared Meta app callback).
+  const platformVerify =
+    process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN?.trim() ||
+    process.env.WHATSAPP_VERIFY_TOKEN?.trim();
+  let webhookVerifyToken =
+    body.webhook_verify_token != null ? String(body.webhook_verify_token) : undefined;
+  if (!webhookVerifyToken?.trim() && platformVerify) {
+    webhookVerifyToken = platformVerify;
+  }
+
   const status = await saveWaCloudConfig({
     accountId: account.id,
     accessToken: body.access_token != null ? String(body.access_token) : undefined,
-    webhookVerifyToken:
-      body.webhook_verify_token != null ? String(body.webhook_verify_token) : undefined,
+    webhookVerifyToken,
     appSecret: body.app_secret != null ? String(body.app_secret) : undefined,
     phoneNumberId: body.phone_number_id != null ? String(body.phone_number_id) : undefined,
     wabaId: body.waba_id != null ? String(body.waba_id) : undefined,
@@ -49,11 +70,18 @@ export async function POST(request: Request) {
     mode: body.mode === "live" ? "live" : body.mode === "demo" ? "demo" : undefined,
   });
 
+  // Auto connection test after save when live credentials present
+  let testResult: Awaited<ReturnType<typeof testWaConnection>> | null = null;
+  if (body.mode === "live" || body.access_token) {
+    testResult = await testWaConnection(account.id);
+  }
+
   revalidatePath("/portal/settings");
   revalidatePath("/portal/whatsapp");
   return NextResponse.json({
     ok: true,
     whatsapp: status,
-    note: "Credentials stored encrypted server-side. Run connection test before treating as Connected.",
+    connection_test: testResult,
+    note: "Credentials stored encrypted server-side. Use Sync templates after a successful connection test.",
   });
 }

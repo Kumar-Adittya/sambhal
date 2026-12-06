@@ -366,6 +366,10 @@ export function InboxClient({
       brochure_ids: selectedBrochures,
       quotation_ids: selectedQuotations,
       template_name: approvedTpl?.title,
+      template_language: approvedTpl?.language || undefined,
+      template_variables: Array.isArray(approvedTpl?.variables)
+        ? approvedTpl?.variables
+        : undefined,
       uses_approved_template: Boolean(approvedTpl),
     });
   }

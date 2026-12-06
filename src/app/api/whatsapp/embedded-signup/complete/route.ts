@@ -5,6 +5,9 @@ import {
   consumeWhatsAppOAuthState,
   exchangeEmbeddedSignupCode,
 } from "@/lib/whatsapp/embedded-signup";
+import { testWaConnection, saveWaCloudConfig } from "@/lib/whatsapp/cloud-api";
+import { syncWaTemplates } from "@/lib/whatsapp/templates";
+import { logInfo, logWarn } from "@/lib/observability/logger";
 
 export async function POST(request: Request) {
   await ensureSeeded();
@@ -32,7 +35,39 @@ export async function POST(request: Request) {
     displayNumber: body.display_number,
   });
   if (!result.ok) {
-    return NextResponse.json({ error: result.error }, { status: 400 });
+    logWarn("wa.embedded_signup_failed", {
+      account_id: ctx.account.id,
+      error: result.error,
+    });
+    return NextResponse.json({ error: result.error, ok: false }, { status: 400 });
   }
-  return NextResponse.json({ ok: true });
+
+  const platformVerify =
+    process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN?.trim() ||
+    process.env.WHATSAPP_VERIFY_TOKEN?.trim();
+  if (platformVerify) {
+    await saveWaCloudConfig({
+      accountId: ctx.account.id,
+      webhookVerifyToken: platformVerify,
+      mode: "live",
+    });
+  }
+
+  const connection = await testWaConnection(ctx.account.id);
+  let templates: { ok: boolean; synced: number; error?: string } | null = null;
+  if (connection.ok) {
+    templates = await syncWaTemplates(ctx.account.id);
+  }
+
+  logInfo("wa.embedded_signup_complete", {
+    account_id: ctx.account.id,
+    connection_ok: connection.ok,
+    templates_synced: templates?.synced ?? 0,
+  });
+
+  return NextResponse.json({
+    ok: true,
+    connection,
+    templates,
+  });
 }

@@ -85,8 +85,30 @@ export async function assertInboxOutboundAllowed(input: {
   };
 }
 
-export async function getApprovedWaTemplate(accountId: string, templateName: string) {
+export async function getApprovedWaTemplate(
+  accountId: string,
+  templateName: string,
+  language?: string,
+) {
   await ensureSeeded();
+  if (language?.trim()) {
+    return sqlOne<{
+      id: string;
+      name: string;
+      language: string;
+      status: string;
+      body_preview: string | null;
+      variables: unknown;
+      components: unknown;
+    }>(
+      `select id, name, language, status, body_preview, variables, components
+       from wa_message_templates
+       where account_id=$1 and lower(name)=lower($2) and lower(language)=lower($3)
+         and status in ('approved','demo')
+       limit 1`,
+      [accountId, templateName, language.trim()],
+    );
+  }
   return sqlOne<{
     id: string;
     name: string;
@@ -94,11 +116,13 @@ export async function getApprovedWaTemplate(accountId: string, templateName: str
     status: string;
     body_preview: string | null;
     variables: unknown;
+    components: unknown;
   }>(
-    `select id, name, language, status, body_preview, variables
+    `select id, name, language, status, body_preview, variables, components
      from wa_message_templates
      where account_id=$1 and lower(name)=lower($2)
        and status in ('approved','demo')
+     order by case when status='approved' then 0 else 1 end, updated_at desc
      limit 1`,
     [accountId, templateName],
   );

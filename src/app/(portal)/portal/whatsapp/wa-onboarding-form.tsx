@@ -4,8 +4,24 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 
+declare global {
+  interface Window {
+    FB?: {
+      init: (opts: Record<string, unknown>) => void;
+      login: (
+        cb: (response: { authResponse?: { code?: string } }) => void,
+        opts: Record<string, unknown>,
+      ) => void;
+    };
+    fbAsyncInit?: () => void;
+  }
+}
+
 export function WhatsAppOnboardingForm({
   initial,
+  embeddedSignupAvailable = false,
+  metaAppId = "",
+  embeddedConfigId = "",
 }: {
   initial: {
     phone_number_id: string;
@@ -13,7 +29,12 @@ export function WhatsAppOnboardingForm({
     display_number: string;
     mode: "demo" | "live";
     token_expires_at: string;
+    templates_synced_at?: string | null;
+    last_wa_error?: string | null;
   };
+  embeddedSignupAvailable?: boolean;
+  metaAppId?: string;
+  embeddedConfigId?: string;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -49,7 +70,12 @@ export function WhatsAppOnboardingForm({
         }),
       });
       const data = await res.json();
-      setMessage(data.note || (res.ok ? "Saved." : data.error || "Save failed"));
+      const testNote = data.connection_test
+        ? ` · test ${data.connection_test.ok ? "OK" : "failed"}`
+        : "";
+      setMessage(
+        (data.note || (res.ok ? "Saved." : data.error || "Save failed")) + testNote,
+      );
       setForm((f) => ({ ...f, access_token: "", webhook_verify_token: "", app_secret: "" }));
       router.refresh();
     } finally {
@@ -73,6 +99,124 @@ export function WhatsAppOnboardingForm({
         }`,
       );
       router.refresh();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function syncTemplates() {
+    setPending(true);
+    setMessage(null);
+    try {
+      const res = await fetch("/api/whatsapp/templates/sync", { method: "POST" });
+      const data = await res.json();
+      setMessage(
+        res.ok
+          ? `Synced ${data.synced ?? 0} WhatsApp template(s) from Meta.`
+          : data.error || "Template sync failed",
+      );
+      router.refresh();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function loadFbSdk(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      if (window.FB) {
+        resolve();
+        return;
+      }
+      window.fbAsyncInit = () => {
+        window.FB?.init({
+          appId: metaAppId,
+          autoLogAppEvents: true,
+          xfbml: true,
+          version: "v21.0",
+        });
+        resolve();
+      };
+      const existing = document.getElementById("facebook-jssdk");
+      if (existing) {
+        resolve();
+        return;
+      }
+      const script = document.createElement("script");
+      script.id = "facebook-jssdk";
+      script.src = "https://connect.facebook.net/en_US/sdk.js";
+      script.async = true;
+      script.onerror = () => reject(new Error("fb_sdk_load_failed"));
+      document.body.appendChild(script);
+    });
+  }
+
+  async function startEmbeddedSignup() {
+    if (!embeddedSignupAvailable || !metaAppId || !embeddedConfigId) {
+      setMessage(
+        "Embedded Signup is not configured (META_APP_ID / WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID).",
+      );
+      return;
+    }
+    setPending(true);
+    setMessage(null);
+    try {
+      const startRes = await fetch("/api/whatsapp/embedded-signup/start", { method: "POST" });
+      const startData = await startRes.json();
+      if (!startRes.ok || !startData.state) {
+        setMessage(startData.error || "Could not start Embedded Signup");
+        return;
+      }
+      await loadFbSdk();
+      await new Promise<void>((resolve) => {
+        window.FB?.login(
+          async (response) => {
+            try {
+              const code = response.authResponse?.code;
+              if (!code) {
+                setMessage("Embedded Signup cancelled or failed.");
+                resolve();
+                return;
+              }
+              const completeRes = await fetch("/api/whatsapp/embedded-signup/complete", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  state: startData.state,
+                  code,
+                  phone_number_id: form.phone_number_id || undefined,
+                  waba_id: form.waba_id || undefined,
+                  display_number: form.display_number || undefined,
+                }),
+              });
+              const completeData = await completeRes.json();
+              if (!completeRes.ok) {
+                setMessage(completeData.error || "Embedded Signup complete failed");
+              } else {
+                setMessage(
+                  `Connected via Embedded Signup${
+                    completeData.connection?.ok ? " · connection OK" : " · connection pending"
+                  }${
+                    completeData.templates?.synced != null
+                      ? ` · ${completeData.templates.synced} templates synced`
+                      : ""
+                  }`,
+                );
+                router.refresh();
+              }
+            } finally {
+              resolve();
+            }
+          },
+          {
+            config_id: embeddedConfigId,
+            response_type: "code",
+            override_default_response_type: true,
+            extras: { setup: {}, featureType: "", sessionInfoVersion: "3" },
+          },
+        );
+      });
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Embedded Signup failed");
     } finally {
       setPending(false);
     }
@@ -105,9 +249,9 @@ export function WhatsAppOnboardingForm({
           "webhook_verify_token",
           "Webhook verify token",
           "password",
-          "Must match Meta webhook subscription",
+          "Use the platform WHATSAPP_WEBHOOK_VERIFY_TOKEN (shared Meta app callback). Leave blank to apply platform token on save.",
         )}
-        {field("app_secret", "App secret (optional)", "password")}
+        {field("app_secret", "App secret (optional)", "password", "Platform WHATSAPP_APP_SECRET verifies webhooks")}
         {field("phone_number_id", "Business Phone Number ID")}
         {field("waba_id", "WhatsApp Business Account ID")}
         {field("display_number", "Display number")}
@@ -126,6 +270,14 @@ export function WhatsAppOnboardingForm({
           </select>
         </label>
       </div>
+      {(initial.templates_synced_at || initial.last_wa_error) && (
+        <p className="text-xs text-[var(--muted-foreground)]">
+          {initial.templates_synced_at
+            ? `Templates last synced: ${initial.templates_synced_at}`
+            : null}
+          {initial.last_wa_error ? ` · Last error: ${initial.last_wa_error}` : null}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button disabled={pending} onClick={save}>
           Save credentials
@@ -133,6 +285,14 @@ export function WhatsAppOnboardingForm({
         <Button disabled={pending} variant="secondary" onClick={test}>
           Test connection
         </Button>
+        <Button disabled={pending} variant="secondary" onClick={syncTemplates}>
+          Sync templates
+        </Button>
+        {embeddedSignupAvailable ? (
+          <Button disabled={pending} variant="secondary" onClick={startEmbeddedSignup}>
+            Connect with Meta
+          </Button>
+        ) : null}
       </div>
       {message && <p className="text-sm text-[var(--muted-foreground)]">{message}</p>}
     </div>

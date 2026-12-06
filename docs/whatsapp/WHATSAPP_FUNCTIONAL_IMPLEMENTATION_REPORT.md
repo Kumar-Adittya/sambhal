@@ -171,13 +171,16 @@ Optional heavy seed: `RUN_INBOX_SCALE=1` expands synthetic conversations in the 
 ## Remaining blockers
 
 1. Staging infrastructure (host, DB, secrets) — see staging handoff doc  
-2. Provider credentials + WhatsApp live mode approval  
-3. Explicit production deploy authorization  
-4. Optional: Socket.io realtime (currently polling)  
-5. Optional: Meta template variable substitution UI for all WA templates  
+2. **Live Meta send/receive evidence** — see [`META_LIVE_STAGING_VERIFICATION.md`](./META_LIVE_STAGING_VERIFICATION.md) (**BLOCKED**)  
+3. Meta App Review / Embedded Signup `config_id` when using Connect with Meta  
+4. Explicit production deploy authorization  
+5. Optional: Socket.io realtime (currently polling); inbound media download from Graph  
+6. Optional: campaign/automation Graph template send (inbox path is template-correct)
+
+Meta live code path (template send, sync, webhook harden, Embedded Signup UI): [`META_LIVE_GAP_REPORT.md`](./META_LIVE_GAP_REPORT.md).
 
 ---
 
 ## Final summary
 
-The existing WhatsApp Inbox UI is connected to tenant-scoped Postgres queries, catalog search APIs, secure attachments, audit history, and WhatsApp send/webhook paths with compliance gates. Automated tests for inbox, WhatsApp, communications, and billing pass; TypeScript and production build compile successfully. Staging and production deployment are blocked pending infrastructure and authorization.
+The existing WhatsApp Inbox UI is connected to tenant-scoped Postgres queries, catalog search APIs, secure attachments, audit history, and WhatsApp send/webhook paths with compliance gates — including Graph `type: template` outside the care window and Meta template sync. Automated fixture tests cover signature, template upsert, and care-window gates; staging PASS still requires real Meta test-number evidence.

@@ -18,7 +18,11 @@ import {
 } from "@/lib/inbox/queries";
 import { getApiDealerContext } from "@/lib/session";
 import { assignConversation, listEligibleAgents } from "@/lib/whatsapp/agent-routing";
-import { sendWhatsAppMedia, sendWhatsAppText } from "@/lib/whatsapp/cloud-api";
+import { sendWhatsAppMedia, sendWhatsAppText, sendWhatsAppTemplate } from "@/lib/whatsapp/cloud-api";
+import {
+  buildTemplateComponents,
+  normalizeTemplateBodyParams,
+} from "@/lib/whatsapp/templates";
 import { releaseToBot, takeOverConversation } from "@/lib/whatsapp/handover";
 
 async function resolveMediaDataUrl(
@@ -122,6 +126,8 @@ export async function PATCH(request: Request) {
     brochure_ids?: string[];
     quotation_ids?: string[];
     template_name?: string;
+    template_language?: string;
+    template_variables?: unknown;
     uses_approved_template?: boolean;
   };
 
@@ -381,9 +387,14 @@ export async function PATCH(request: Request) {
     }
 
     const usesApprovedTemplate = Boolean(body.uses_approved_template || body.template_name);
+    let approvedTpl: Awaited<ReturnType<typeof getApprovedWaTemplate>> = null;
     if (body.template_name) {
-      const tpl = await getApprovedWaTemplate(account.id, body.template_name);
-      if (!tpl) {
+      approvedTpl = await getApprovedWaTemplate(
+        account.id,
+        body.template_name,
+        body.template_language,
+      );
+      if (!approvedTpl) {
         return NextResponse.json({ error: "template_not_approved" }, { status: 400 });
       }
     }
@@ -397,7 +408,7 @@ export async function PATCH(request: Request) {
         attachmentUrl.startsWith("data:") ||
         attachmentUrl.includes("/api/inbox/files/"));
 
-    if (!textBody && !attachmentUrl) {
+    if (!textBody && !attachmentUrl && !usesApprovedTemplate) {
       return NextResponse.json({ error: "body_or_attachment_required" }, { status: 400 });
     }
 
@@ -413,6 +424,26 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ ok: false, error: gate.error, code: gate.code }, { status: 403 });
     }
 
+    // Live outside 24h: Meta requires a real template message — never free-form text.
+    const mustUseMetaTemplate =
+      !gate.withinCareWindow && !account.is_demo && usesApprovedTemplate;
+    if (mustUseMetaTemplate && !approvedTpl) {
+      return NextResponse.json(
+        { error: "approved_template_required_outside_care_window" },
+        { status: 400 },
+      );
+    }
+    if (!gate.withinCareWindow && !account.is_demo && fileAttachment && !mustUseMetaTemplate) {
+      return NextResponse.json(
+        {
+          error:
+            "Attachments require an open 24-hour customer care window (or send via approved template messaging).",
+          code: "outside_care_window_media",
+        },
+        { status: 403 },
+      );
+    }
+
     const mime =
       normalizeAttachmentMime(attachmentTypeRaw) ||
       (attachmentUrl.startsWith("data:")
@@ -422,6 +453,7 @@ export async function PATCH(request: Request) {
     // Safe lifecycle: insert pending first, then dispatch, then update.
     const storedBody =
       textBody ||
+      approvedTpl?.body_preview ||
       (fileAttachment
         ? `Attachment: ${attachmentFileNameFromUrl(attachmentUrl, mime?.startsWith("image/") ? "image" : "document")}`
         : attachmentUrl);
@@ -429,8 +461,8 @@ export async function PATCH(request: Request) {
     const pending = await sqlOne<{ id: string }>(
       `insert into conversation_messages
         (conversation_id, account_id, direction, body, is_automated,
-         delivery_status, attachment_url, attachment_type, created_by_user_id)
-       values ($1,$2,'outbound',$3,false,'pending',$4,$5,$6)
+         delivery_status, attachment_url, attachment_type, created_by_user_id, template_name)
+       values ($1,$2,'outbound',$3,false,'pending',$4,$5,$6,$7)
        returning id`,
       [
         body.conversation_id,
@@ -439,12 +471,24 @@ export async function PATCH(request: Request) {
         attachmentUrl || null,
         fileAttachment && mime ? mime : attachmentTypeRaw || null,
         user.id,
+        body.template_name || null,
       ],
     );
 
     let send;
     try {
-      if (fileAttachment && mime) {
+      if (mustUseMetaTemplate && approvedTpl) {
+        const bodyParams = normalizeTemplateBodyParams(body.template_variables);
+        send = await sendWhatsAppTemplate({
+          accountId: account.id,
+          toWaId: conv.wa_id,
+          templateName: approvedTpl.name,
+          languageCode: approvedTpl.language,
+          components: buildTemplateComponents({ bodyParams }),
+          bodyPreview: storedBody,
+          forceDemo: false,
+        });
+      } else if (fileAttachment && mime) {
         const dataUrl =
           (await resolveMediaDataUrl(account.id, attachmentUrl)) || attachmentUrl;
         attachmentUrl = dataUrl.startsWith("data:") ? attachmentUrl : attachmentUrl;
@@ -457,12 +501,23 @@ export async function PATCH(request: Request) {
           fileName: attachmentFileNameFromUrl(attachmentUrl, "attachment"),
           forceDemo: account.is_demo,
         });
+      } else if (usesApprovedTemplate && approvedTpl && body.template_name) {
+        // Inside window (or demo): prefer Graph template when agent selected a WA template.
+        const bodyParams = normalizeTemplateBodyParams(body.template_variables);
+        send = await sendWhatsAppTemplate({
+          accountId: account.id,
+          toWaId: conv.wa_id,
+          templateName: approvedTpl.name,
+          languageCode: approvedTpl.language,
+          components: buildTemplateComponents({ bodyParams }),
+          bodyPreview: storedBody,
+          forceDemo: account.is_demo,
+        });
       } else if (textBody) {
         send = await sendWhatsAppText({
           accountId: account.id,
           toWaId: conv.wa_id,
           body: textBody,
-          templateName: body.template_name || null,
           forceDemo: account.is_demo,
         });
       } else {

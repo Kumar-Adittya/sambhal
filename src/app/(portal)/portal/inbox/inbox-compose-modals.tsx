@@ -12,6 +12,8 @@ export type QuickReply = {
   category?: string;
   source?: string;
   status?: string;
+  language?: string | null;
+  variables?: unknown;
 };
 export type BrochureOption = {
   id: string;
@@ -144,7 +146,7 @@ export function TemplatesModal({
   return (
     <ModalShell
       open={open}
-      title="Quick reply templates"
+      title="WhatsApp & quick reply templates"
       subtitle="Preview and select one or more replies to add to the draft."
       icon={<MessageCircle className="h-5 w-5" />}
       onClose={onClose}

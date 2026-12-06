@@ -8,12 +8,23 @@ import {
 import { applyProviderEvent } from "@/lib/communications/events";
 import { verifyMetaWebhookSignature } from "@/lib/communications/meta-signature";
 import { maybeAutoBotReply, upsertLeadFromWhatsApp } from "@/lib/whatsapp/inbound";
+import { logInfo, logWarn } from "@/lib/observability/logger";
 
 export const runtime = "nodejs";
 
+const INBOX_DELIVERY_RANK: Record<string, number> = {
+  pending: 0,
+  queued: 0,
+  demo_simulated: 0,
+  sent: 1,
+  delivered: 2,
+  read: 3,
+  failed: 4,
+};
+
 /**
  * Meta WhatsApp Cloud API webhook.
- * GET: verification challenge
+ * GET: verification challenge (platform token first, then per-tenant compat)
  * POST: inbound messages + delivery status updates
  */
 export async function GET(request: Request) {
@@ -23,8 +34,24 @@ export async function GET(request: Request) {
   const token = url.searchParams.get("hub.verify_token");
   const challenge = url.searchParams.get("hub.challenge");
 
-  // Resolve expected token from any account that configured webhook verify token.
-  // Prefer exact match against decrypted server-side secrets.
+  // Platform Meta app verify token (preferred for shared callback URL)
+  const envToken =
+    process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN?.trim() ||
+    process.env.WHATSAPP_VERIFY_TOKEN?.trim();
+  const verifiedEnv = verifyMetaWebhookChallenge({
+    mode,
+    verifyToken: token,
+    challenge,
+    expectedToken: envToken || null,
+  });
+  if (verifiedEnv) {
+    return new NextResponse(verifiedEnv, {
+      status: 200,
+      headers: { "Content-Type": "text/plain" },
+    });
+  }
+
+  // Compat: per-tenant tokens that match Meta subscription (same token for all dealers)
   const accounts = await sql<{ account_id: string }>(
     `select account_id from wa_credentials where webhook_verify_token_encrypted is not null`,
   );
@@ -43,21 +70,6 @@ export async function GET(request: Request) {
         headers: { "Content-Type": "text/plain" },
       });
     }
-  }
-
-  // Env fallback for single-tenant deploy
-  const envToken = process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN?.trim();
-  const verifiedEnv = verifyMetaWebhookChallenge({
-    mode,
-    verifyToken: token,
-    challenge,
-    expectedToken: envToken || null,
-  });
-  if (verifiedEnv) {
-    return new NextResponse(verifiedEnv, {
-      status: 200,
-      headers: { "Content-Type": "text/plain" },
-    });
   }
 
   return NextResponse.json({ error: "verification_failed" }, { status: 403 });
@@ -106,6 +118,45 @@ async function resolveAccountByPhoneNumberId(phoneNumberId: string | undefined) 
   return cred?.account_id ?? null;
 }
 
+async function resolveAccountByWabaId(wabaId: string | undefined) {
+  if (!wabaId) return null;
+  const row = await sqlOne<{ account_id: string }>(
+    `select account_id from account_wa where waba_id=$1`,
+    [wabaId],
+  );
+  if (row) return row.account_id;
+  const cred = await sqlOne<{ account_id: string }>(
+    `select account_id from wa_credentials where waba_id=$1`,
+    [wabaId],
+  );
+  return cred?.account_id ?? null;
+}
+
+async function applyMonotonicInboxStatus(
+  accountId: string,
+  providerMessageId: string,
+  nextStatus: string,
+  errorMessage: string | null,
+) {
+  const current = await sqlOne<{ delivery_status: string | null }>(
+    `select delivery_status from conversation_messages
+     where account_id=$1 and provider_message_id=$2`,
+    [accountId, providerMessageId],
+  );
+  if (!current) return;
+  const curRank = INBOX_DELIVERY_RANK[current.delivery_status || ""] ?? -1;
+  const nextRank = INBOX_DELIVERY_RANK[nextStatus] ?? -1;
+  // Allow failed to overwrite any non-failed; otherwise only advance rank
+  if (nextStatus !== "failed" && nextRank <= curRank) return;
+  await sql(
+    `update conversation_messages set
+       delivery_status=$3,
+       error_message=$4
+     where account_id=$1 and provider_message_id=$2`,
+    [accountId, providerMessageId, nextStatus, errorMessage],
+  );
+}
+
 export async function POST(request: Request) {
   await ensureSeeded();
   const raw = await request.text();
@@ -143,13 +194,18 @@ export async function POST(request: Request) {
     for (const change of entry.changes || []) {
       const value = change.value;
       if (!value) continue;
-      const accountId = await resolveAccountByPhoneNumberId(value.metadata?.phone_number_id);
+      let accountId = await resolveAccountByPhoneNumberId(value.metadata?.phone_number_id);
       if (!accountId) {
-        // Acknowledge to Meta but do not invent a tenant match
+        accountId = await resolveAccountByWabaId(entry.id);
+      }
+      if (!accountId) {
+        logWarn("wa.webhook_unmapped_tenant", {
+          phone_number_id: value.metadata?.phone_number_id || null,
+          waba_id: entry.id || null,
+        });
         continue;
       }
 
-      // Delivery status updates — only real Meta statuses
       for (const st of value.statuses || []) {
         if (!st.id || !st.status) continue;
         const mapped =
@@ -160,17 +216,11 @@ export async function POST(request: Request) {
             ? st.status
             : null;
         if (!mapped) continue;
-        await sql(
-          `update conversation_messages set
-             delivery_status=$3,
-             error_message=$4
-           where account_id=$1 and provider_message_id=$2`,
-          [
-            accountId,
-            st.id,
-            mapped,
-            st.errors?.[0]?.message || null,
-          ],
+        await applyMonotonicInboxStatus(
+          accountId,
+          st.id,
+          mapped,
+          st.errors?.[0]?.message || null,
         );
         await applyProviderEvent({
           provider: "meta_whatsapp",
@@ -182,6 +232,11 @@ export async function POST(request: Request) {
             errors: st.errors || [],
           },
         });
+        logInfo("wa.status", {
+          account_id: accountId,
+          provider_message_id: st.id,
+          status: mapped,
+        });
       }
 
       const contactName = value.contacts?.[0]?.profile?.name || null;
@@ -190,7 +245,6 @@ export async function POST(request: Request) {
         const from = (msg.from || "").replace(/\D/g, "");
         if (!from) continue;
 
-        // Opt-out keyword
         const textBody = msg.text?.body?.trim() || "";
         const waKey = normalizeWaId(from);
         if (/^(stop|unsubscribe|opt[-\s]?out)$/i.test(textBody)) {
@@ -246,7 +300,6 @@ export async function POST(request: Request) {
           attachmentUrl = msg.document.id ? `wamid:${msg.document.id}` : null;
         }
 
-        // Idempotent on provider message id
         if (msg.id) {
           const exists = await sqlOne(
             `select id from conversation_messages
@@ -257,22 +310,44 @@ export async function POST(request: Request) {
         }
 
         if (conv?.id) {
-          await sql(
-            `insert into conversation_messages
-              (conversation_id, account_id, direction, body, is_automated,
-               delivery_status, provider_message_id, attachment_url, attachment_type)
-             values ($1,$2,'inbound',$3,false,'delivered',$4,$5,$6)`,
-            [
-              conv.id,
-              accountId,
-              bodyText || `[${msg.type || "message"}]`,
-              msg.id || null,
-              attachmentUrl,
-              attachmentType,
-            ],
-          );
+          try {
+            await sql(
+              `insert into conversation_messages
+                (conversation_id, account_id, direction, body, is_automated,
+                 delivery_status, provider_message_id, attachment_url, attachment_type)
+               values ($1,$2,'inbound',$3,false,'delivered',$4,$5,$6)`,
+              [
+                conv.id,
+                accountId,
+                bodyText || `[${msg.type || "message"}]`,
+                msg.id || null,
+                attachmentUrl,
+                attachmentType,
+              ],
+            );
+          } catch (error) {
+            // Unique (account_id, provider_message_id) race → treat as idempotent success
+            const code =
+              error && typeof error === "object" && "code" in error
+                ? String((error as { code?: string }).code)
+                : "";
+            if (code === "23505") {
+              logInfo("wa.inbound_dedup", {
+                account_id: accountId,
+                provider_message_id: msg.id || null,
+              });
+              continue;
+            }
+            throw error;
+          }
 
-          // Journey 3+4: inbound WhatsApp → CRM lead + bot auto-reply when allowed
+          logInfo("wa.inbound", {
+            account_id: accountId,
+            conversation_id: conv.id,
+            provider_message_id: msg.id || null,
+            type: msg.type || "text",
+          });
+
           const lead = await upsertLeadFromWhatsApp({
             accountId,
             waId: waKey,
