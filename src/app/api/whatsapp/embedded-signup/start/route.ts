@@ -1,15 +1,33 @@
 import { NextResponse } from "next/server";
 import { ensureSeeded } from "@/lib/db";
 import { getApiDealerContext } from "@/lib/session";
+import { requireFeature } from "@/lib/billing/feature-governance";
+import { enforceRateLimit } from "@/lib/security/enforce-rate-limit";
+import { clientIp } from "@/lib/security/rate-limit";
 import {
   createWhatsAppOAuthState,
   embeddedSignupConfigured,
 } from "@/lib/whatsapp/embedded-signup";
 
-export async function POST() {
+export const runtime = "nodejs";
+
+export async function POST(request: Request) {
   await ensureSeeded();
+  const limited = enforceRateLimit(
+    request,
+    "dealer_api",
+    `wa-es-start:${clientIp(request)}`,
+  );
+  if (limited) return limited;
+
   const ctx = await getApiDealerContext();
   if (!ctx.ok) return ctx.response;
+
+  const gate = await requireFeature(ctx.account.id, "whatsapp_inbox");
+  if (!gate.allowed) {
+    return NextResponse.json(gate, { status: 402 });
+  }
+
   if (!(await embeddedSignupConfigured())) {
     return NextResponse.json(
       {

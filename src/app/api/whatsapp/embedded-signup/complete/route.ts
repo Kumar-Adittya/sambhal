@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { ensureSeeded } from "@/lib/db";
 import { getApiDealerContext } from "@/lib/session";
+import { requireFeature } from "@/lib/billing/feature-governance";
+import { enforceRateLimit } from "@/lib/security/enforce-rate-limit";
+import { clientIp } from "@/lib/security/rate-limit";
 import {
   consumeWhatsAppOAuthState,
   exchangeEmbeddedSignupCode,
@@ -9,10 +12,25 @@ import { testWaConnection, saveWaCloudConfig } from "@/lib/whatsapp/cloud-api";
 import { syncWaTemplates } from "@/lib/whatsapp/templates";
 import { logInfo, logWarn } from "@/lib/observability/logger";
 
+export const runtime = "nodejs";
+
 export async function POST(request: Request) {
   await ensureSeeded();
+  const limited = enforceRateLimit(
+    request,
+    "dealer_api",
+    `wa-es-complete:${clientIp(request)}`,
+  );
+  if (limited) return limited;
+
   const ctx = await getApiDealerContext();
   if (!ctx.ok) return ctx.response;
+
+  const gate = await requireFeature(ctx.account.id, "whatsapp_inbox");
+  if (!gate.allowed) {
+    return NextResponse.json(gate, { status: 402 });
+  }
+
   const body = (await request.json().catch(() => null)) as {
     state?: string;
     code?: string;
@@ -45,6 +63,7 @@ export async function POST(request: Request) {
   const { getPlatformMetaRuntimeConfig } = await import("@/lib/whatsapp/platform-meta");
   const platformVerify = (await getPlatformMetaRuntimeConfig()).webhook_verify_token;
   if (platformVerify) {
+    // Merge-only: does not wipe access token / app secret when omitted.
     await saveWaCloudConfig({
       accountId: ctx.account.id,
       webhookVerifyToken: platformVerify,
@@ -62,10 +81,17 @@ export async function POST(request: Request) {
     account_id: ctx.account.id,
     connection_ok: connection.ok,
     templates_synced: templates?.synced ?? 0,
+    asset_source: result.asset_source,
   });
 
+  // Never return access_token / app_secret.
   return NextResponse.json({
     ok: true,
+    waba_id: result.waba_id,
+    phone_number_id: result.phone_number_id,
+    display_number: result.display_number,
+    token_expires_at: result.token_expires_at,
+    asset_source: result.asset_source,
     connection,
     templates,
   });

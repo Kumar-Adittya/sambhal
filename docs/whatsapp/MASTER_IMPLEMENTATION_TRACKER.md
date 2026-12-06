@@ -33,7 +33,7 @@
 | 1 | Super Admin Meta platform | `complete` | Meta overview, config, webhook monitor, tenant connections, ops statuses | `migrations/030_*`, `platform-meta.ts`, `/admin/communications/meta*`, admin meta APIs | platform-meta + whatsapp/comms suites | PASS (47 WA / 41 comms) | Deploy not performed | — | `10709b7` |
 | 1b | Phase 1 security hardening | `complete` | Durable admin suspension; remove runtime DDL; unify diagnostics; env-first prod precedence; reauth enforcement; soft/hard disconnect | `migrations/031_*`, `platform-meta.ts`, `cloud-api.ts`, staging-readiness, admin/portal UI | hardening + whatsapp/comms/inbox | See §Phase 1 hardening | Phase 1 **closed**; push/deploy NOT authorized | — | `896ad48` |
 | 2 | Tenant self-service WhatsApp integration | `complete` | Connect with Meta primary UX; sessionInfo capture; Advanced/Support manual; settings integrations route; lifecycle states | `onboarding-state.ts`, `wa-onboarding-form.tsx`, `/portal/settings/integrations/whatsapp` | onboarding-state + whatsapp suite | See §Phase 2 | **CLOSED (ACCEPT)** | — | `510bd1e` |
-| 3 | ES backend security (narrow) | `ready_for_auth` | **Security milestone only:** stop trusting client WABA/phone; Graph verify + discovery; ES rate limit; token metadata. See §Phase 3 prep. | `embedded-signup.ts`, start/complete routes, ads `debug_token` patterns | ES security tests | — | Awaiting implement auth | B2; Meta Graph | — |
+| 3 | ES backend security (narrow) | `complete` | **Security milestone only:** Graph verify + discovery; reject spoofed IDs; ES rate limit + feature gate; expires_in; non-clobber save. See §Phase 3. | `embedded-signup.ts`, start/complete routes | embedded-signup.integration + whatsapp suite | See §Phase 3 | Local commit only; push/deploy NOT authorized | B2 closed | — |
 | 4 | Multi-connection DB | `blocked_on_phase0_review` | Additive connections/phones/credentials/audit/webhook events | `migrations/03x_*.sql` | Backfill + constraint tests | — | — | Phase 0 review | — |
 | 5 | Central gateway | `blocked_on_phase0_review` | Connection/phone resolution for all sends | `cloud-api.ts` + call sites | Isolation tests | — | — | Phase 4 preferred | — |
 | 6 | Template management | `blocked_on_phase0_review` | Sync + campaign bridge + statuses | `templates.ts`, campaigns | Template plan tests | — | — | — | — |
@@ -80,7 +80,7 @@
 | ID | Blocker | Type | Notes |
 |----|---------|------|-------|
 | B1 | Campaign sends text while priced as template | Code | Phase 7 |
-| B2 | ES trusts client WABA/phone IDs | Code/Security | Phase 3 |
+| B2 | ES trusts client WABA/phone IDs | Code/Security | **Closed in Phase 3** (Graph verify/discover) |
 | B3 | One connection per tenant schema | Code | Phase 4–5 |
 | B4 | No Super Admin Meta config console | Code | Phase 1 (`10709b7`) — closed; hardening follow-up in Phase 1b |
 | B5 | Meta App Review / Tech Provider | External | Phase 13–14 |
@@ -117,6 +117,7 @@
 | 2026-12-06 | Phase 1 **closed** after ACCEPT review of `896ad48`/`2bc3b76`. Next logical phase = Phase 2 (Tenant Self-Service). Phase 2+ not started. Commits remain local until push auth. |
 | 2026-12-06 | Phase 2 Tenant Self-Service UI authorized and implemented; Phase 3+ still NOT AUTHORIZED; push/deploy still NOT AUTHORIZED |
 | 2026-12-06 | Phase 2 **CLOSED (ACCEPT)**. Phase 3 prepared as **narrow backend security milestone** only; implementation NOT AUTHORIZED until explicit go-ahead. Push/deploy still NOT AUTHORIZED. |
+| 2026-12-06 | Phase 3 Embedded Signup **security** authorized and implemented (P3-S1–S7). Phase 4–14 still NOT AUTHORIZED. Push/deploy still NOT AUTHORIZED. |
 
 ---
 
@@ -135,26 +136,26 @@
 
 ---
 
-## Phase 3 prep — narrow backend security milestone
+## Phase 3 — Embedded Signup security (complete)
 
-**Status:** Prepared / `ready_for_auth`. **Not implemented. Not authorized to code until explicit Phase 3 start.**  
-**Goal:** Close **B2** (ES trusts client WABA/phone IDs) with server-side Graph verification. Do **not** expand into multi-connection, campaign, or Meta console work.
+**Status:** Implemented / awaiting ACCEPT review.  
+**Goal:** Close **B2** (ES trusts client WABA/phone IDs) with server-side Graph verification. Did **not** expand into multi-connection, campaign, or Meta console work.
 
-### In scope (must ship if Phase 3 is authorized)
+### Deliverables (P3-S1–S7)
 
-| ID | Requirement | Approach |
-|----|-------------|---------|
-| P3-S1 | Stop trusting client asset IDs alone | After code→token exchange, verify with Graph that the **exchanged user/system token** can manage the WABA and phone. Reject spoofed/mismatched IDs (`asset_not_authorized` / `asset_mismatch`). |
-| P3-S2 | Prefer discovery over client claim | When client omits IDs (or after verify), discover WABA/phone via Graph (`debug_token` + WABA/phone edges). Use Ads-style patterns from [`src/lib/ads/oauth.ts`](../../src/lib/ads/oauth.ts) `debug_token`. |
-| P3-S3 | Single-use / expiry state | Keep consume-once + TTL on `whatsapp_oauth_states`. Reject reuse/expired. Add per-account **rate limit** on start + complete. |
-| P3-S4 | Feature gate | ES start/complete require `whatsapp_inbox` (or existing feature) + `embeddedSignupConfigured()`. |
-| P3-S5 | Token hygiene | Persist `expires_in` / expiry metadata when Meta returns it; **never** return access token (or app secret) in API JSON. |
-| P3-S6 | Non-clobber save | `saveWaCloudConfig` on ES complete must not wipe unrelated encrypted fields (verify token / app secret) unless intentionally set. |
-| P3-S7 | Tests | Integration tests with **mocked Graph**: happy path discover+save; reject forged phone/WABA; reject reused state; reject expired state; no token leakage in responses. |
+| ID | Requirement | Status |
+|----|-------------|--------|
+| P3-S1 | Stop trusting client asset IDs alone | Done — `verifyClaimedWhatsAppAssets` / `resolveVerifiedWhatsAppAssets`; reject `asset_not_authorized` / `asset_mismatch` |
+| P3-S2 | Prefer discovery over client claim | Done — `/me/whatsapp_business_accounts` discovery when IDs omitted; claimed IDs Graph-verified |
+| P3-S3 | Single-use / expiry + rate limit | Done — existing consume-once TTL; `enforceRateLimit(dealer_api)` on start/complete |
+| P3-S4 | Feature gate | Done — `requireFeature(..., "whatsapp_inbox")` on start/complete |
+| P3-S5 | Token hygiene / expires_in | Done — `debug_token` + `expires_in` → `token_expires_at`; never return access token |
+| P3-S6 | Non-clobber save | Done — `saveWaCloudConfig` merge; ES complete webhook merge-only |
+| P3-S7 | Mocked Graph tests | Done — `embedded-signup.integration.test.ts` |
 
-**Primary files:** `src/lib/whatsapp/embedded-signup.ts`, `src/app/api/whatsapp/embedded-signup/start/route.ts`, `.../complete/route.ts`, new `__tests__/embedded-signup*.integration.test.ts`.
+**Primary files:** `src/lib/whatsapp/embedded-signup.ts`, `embedded-signup/start|complete/route.ts`, `__tests__/embedded-signup.integration.test.ts`.
 
-### Explicitly out of scope (defer)
+### Explicitly out of scope (deferred — unchanged)
 
 | Item | Why deferred |
 |------|----------------|
@@ -165,25 +166,22 @@
 | Meta App Review / Tech Provider evidence | External (Phase 13); ops asserts remain non-proof |
 | Push / deploy / production env changes | Require separate authorization |
 
-### Acceptance criteria (when implemented)
+### Test evidence (Phase 3)
 
-1. Client-supplied WABA/phone that the exchanged token cannot manage → **rejected**; credentials not saved for those IDs.  
-2. Valid ES with sessionInfo (or discoverable assets) → encrypted save; response has **no** plaintext token.  
-3. Replayed or expired `state` → 400; rate limit returns controlled 429.  
-4. Manual Advanced path unchanged for tenants not using ES.  
-5. Phase 1 suspend/reauth gates unchanged.  
-6. `tsc` / `lint` / `test:whatsapp` green without weakening existing tests.
+| Command | Exit | Summary |
+|---------|------|---------|
+| `npx tsc --noEmit` | 0 | PASS |
+| `npm run lint` | 0 | PASS |
+| `npm run test:whatsapp` | 0 | **72 pass / 0 fail / 72** (includes 6 new ES security tests) |
 
-### Authorization gate
+### Authorization gate (post-implement)
 
 ```
-Phase 3 implementation: NOT AUTHORIZED (prep only)
+Phase 3 implementation: COMPLETE (local) — awaiting ACCEPT
 Push: NOT AUTHORIZED
 Deployment: NOT PERFORMED
 Phase 4–14: NOT AUTHORIZED
 ```
-
-Say explicitly **“authorize Phase 3 implementation”** (or equivalent) to start coding this milestone.
 
 ---
 
@@ -219,7 +217,7 @@ Before any environment that runs Phase 1 hardening code against Postgres:
 
 **Push:** NOT AUTHORIZED (commits remain local)  
 **Deployment:** NOT PERFORMED  
-**Phase 2:** CLOSED · **Phase 3:** prepared (`ready_for_auth`), implementation NOT AUTHORIZED · **Phase 4–14:** NOT AUTHORIZED
+**Phase 2:** CLOSED · **Phase 3:** implemented (local; awaiting ACCEPT) · **Phase 4–14:** NOT AUTHORIZED
 
 ---
 
@@ -250,5 +248,5 @@ Before any environment that runs Phase 1 hardening code against Postgres:
 
 **Phase 1 status:** CLOSED (ACCEPT on `896ad48` / `2bc3b76`).  
 **Phase 2 status:** CLOSED (ACCEPT on `510bd1e` / `ea3cd09`).  
-**Phase 3 status:** PREPARED — narrow ES backend **security** milestone (§Phase 3 prep); awaiting implement authorization.  
-**Agent stop:** Phase 3 implementation NOT AUTHORIZED · Phase 4–14 NOT AUTHORIZED · Push NOT AUTHORIZED · Deployment NOT PERFORMED.
+**Phase 3 status:** IMPLEMENTED (local) — ES Graph verify/discover, rate limit, feature gate, expires_in, non-clobber; awaiting ACCEPT.  
+**Agent stop:** Phase 4–14 NOT AUTHORIZED · Push NOT AUTHORIZED · Deployment NOT PERFORMED.
