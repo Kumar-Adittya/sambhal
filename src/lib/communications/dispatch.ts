@@ -408,6 +408,24 @@ async function dispatchOne(input: {
 
 export async function dispatchQueuedCampaign(accountId: string, campaignId: string, limit = 20) {
   await ensureSeeded();
+  // Communications campaigns require an active subscription and campaign quota.
+  const { getTenantEntitlements, canUseFeature } = await import(
+    "@/lib/billing/tenant-entitlements"
+  );
+  const ent = await getTenantEntitlements(accountId);
+  if (!ent.mutation_allowed) {
+    return {
+      deferred: true as const,
+      reason: "subscription_inactive" as const,
+      lifecycle: ent.lifecycle,
+    };
+  }
+  const campaignFeature = await canUseFeature(accountId, "whatsapp_campaigns");
+  const maxCampaigns = Number(ent.features.max_campaigns_per_month ?? 0);
+  if (maxCampaigns <= 0 && !campaignFeature.allowed) {
+    return { deferred: true as const, reason: "entitlement_blocked" as const };
+  }
+
   const campaign = await sqlOne<CampaignRow>(
     `select id, channel, status, message_body, message_subject, options, scheduled_at
      from marketing_campaigns

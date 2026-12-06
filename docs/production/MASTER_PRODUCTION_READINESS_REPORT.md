@@ -1,8 +1,9 @@
 # Master Production Readiness Report
 
-**Date:** 2026-12-06  
-**Inventory baseline:** repository discovery (53 UI routes, 92 API handlers, migrations through 026)  
-**Go-live decision: NOT PRODUCTION READY** for the full advertised multi-channel platform.
+**Date:** 2026-12-06 (updated after hardening milestone)  
+**Inventory baseline:** repository discovery (53 UI routes, 92+ API handlers, migrations through 027)  
+**Go-live decision: NOT PRODUCTION READY** for the full advertised multi-channel platform.  
+Engineering progressed: billing tests stabilized, object storage + dispatch cron/leases shipped — provider live verification still **BLOCKED**.
 
 Statuses below are **not combined**. Mock tests ≠ staging live ≠ production ready.
 
@@ -41,8 +42,8 @@ See [`E2E_TEST_RESULTS.md`](./E2E_TEST_RESULTS.md).
 
 | Layer | Result |
 |-------|--------|
-| Fixture/mock | Strong (WA 43, portals 94, communications 41, phase9b 15, journeys 5) |
-| Billing suite | Unstable (cancelled tests) |
+| Fixture/mock | Strong (billing 23, storage 3, WA 43, portals 94, communications 41, phase9b 15, journeys 5) |
+| Billing suite | **AUTOMATED_TESTED** (stabilized) |
 | Provider sandbox | Not run |
 | Staging live | Blocked (no secrets / evidence) |
 | Production smoke | Not run |
@@ -92,20 +93,20 @@ Vercel + Postgres viable for MVP; missing cron, object storage, staging env comp
 | P0 | Staging Meta WA evidence | E |
 | P0 | Partner portal live APIs | C/E |
 | P0 | Provider secrets + signed webhooks | E |
-| P0 | Dispatch cron | D (ops) |
-| P1 | Object storage for attachments | C |
-| P1 | Billing test reliability | B |
+| P0 | Dispatch cron secrets on host | E (ops) — cron **code** done |
+| P1 | S3 credentials for durable storage | E (ops) — local/S3 **code** done |
 | P2 | Google Sheets (advertised residue) | D |
 | P2 | Self-serve registration | F (disabled) |
 
 ---
 
-## 9. Implemented fixes (this documentation milestone)
+## 9. Implemented fixes
 
-- Production documentation pack under `docs/production/` (inventory, matrix, infra, checklists, security, E2E, runbook, blockers, this report).  
-- Prior code milestones already shipped WA readiness gates + evidence ledger (commits `88bd642`–`e224cc8`) — **not** live Meta PASS.
+- Production documentation pack (`docs/production/*`).  
+- WA readiness + evidence ledger (prior).  
+- **Hardening milestone:** billing test harness; object storage (local/S3); Vercel cron + worker leases + dispatch entitlement gates; migration `027`.
 
-No fabricated provider connectivity was added in this audit phase.
+No fabricated provider connectivity. No production deploy. No real Razorpay charges / Meta spend / customer messages.
 
 ---
 

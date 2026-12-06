@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ensureSeeded } from "@/lib/db";
-import { getInboxAttachmentByToken } from "@/lib/inbox/queries";
+import { readInboxAttachmentBytes } from "@/lib/inbox/queries";
 import { getApiDealerContext } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -16,16 +16,15 @@ export async function GET(
   const { token } = await context.params;
   if (!token) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
-  const row = await getInboxAttachmentByToken(account.id, token);
-  if (!row) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const loaded = await readInboxAttachmentBytes(account.id, token);
+  if (!loaded) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
-  const bytes = Buffer.from(row.content_base64, "base64");
-  return new NextResponse(bytes, {
+  return new NextResponse(new Uint8Array(loaded.buffer), {
     status: 200,
     headers: {
-      "Content-Type": row.mime_type,
-      "Content-Length": String(bytes.byteLength),
-      "Content-Disposition": `inline; filename="${row.file_name.replace(/"/g, "")}"`,
+      "Content-Type": loaded.mime_type,
+      "Content-Length": String(loaded.buffer.byteLength),
+      "Content-Disposition": `inline; filename="${loaded.file_name.replace(/"/g, "")}"`,
       "Cache-Control": "private, max-age=300",
     },
   });

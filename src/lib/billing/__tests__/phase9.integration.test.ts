@@ -41,14 +41,25 @@ describe("Phase 9 manual subscriptions & tenant entitlements", () => {
     otherAccountId = b!.id;
     await ensureDemoSubscription(accountId, "growth");
 
-    const admin = await sqlOne<{ id: string }>(
+    let admin = await sqlOne<{ id: string }>(
       `select id from portal_users where role='super_admin' and active=true limit 1`,
     );
+    // Fixture harness: ensure a super_admin exists even if empty-DB bootstrap was skipped.
+    if (!admin) {
+      const { hashPassword } = await import("@/lib/password");
+      const hash = hashPassword("Phase9AdminPass1!");
+      admin = await sqlOne<{ id: string }>(
+        `insert into portal_users (email, name, password_hash, role, active)
+         values ($1,'Phase9 Test Admin',$2,'super_admin',true)
+         returning id`,
+        [`phase9-admin-${Date.now()}@test.local`, hash],
+      );
+    }
     const dealer = await sqlOne<{ id: string }>(
       `select id from portal_users where account_id=$1 and active=true limit 1`,
       [accountId],
     );
-    assert.ok(admin && dealer);
+    assert.ok(admin && dealer, "super_admin and dealer users required for Phase 9 billing tests");
     adminUserId = admin!.id;
     dealerUserId = dealer!.id;
 

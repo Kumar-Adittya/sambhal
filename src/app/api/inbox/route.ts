@@ -13,7 +13,6 @@ import { assertInboxOutboundAllowed, getApprovedWaTemplate } from "@/lib/inbox/c
 import {
   assertBrochuresOwned,
   assertQuotationsOwned,
-  getInboxAttachmentByToken,
   searchConversations,
 } from "@/lib/inbox/queries";
 import { getApiDealerContext } from "@/lib/session";
@@ -33,9 +32,10 @@ async function resolveMediaDataUrl(
   const tokenMatch = /\/api\/inbox\/files\/([^/?#]+)/i.exec(attachmentUrl);
   if (!tokenMatch) return null;
   const token = decodeURIComponent(tokenMatch[1]!);
-  const row = await getInboxAttachmentByToken(accountId, token);
-  if (!row) return null;
-  return `data:${row.mime_type};base64,${row.content_base64}`;
+  const { readInboxAttachmentBytes } = await import("@/lib/inbox/queries");
+  const loaded = await readInboxAttachmentBytes(accountId, token);
+  if (!loaded) return null;
+  return `data:${loaded.mime_type};base64,${loaded.buffer.toString("base64")}`;
 }
 
 export async function GET(request: Request) {

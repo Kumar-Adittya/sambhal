@@ -60,14 +60,20 @@
 
 ## Cron
 
-Configure external or Vercel Cron:
+`vercel.json` schedules `GET/POST /api/webhooks/communications-dispatch` every 5 minutes.
+
+Set either:
+- `COMM_DISPATCH_SECRET` (preferred; also send `x-sambhal-webhook-secret`), or
+- `CRON_SECRET` (Vercel Cron Bearer token)
+
+Worker uses Postgres `worker_leases` so overlapping runs skip with `lease_held`.
+
+Manual:
 
 ```
 POST https://<host>/api/webhooks/communications-dispatch
 Header: x-sambhal-webhook-secret: <COMM_DISPATCH_SECRET>
 ```
-
-Cadence: 1–5 minutes.
 
 ---
 

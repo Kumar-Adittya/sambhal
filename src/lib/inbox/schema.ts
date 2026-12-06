@@ -81,4 +81,15 @@ export async function ensureInboxSchema() {
     "@/lib/whatsapp/certification-evidence"
   );
   await ensureWaCertificationEvidenceSchema();
+
+  // Migration 027 — object storage columns + worker leases
+  await sql(`alter table inbox_attachments add column if not exists storage_driver text`);
+  await sql(`alter table inbox_attachments add column if not exists storage_key text`);
+  try {
+    await sql(`alter table inbox_attachments alter column content_base64 drop not null`);
+  } catch {
+    /* PGlite / already nullable */
+  }
+  const { ensureWorkerLeasesSchema } = await import("@/lib/jobs/worker-lease");
+  await ensureWorkerLeasesSchema();
 }

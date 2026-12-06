@@ -489,10 +489,33 @@ export async function storeInboxAttachment(input: {
 }) {
   await ensureSeeded();
   const token = randomBytes(24).toString("hex");
+  const { putTenantObject, resolveStorageDriver } = await import("@/lib/storage/object-store");
+  const driver = resolveStorageDriver();
+
+  let storageKey: string | null = null;
+  let contentBase64: string | null = null;
+  let storageDriver: string | null = driver;
+
+  if (driver === "db_legacy") {
+    contentBase64 = input.buffer.toString("base64");
+  } else {
+    const stored = await putTenantObject({
+      accountId: input.accountId,
+      purpose: "inbox",
+      fileName: input.fileName,
+      contentType: input.mimeType,
+      body: input.buffer,
+      driver,
+    });
+    storageKey = stored.key;
+    storageDriver = stored.driver;
+  }
+
   const row = await sqlOne<{ id: string; token: string }>(
     `insert into inbox_attachments
-       (account_id, token, file_name, mime_type, byte_size, content_base64, created_by_user_id)
-     values ($1,$2,$3,$4,$5,$6,$7)
+       (account_id, token, file_name, mime_type, byte_size, content_base64,
+        storage_driver, storage_key, created_by_user_id)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
      returning id, token`,
     [
       input.accountId,
@@ -500,7 +523,9 @@ export async function storeInboxAttachment(input: {
       input.fileName.slice(0, 180),
       input.mimeType,
       input.buffer.byteLength,
-      input.buffer.toString("base64"),
+      contentBase64,
+      storageDriver,
+      storageKey,
       input.userId,
     ],
   );
@@ -515,12 +540,39 @@ export async function getInboxAttachmentByToken(accountId: string, token: string
     file_name: string;
     mime_type: string;
     byte_size: number;
-    content_base64: string;
+    content_base64: string | null;
+    storage_driver: string | null;
+    storage_key: string | null;
   }>(
-    `select id, token, file_name, mime_type, byte_size, content_base64
+    `select id, token, file_name, mime_type, byte_size, content_base64,
+            storage_driver, storage_key
      from inbox_attachments where account_id=$1 and token=$2`,
     [accountId, token],
   );
+}
+
+/** Load attachment bytes with tenant isolation (object store or legacy base64). */
+export async function readInboxAttachmentBytes(
+  accountId: string,
+  token: string,
+): Promise<{ buffer: Buffer; mime_type: string; file_name: string } | null> {
+  const row = await getInboxAttachmentByToken(accountId, token);
+  if (!row) return null;
+  if (row.storage_key && row.storage_driver && row.storage_driver !== "db_legacy") {
+    const { getTenantObject } = await import("@/lib/storage/object-store");
+    const buffer = await getTenantObject({
+      accountId,
+      key: row.storage_key,
+      driver: row.storage_driver as "local" | "s3",
+    });
+    return { buffer, mime_type: row.mime_type, file_name: row.file_name };
+  }
+  if (!row.content_base64) return null;
+  return {
+    buffer: Buffer.from(row.content_base64, "base64"),
+    mime_type: row.mime_type,
+    file_name: row.file_name,
+  };
 }
 
 export function inboxAttachmentPublicPath(token: string) {

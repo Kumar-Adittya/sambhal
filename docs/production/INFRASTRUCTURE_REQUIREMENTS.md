@@ -14,8 +14,8 @@ Do not invent services that are not configured.
 | Next.js host (Vercel or equiv.) | App + API routes | Vercel project present | Keep; enable Preview as staging |
 | Managed Postgres | Primary data store | Connection strings on Vercel | Staging DB **separate** from production |
 | Secrets manager | Env vars | Vercel env (incomplete WA/Meta) | Staging vs production separation |
-| External cron | Campaign dispatch, reclaim | Not in vercel.json — must be configured | Cron → `POST /api/webhooks/communications-dispatch` |
-| Object storage (recommended) | Media, attachments, feeds | **Missing** (DB base64) | Add S3/R2/Vercel Blob before heavy inbox media |
+| Cron | Campaign dispatch, reclaim | **vercel.json** cron `*/5 * * * *` → `/api/webhooks/communications-dispatch` | Set `COMM_DISPATCH_SECRET` or `CRON_SECRET`; Vercel Cron Pro may be required |
+| Object storage | Media, attachments | **Implemented** (`local` default, `s3` when `S3_BUCKET` set) | Set `OBJECT_STORAGE_DRIVER=s3` + bucket in staging/prod |
 | Error monitoring | Runtime errors | Not evidenced in repo | Sentry or Vercel Observability |
 | Log drain | Audit/ops | Platform logs only | Vercel log drain optional |
 | Email (SES) | Campaigns + transactional | Code present; secrets absent | Configure for staging then prod |
@@ -132,6 +132,6 @@ Assumptions: ~50 active dealers, modest campaign volume, staging + production.
 |-----|--------|
 | No WhatsApp/Meta secrets on Vercel project (audited) | Live WA/Ads BLOCKED |
 | No dedicated staging custom environment | Mixing risk |
-| No vercel cron | Campaigns won’t dispatch without external cron |
-| Attachments in DB | Cost/size risk |
+| Cron secret not set | Dispatch returns 401 |
+| S3 not configured | Falls back to local disk (not durable on serverless) — **set S3 on Vercel** |
 | Communications channels fail-closed (`none`) | Expected until providers proven |

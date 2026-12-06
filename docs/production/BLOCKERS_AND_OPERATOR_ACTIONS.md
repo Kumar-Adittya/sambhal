@@ -1,71 +1,57 @@
 # Blockers and Operator Actions
 
-**Date:** 2026-12-06  
-**Platform go-live decision:** **NOT READY** for full production with live communications/ads/portals.
+**Updated:** 2026-12-06 (production hardening milestone)  
+**Platform go-live decision:** **NOT READY** for full live WhatsApp/campaigns/portals/ads — engineering P0s for billing tests, object storage, and dispatch cron are **resolved in code**; provider/credential blockers remain.
 
 ---
 
-## P0 — Blocks any claim of PRODUCTION_READY
+## Tracker (post-hardening)
+
+| Description | Root cause | Required implementation | External dependency | Owner | Priority | Test evidence | Final status |
+|-------------|------------|-------------------------|---------------------|-------|----------|---------------|--------------|
+| Billing suite cancelled without admin | Empty-DB bootstrap skipped when `BOOTSTRAP_ADMIN_PASSWORD` unset | `test:billing` injects bootstrap env; Phase 9 creates admin fallback | None | Engineering | P0 | `npm run test:billing` → **23/23 pass** | **IMPLEMENTED** / **AUTOMATED_TESTED** |
+| Attachments in DB base64 | No object store | Local + S3 drivers; inbox uses `storage_key`; signed download proxy | S3 bucket for prod | Engineering / DevOps | P1 | `npm run test:storage` → **3/3 pass** | **IMPLEMENTED** / **AUTOMATED_TESTED** (S3 **BLOCKED** until bucket/credentials) |
+| No managed cron for dispatch | Empty `vercel.json` crons | Vercel cron every 5m + worker lease + entitlement gates | `COMM_DISPATCH_SECRET` or `CRON_SECRET` on host | Engineering / DevOps | P0 | Unit lease tests; communications suite green | **IMPLEMENTED** (cron config) / ops must set secrets — **BLOCKED** live until secret + enable |
+| No Meta/WhatsApp secrets on Vercel | Operator | Staging env vars | Meta | DevOps + Meta admin | P0 | Prior audit | **BLOCKED** |
+| No real Meta staging traffic | No credentials | Probe + webhook + template evidence | Meta test WABA | Ops | P0 | Evidence ledger empty for live | **BLOCKED** |
+| Portal partner APIs | Placeholders | Partner approval + real adapters | Portal partners | Business | P0 | Portals fixture 94 pass | **BLOCKED** live publish |
+| MSG91 / SES not configured | Secrets absent | Sandbox then live | Providers | DevOps | P0 | Mock communications 41 pass | **BLOCKED** live |
+| Staging/prod secret separation | Ops | Dedicated staging project/env | Vercel | DevOps | P0 | — | **BLOCKED** (ops) |
+| Meta Ads spend | Policy | Explicit approval + test ad account | Meta | Operator | P1 | — | **BLOCKED** |
+| Embedded Signup App Review | Meta | config_id + permissions | Meta | Meta admin | P1 | — | **BLOCKED** |
+| Custom microsite domains | Product | DNS plan | DNS | Product/DevOps | P2 | — | **NOT_IMPLEMENTED** |
+| Google Sheets sync | Schema only | Implement or remove claims | Google | Product | P2 | — | **NOT_IMPLEMENTED** |
+
+---
+
+## P0 — Still blocks PRODUCTION_READY (channels)
 
 | Blocker | Who | Action |
 |---------|-----|--------|
-| No Meta/WhatsApp secrets on Vercel project | DevOps + Meta admin | Create **staging** env; set encryption key, app secret, verify token, `WHATSAPP_REQUIRE_SIGNATURE=1`, `WHATSAPP_CERTIFICATION_ENVIRONMENT=staging` |
-| No real Meta staging traffic evidence | Ops | Connect test WABA; probe; webhook; template send/receive; confirm `/admin/whatsapp` ledger |
-| Portal partner APIs not authorized | Business + portals | Obtain Housing/99acres/Magicbricks/Justdial/NoBroker partner access; replace placeholder publish |
-| Communications providers not configured | DevOps | MSG91 + SES secrets; enable channels only after sandbox |
-| No managed cron for dispatch | DevOps | Schedule communications-dispatch webhook |
-| Production vs staging secret separation | DevOps | Dedicated staging DB + env; never reuse production dealer tokens |
-| Billing automated suite unstable | Engineering | Fix `test:billing` cancelled/hook failure before release gate |
+| No Meta/WhatsApp secrets on Vercel | DevOps + Meta admin | Staging secrets + signature enforcement |
+| No real Meta staging traffic evidence | Ops | Test WABA; `/admin/whatsapp` ledger |
+| Portal partner APIs unauthorized | Business | Partner access; keep `awaiting_approval` until then |
+| Communications providers unconfigured | DevOps | MSG91 + SES sandbox first |
+| Dispatch cron secrets | DevOps | Set `COMM_DISPATCH_SECRET` / `CRON_SECRET`; confirm Vercel cron hits endpoint |
+| Staging vs production separation | DevOps | Separate DB + secrets |
 
 ---
 
-## P1 — Blocks scale / specific modules
+## Engineering resolved this milestone
 
-| Blocker | Who | Action |
-|---------|-----|--------|
-| Attachments stored as DB base64 | Engineering | Introduce object storage |
-| Meta Ads spend risk | Operator | Explicit approval; test ad account payment at Meta |
-| Embedded Signup App Review | Meta admin | `WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID` + permissions |
-| Custom microsite domains | Product/DevOps | DNS + SSL plan |
-| Universal audit coverage | Engineering | Expand audit events |
-| `npm audit` / dependency CI | Engineering | Add to pipeline |
+1. **Billing stabilization** — harness + admin fallback; Razorpay webhook idempotency already covered in Phase 7 tests.  
+2. **Object storage** — `OBJECT_STORAGE_DRIVER=local|s3`; migration `027`; inbox upload/download paths.  
+3. **Dispatch infrastructure** — Vercel cron, `worker_leases`, entitlement/lifecycle gates, dual auth header for cron.
 
 ---
 
-## P2 — Product completeness
+## Remaining before onboarding real dealers (channels)
 
-| Blocker | Notes |
-|---------|-------|
-| Self-registration disabled | By design — demo request → ops onboarding |
-| Google Sheets sync | Schema only — implement or remove from marketing claims |
-| Standalone pricing page | Redirects to book-demo |
-| Live portal HTTP publish | Adapters return awaiting_approval |
+1. Staging WA Live Certified evidence (or defer WA).  
+2. Portal test lead with partner credentials (or defer).  
+3. Razorpay **test mode** keys for payment E2E (no real charges).  
+4. Configure S3 for production attachments.  
+5. Confirm cron executes with secret.  
+6. Explicit approval for production channel enablement.
 
----
-
-## What each role must configure
-
-### DevOps
-Hosting, DNS, SSL, Postgres backups, Vercel envs, cron, monitoring, `ALLOW_DEMO_SEED=0`, credential encryption keys.
-
-### Meta / provider administrator
-Meta App, WABA, webhooks, template approvals, Marketing API app, ad account linkage; MSG91 DLT; SES domain; portal partner consoles.
-
-### Super admin (Sambhaal)
-Tenant creation, entitlements, wallet grants, subscription request approval, WhatsApp health monitoring.
-
-### Dealer tenant
-Business profile, users, inventory, consent policy, WABA connection, portal credentials, ad account OAuth, payment method at Meta if advertising.
-
----
-
-## Remaining before onboarding real dealers
-
-1. Staging WA **Live Certified** evidence (or defer WA).  
-2. At least one portal with real test lead into correct tenant (or defer portals).  
-3. Razorpay test payments or manual billing SOP.  
-4. Stable CI including billing tests.  
-5. Signed webhook secrets everywhere.  
-6. Explicit written approval for production channel enablement.
-
-**CRM + listings + microsite** may be piloted earlier with `is_demo=false` tenants **if** subscriptions and isolation are verified — still without live WA/SMS/ads/portals until those blockers clear.
+**CRM + listings + microsite** remain the safest limited pilot with channels fail-closed.
