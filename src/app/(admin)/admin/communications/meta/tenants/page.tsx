@@ -21,8 +21,10 @@ export default async function AdminMetaTenantsPage() {
           phone_number_id: string | null;
           display_number: string | null;
           reauth_required_at: string | null;
+          suspended_by_admin: boolean | null;
         }>(
-          `select account_id, waba_id, phone_number_id, display_number, reauth_required_at
+          `select account_id, waba_id, phone_number_id, display_number, reauth_required_at,
+                  suspended_by_admin
            from account_wa
            where account_id in (${ids.map((_, i) => `$${i + 1}`).join(", ")})`,
           ids,
@@ -84,6 +86,7 @@ export default async function AdminMetaTenantsPage() {
                           <p className="text-xs text-[var(--muted-foreground)]">
                             {t.mode}
                             {t.is_demo ? " · demo" : ""}
+                            {extra?.suspended_by_admin ? " · suspended by admin" : ""}
                             {extra?.reauth_required_at ? " · reauth requested" : ""}
                           </p>
                         </td>

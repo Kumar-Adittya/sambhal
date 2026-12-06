@@ -58,10 +58,21 @@ export default async function WhatsAppSetupPage() {
           <CardContent className="space-y-2 text-sm">
             <p>
               Status:{" "}
-              <Badge tone={status.connection_status === "connected" ? "success" : "warning"}>
+              <Badge
+                tone={
+                  status.suspended_by_admin || status.reauth_required
+                    ? "danger"
+                    : status.connection_status === "connected"
+                      ? "success"
+                      : "warning"
+                }
+              >
                 {status.connection_status}
               </Badge>
             </p>
+            {status.status_message ? (
+              <p className="text-xs text-[var(--destructive)]">{status.status_message}</p>
+            ) : null}
             <p>Mode: {status.mode}</p>
             <p>Phone number ID: {status.phone_number_id || "—"}</p>
             <p>WABA ID: {status.waba_id || "—"}</p>

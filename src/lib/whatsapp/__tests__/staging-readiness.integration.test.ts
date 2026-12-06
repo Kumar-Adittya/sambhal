@@ -26,6 +26,24 @@ function clearPlatformEnv() {
   }
 }
 
+/** Clear encrypted platform Meta DB secrets so diagnostics match env-only scenarios. */
+async function clearPlatformDbSecrets() {
+  const { sql } = await import("@/lib/db");
+  await sql(
+    `update wa_platform_meta_config set
+       meta_app_id = null,
+       embedded_signup_config_id = null,
+       meta_app_secret_encrypted = null,
+       whatsapp_app_secret_encrypted = null,
+       webhook_verify_token_encrypted = null,
+       meta_app_secret_hint = null,
+       whatsapp_app_secret_hint = null,
+       webhook_verify_token_hint = null,
+       updated_at = now()
+     where id = 1`,
+  );
+}
+
 function restorePlatformEnv() {
   for (const k of PLATFORM_KEYS) {
     if (saved[k] === undefined) delete process.env[k];
@@ -45,6 +63,7 @@ describe("whatsapp staging readiness gates", () => {
     clearPlatformEnv();
     const { ensureSeeded } = await import("@/lib/db");
     await ensureSeeded();
+    await clearPlatformDbSecrets();
   });
 
   after(() => {
@@ -53,10 +72,11 @@ describe("whatsapp staging readiness gates", () => {
 
   it("missing credentials → platform_live_ready false, demo still allowed", async () => {
     clearPlatformEnv();
+    await clearPlatformDbSecrets();
     const { getWhatsAppPlatformEnvDiagnostics } = await import(
       "@/lib/whatsapp/staging-readiness"
     );
-    const d = getWhatsAppPlatformEnvDiagnostics();
+    const d = await getWhatsAppPlatformEnvDiagnostics();
     assert.equal(d.platform_live_ready, false);
     assert.equal(d.demo_allowed, true);
     assert.ok(d.blockers.length > 0);
@@ -69,6 +89,7 @@ describe("whatsapp staging readiness gates", () => {
 
   it("invalid / weak credentials → not platform_live_ready", async () => {
     clearPlatformEnv();
+    await clearPlatformDbSecrets();
     process.env.PORTAL_CREDENTIALS_KEY = "changeme";
     process.env.WHATSAPP_APP_SECRET = "placeholder";
     process.env.WHATSAPP_REQUIRE_SIGNATURE = "0";
@@ -76,7 +97,7 @@ describe("whatsapp staging readiness gates", () => {
     const { getWhatsAppPlatformEnvDiagnostics } = await import(
       "@/lib/whatsapp/staging-readiness"
     );
-    const d = getWhatsAppPlatformEnvDiagnostics();
+    const d = await getWhatsAppPlatformEnvDiagnostics();
     assert.equal(d.platform_live_ready, false);
     assert.ok(d.blockers.some((b) => b.includes("PORTAL_CREDENTIALS_KEY")));
     assert.ok(d.blockers.some((b) => b.includes("WHATSAPP_REQUIRE_SIGNATURE")));
@@ -84,6 +105,7 @@ describe("whatsapp staging readiness gates", () => {
 
   it("incomplete configuration (signature missing) → blocked", async () => {
     clearPlatformEnv();
+    await clearPlatformDbSecrets();
     process.env.PORTAL_CREDENTIALS_KEY = "a".repeat(40);
     process.env.WHATSAPP_APP_SECRET = "meta-app-secret-strong-value-xx";
     process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN = "webhook-verify-token-strong";
@@ -91,18 +113,19 @@ describe("whatsapp staging readiness gates", () => {
     const { getWhatsAppPlatformEnvDiagnostics } = await import(
       "@/lib/whatsapp/staging-readiness"
     );
-    const d = getWhatsAppPlatformEnvDiagnostics();
+    const d = await getWhatsAppPlatformEnvDiagnostics();
     assert.equal(d.platform_live_ready, false);
     assert.ok(d.blockers.some((b) => b.includes("WHATSAPP_REQUIRE_SIGNATURE")));
   });
 
   it("demo mode works independently of Meta platform secrets", async () => {
     clearPlatformEnv();
+    await clearPlatformDbSecrets();
     process.env.COMMUNICATIONS_PROVIDER_MODE = "mock";
     const { getWhatsAppPlatformEnvDiagnostics, getDealerWhatsAppReadinessFlags } =
       await import("@/lib/whatsapp/staging-readiness");
     const { sqlOne } = await import("@/lib/db");
-    const d = getWhatsAppPlatformEnvDiagnostics();
+    const d = await getWhatsAppPlatformEnvDiagnostics();
     assert.equal(d.demo_allowed, true);
     assert.equal(d.platform_live_ready, false);
 
@@ -118,6 +141,7 @@ describe("whatsapp staging readiness gates", () => {
 
   it("live mode without Meta configuration never reports LIVE READY", async () => {
     clearPlatformEnv();
+    await clearPlatformDbSecrets();
     process.env.COMMUNICATIONS_PROVIDER_MODE = "live";
     const {
       getWhatsAppPlatformEnvDiagnostics,
@@ -125,7 +149,7 @@ describe("whatsapp staging readiness gates", () => {
       getDealerWhatsAppReadinessFlags,
     } = await import("@/lib/whatsapp/staging-readiness");
 
-    const platform = getWhatsAppPlatformEnvDiagnostics();
+    const platform = await getWhatsAppPlatformEnvDiagnostics();
     assert.equal(platform.provider_mode, "live");
     assert.equal(platform.platform_live_ready, false);
 
@@ -143,6 +167,7 @@ describe("whatsapp staging readiness gates", () => {
 
   it("strong platform env alone does not make overall LIVE READY without tenant", async () => {
     clearPlatformEnv();
+    await clearPlatformDbSecrets();
     setStrongPlatformEnv();
     process.env.COMMUNICATIONS_PROVIDER_MODE = "live";
     const {
@@ -151,7 +176,7 @@ describe("whatsapp staging readiness gates", () => {
       getDealerWhatsAppReadinessFlags,
     } = await import("@/lib/whatsapp/staging-readiness");
 
-    const platform = getWhatsAppPlatformEnvDiagnostics();
+    const platform = await getWhatsAppPlatformEnvDiagnostics();
     assert.equal(platform.platform_live_ready, true);
 
     const report = await getWhatsAppAdminHealthReport();
@@ -185,12 +210,13 @@ describe("whatsapp staging readiness gates", () => {
 
   it("NEXT_PUBLIC Meta secrets block platform_live_ready", async () => {
     clearPlatformEnv();
+    await clearPlatformDbSecrets();
     setStrongPlatformEnv();
     process.env.NEXT_PUBLIC_META_APP_SECRET = "leaked-to-browser";
     const { getWhatsAppPlatformEnvDiagnostics } = await import(
       "@/lib/whatsapp/staging-readiness"
     );
-    const d = getWhatsAppPlatformEnvDiagnostics();
+    const d = await getWhatsAppPlatformEnvDiagnostics();
     assert.equal(d.platform_live_ready, false);
     assert.ok(d.blockers.some((b) => b.includes("NEXT_PUBLIC_META_APP_SECRET")));
     delete process.env.NEXT_PUBLIC_META_APP_SECRET;

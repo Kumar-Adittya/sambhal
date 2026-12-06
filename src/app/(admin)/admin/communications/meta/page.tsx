@@ -51,7 +51,7 @@ export default async function AdminMetaPlatformPage() {
             <p className="text-xs font-medium text-[var(--muted-foreground)]">Computed config</p>
             <p className="mt-2 font-display text-xl">{config.computed_state}</p>
             <Badge tone={config.computed_state === "CONFIGURED" ? "success" : "warning"} className="mt-2">
-              from DB/env resolver
+              {config.precedence_policy} · {config.db_access}
             </Badge>
           </CardContent>
         </Card>

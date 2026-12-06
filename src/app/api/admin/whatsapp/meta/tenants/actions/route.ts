@@ -10,6 +10,7 @@ const ACTIONS = new Set([
   "diagnostics",
   "request_reauth",
   "suspend",
+  "unsuspend",
   "disconnect",
   "disconnect_purge",
 ]);
@@ -50,6 +51,7 @@ export async function POST(req: Request) {
 
   if (
     (action === "suspend" ||
+      action === "unsuspend" ||
       action === "disconnect" ||
       action === "disconnect_purge") &&
     !body.confirm
@@ -63,7 +65,12 @@ export async function POST(req: Request) {
   const result = await adminTenantConnectionAction({
     actorUserId: gate.user.id,
     accountId,
-    action: action as "request_reauth" | "suspend" | "disconnect" | "disconnect_purge",
+    action: action as
+      | "request_reauth"
+      | "suspend"
+      | "unsuspend"
+      | "disconnect"
+      | "disconnect_purge",
   });
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: 404 });

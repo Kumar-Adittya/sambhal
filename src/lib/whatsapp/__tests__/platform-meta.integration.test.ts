@@ -3,7 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { ensureSeeded, sqlOne } from "@/lib/db";
+import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import {
   getPlatformMetaPublicConfig,
   getPlatformMetaRuntimeConfig,
@@ -19,6 +19,7 @@ const ENV_KEYS = [
   "WHATSAPP_WEBHOOK_VERIFY_TOKEN",
   "WHATSAPP_VERIFY_TOKEN",
   "WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID",
+  "WHATSAPP_META_CONFIG_PRECEDENCE",
 ] as const;
 
 describe("whatsapp platform meta admin config", () => {
@@ -37,6 +38,22 @@ describe("whatsapp platform meta admin config", () => {
   });
 
   it("falls back to env when DB secrets are empty", async () => {
+    process.env.WHATSAPP_META_CONFIG_PRECEDENCE = "db_first";
+    // Clear DB so env fallback is observable under db_first.
+    await savePlatformMetaConfig({
+      meta_app_id: null,
+      embedded_signup_config_id: null,
+    });
+    await sql(
+      `update wa_platform_meta_config set
+         meta_app_secret_encrypted=null,
+         whatsapp_app_secret_encrypted=null,
+         webhook_verify_token_encrypted=null,
+         meta_app_secret_hint=null,
+         whatsapp_app_secret_hint=null,
+         webhook_verify_token_hint=null
+       where id=1`,
+    );
     process.env.META_APP_ID = "env_app_123456";
     process.env.META_APP_SECRET = "env_meta_secret_value_xxxx";
     process.env.WHATSAPP_APP_SECRET = "env_wa_secret_value_yyyy";
@@ -52,6 +69,7 @@ describe("whatsapp platform meta admin config", () => {
   });
 
   it("masks secrets on public GET and blank PATCH does not wipe", async () => {
+    process.env.WHATSAPP_META_CONFIG_PRECEDENCE = "db_first";
     const before = await getPlatformMetaPublicConfig();
     assert.equal(before.secrets.meta_app_secret.configured, true);
     assert.ok(before.secrets.meta_app_secret.hint?.startsWith("****"));

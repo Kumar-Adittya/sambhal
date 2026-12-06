@@ -47,6 +47,63 @@ async function loadEncryptedBlob(accountId: string) {
   }>(`select * from wa_credentials where account_id=$1`, [accountId]);
 }
 
+export type WaAdminGate = {
+  suspended_by_admin: boolean;
+  reauth_required: boolean;
+  connection_status: string;
+  mode: string;
+  last_wa_error: string | null;
+  /** Live Meta send allowed only when live+connected and not suspended/reauth. */
+  live_outbound_allowed: boolean;
+  block_reason: "suspended_by_admin" | "reauth_required" | null;
+};
+
+/** Durable admin gates independent of Graph connectivity. */
+export async function getWaAdminGate(accountId: string): Promise<WaAdminGate> {
+  await ensureSeeded();
+  const wa = await sqlOne<{
+    suspended_by_admin: boolean | null;
+    reauth_required_at: string | null;
+    connection_status: string | null;
+    mode: string | null;
+    last_wa_error: string | null;
+  }>(
+    `select suspended_by_admin, reauth_required_at, connection_status, mode, last_wa_error
+     from account_wa where account_id=$1`,
+    [accountId],
+  );
+  const suspended = Boolean(wa?.suspended_by_admin);
+  const reauth = Boolean(wa?.reauth_required_at);
+  const connection_status = wa?.connection_status ?? "disconnected";
+  const mode = wa?.mode ?? "demo";
+  const block_reason = suspended
+    ? ("suspended_by_admin" as const)
+    : reauth
+      ? ("reauth_required" as const)
+      : null;
+  return {
+    suspended_by_admin: suspended,
+    reauth_required: reauth,
+    connection_status,
+    mode,
+    last_wa_error: wa?.last_wa_error ?? null,
+    live_outbound_allowed:
+      mode === "live" && connection_status === "connected" && !suspended && !reauth,
+    block_reason,
+  };
+}
+
+function rejectLiveAdminBlock(gate: WaAdminGate): WaSendResult | null {
+  if (!gate.block_reason) return null;
+  return {
+    ok: false,
+    mode: "live",
+    delivery_status: "failed",
+    error: gate.block_reason,
+    simulated: false,
+  };
+}
+
 export async function getWaCredentialPublicStatus(accountId: string) {
   await ensureSeeded();
   const wa = await sqlOne<{
@@ -59,15 +116,32 @@ export async function getWaCredentialPublicStatus(accountId: string) {
     last_connection_test_at: string | null;
     last_connection_test_ok: boolean | null;
     webhook_verify_token_hint: string | null;
+    suspended_by_admin: boolean | null;
+    reauth_required_at: string | null;
+    last_wa_error: string | null;
   }>(`select * from account_wa where account_id=$1`, [accountId]);
   const cred = await loadEncryptedBlob(accountId);
+  const suspended = Boolean(wa?.suspended_by_admin);
+  const reauth = Boolean(wa?.reauth_required_at);
   return {
     configured: Boolean(cred?.access_token_encrypted),
     token_hint: cred?.token_hint ?? null,
     phone_number_id: wa?.phone_number_id || cred?.phone_number_id || null,
     waba_id: wa?.waba_id || cred?.waba_id || null,
     display_number: wa?.display_number ?? null,
-    connection_status: wa?.connection_status ?? "disconnected",
+    connection_status: suspended
+      ? "suspended"
+      : reauth && wa?.connection_status === "connected"
+        ? "reauth_required"
+        : (wa?.connection_status ?? "disconnected"),
+    raw_connection_status: wa?.connection_status ?? "disconnected",
+    suspended_by_admin: suspended,
+    reauth_required: reauth,
+    status_message: suspended
+      ? "Suspended by Super Admin. Contact support — Test connection cannot clear this."
+      : reauth
+        ? "Reauthorization required. Save a new access token to clear this flag."
+        : null,
     mode: wa?.mode ?? "demo",
     token_expires_at: wa?.token_expires_at ?? null,
     token_expiring_soon: wa?.token_expires_at
@@ -78,6 +152,7 @@ export async function getWaCredentialPublicStatus(accountId: string) {
     webhook_verify_token_configured: Boolean(cred?.webhook_verify_token_encrypted),
     webhook_verify_token_hint: wa?.webhook_verify_token_hint ?? null,
     app_secret_configured: Boolean(cred?.app_secret_encrypted),
+    last_wa_error: wa?.last_wa_error ?? null,
     secrets: null as null,
   };
 }
@@ -282,6 +357,15 @@ export async function saveWaCloudConfig(input: {
     ],
   );
 
+  // Reauth clears only when the tenant supplies a new access token (reauthorization flow).
+  if (input.accessToken?.trim()) {
+    await sql(
+      `update account_wa set reauth_required_at = null, updated_at = now()
+       where account_id = $1`,
+      [input.accountId],
+    );
+  }
+
   await sql(
     `insert into portal_audit_logs (account_id, action, entity_type, entity_id, detail)
      values ($1,'whatsapp.credentials.save','account_wa',$2,$3::jsonb)`,
@@ -305,20 +389,21 @@ export async function saveWaCloudConfig(input: {
 /**
  * Connection test against Meta Graph API when live credentials exist.
  * Demo mode never claims Connected.
+ * Admin suspension and reauth_required are durable — Graph success never clears them.
  */
 export async function testWaConnection(accountId: string): Promise<{
   ok: boolean;
   mode: "demo" | "live";
   message: string;
   production_verified: boolean;
+  suspended_by_admin?: boolean;
+  reauth_required?: boolean;
+  graph_reachable?: boolean;
 }> {
   await ensureSeeded();
-  const wa = await sqlOne<{ mode: string | null }>(
-    `select mode from account_wa where account_id=$1`,
-    [accountId],
-  );
+  const gate = await getWaAdminGate(accountId);
   const creds = await getWaCredentialsServerOnly(accountId);
-  const mode = (wa?.mode as "demo" | "live") || "demo";
+  const mode = (gate.mode as "demo" | "live") || "demo";
 
   if (mode === "demo" || !creds?.access_token || !creds.phone_number_id) {
     const message =
@@ -332,7 +417,14 @@ export async function testWaConnection(accountId: string): Promise<{
        where account_id=$1`,
       [accountId],
     );
-    return { ok: false, mode: "demo", message, production_verified: false };
+    return {
+      ok: false,
+      mode: "demo",
+      message,
+      production_verified: false,
+      suspended_by_admin: gate.suspended_by_admin,
+      reauth_required: gate.reauth_required,
+    };
   }
 
   const version = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0";
@@ -350,18 +442,77 @@ export async function testWaConnection(accountId: string): Promise<{
           : `Graph API HTTP ${res.status}`;
       await sql(
         `update account_wa set
-           connection_status='error',
+           connection_status=case when suspended_by_admin then connection_status else 'error' end,
            last_connection_test_at=now(),
            last_connection_test_ok=false,
            updated_at=now()
          where account_id=$1`,
         [accountId],
       );
-      return { ok: false, mode: "live", message: err, production_verified: false };
+      return {
+        ok: false,
+        mode: "live",
+        message: err,
+        production_verified: false,
+        suspended_by_admin: gate.suspended_by_admin,
+        reauth_required: gate.reauth_required,
+        graph_reachable: false,
+      };
     }
 
     const display =
       typeof json.display_phone_number === "string" ? json.display_phone_number : null;
+
+    if (gate.suspended_by_admin) {
+      // Graph may be reachable; durable suspension must not be cleared or overridden.
+      await sql(
+        `update account_wa set
+           display_number=coalesce($2, display_number),
+           last_connection_test_at=now(),
+           last_connection_test_ok=true,
+           connection_status='error',
+           last_wa_error='suspended_by_admin',
+           suspended_by_admin=true,
+           updated_at=now()
+         where account_id=$1`,
+        [accountId, display],
+      );
+      return {
+        ok: false,
+        mode: "live",
+        message:
+          "Graph API reachable, but this connection remains suspended by Super Admin. Unsuspend is required before live send.",
+        production_verified: false,
+        suspended_by_admin: true,
+        reauth_required: gate.reauth_required,
+        graph_reachable: true,
+      };
+    }
+
+    if (gate.reauth_required) {
+      // Do not mark connected / do not clear reauth_required_at on test success.
+      await sql(
+        `update account_wa set
+           display_number=coalesce($2, display_number),
+           last_connection_test_at=now(),
+           last_connection_test_ok=true,
+           last_wa_error='reauth_required',
+           updated_at=now()
+         where account_id=$1`,
+        [accountId, display],
+      );
+      return {
+        ok: false,
+        mode: "live",
+        message:
+          "Graph API reachable, but reauthorization is required. Save a new access token to clear reauth before live send.",
+        production_verified: false,
+        suspended_by_admin: false,
+        reauth_required: true,
+        graph_reachable: true,
+      };
+    }
+
     await sql(
       `update account_wa set
          connection_status='connected',
@@ -398,19 +549,30 @@ export async function testWaConnection(accountId: string): Promise<{
       mode: "live",
       message: "WhatsApp Cloud API connection verified.",
       production_verified: true,
+      suspended_by_admin: false,
+      reauth_required: false,
+      graph_reachable: true,
     };
   } catch (e) {
     const message = e instanceof Error ? e.message : "connection_test_failed";
     await sql(
       `update account_wa set
-         connection_status='error',
+         connection_status=case when suspended_by_admin then connection_status else 'error' end,
          last_connection_test_at=now(),
          last_connection_test_ok=false,
          updated_at=now()
        where account_id=$1`,
       [accountId],
     );
-    return { ok: false, mode: "live", message, production_verified: false };
+    return {
+      ok: false,
+      mode: "live",
+      message,
+      production_verified: false,
+      suspended_by_admin: gate.suspended_by_admin,
+      reauth_required: gate.reauth_required,
+      graph_reachable: false,
+    };
   }
 }
 
@@ -468,15 +630,15 @@ export async function sendWhatsAppText(input: {
     };
   }
 
-  const wa = await sqlOne<{ mode: string | null; connection_status: string }>(
-    `select mode, connection_status from account_wa where account_id=$1`,
-    [input.accountId],
-  );
+  const gate = await getWaAdminGate(input.accountId);
+  if (!input.forceDemo && gate.mode === "live") {
+    const blocked = rejectLiveAdminBlock(gate);
+    if (blocked) return blocked;
+  }
   const creds = await getWaCredentialsServerOnly(input.accountId);
   const live =
     !input.forceDemo &&
-    wa?.mode === "live" &&
-    wa.connection_status === "connected" &&
+    gate.live_outbound_allowed &&
     Boolean(creds?.access_token && creds.phone_number_id);
 
   if (!live) {
@@ -793,15 +955,15 @@ export async function sendWhatsAppTemplate(input: {
     };
   }
 
-  const wa = await sqlOne<{ mode: string | null; connection_status: string }>(
-    `select mode, connection_status from account_wa where account_id=$1`,
-    [input.accountId],
-  );
+  const gate = await getWaAdminGate(input.accountId);
+  if (!input.forceDemo && gate.mode === "live") {
+    const blocked = rejectLiveAdminBlock(gate);
+    if (blocked) return blocked;
+  }
   const creds = await getWaCredentialsServerOnly(input.accountId);
   const live =
     !input.forceDemo &&
-    wa?.mode === "live" &&
-    wa.connection_status === "connected" &&
+    gate.live_outbound_allowed &&
     Boolean(creds?.access_token && creds.phone_number_id);
 
   if (!live) {
@@ -941,15 +1103,15 @@ export async function sendWhatsAppMedia(input: {
     };
   }
 
-  const wa = await sqlOne<{ mode: string | null; connection_status: string }>(
-    `select mode, connection_status from account_wa where account_id=$1`,
-    [input.accountId],
-  );
+  const gate = await getWaAdminGate(input.accountId);
+  if (!input.forceDemo && gate.mode === "live") {
+    const blocked = rejectLiveAdminBlock(gate);
+    if (blocked) return blocked;
+  }
   const creds = await getWaCredentialsServerOnly(input.accountId);
   const live =
     !input.forceDemo &&
-    wa?.mode === "live" &&
-    wa.connection_status === "connected" &&
+    gate.live_outbound_allowed &&
     Boolean(creds?.access_token && creds.phone_number_id);
 
   const mime =

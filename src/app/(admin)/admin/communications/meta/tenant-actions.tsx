@@ -70,7 +70,7 @@ export function TenantMetaActions({ accountId }: { accountId: string }) {
           variant="outline"
           disabled={Boolean(busy)}
           onClick={() => {
-            if (window.confirm("Suspend this tenant WhatsApp connection?")) {
+            if (window.confirm("Suspend this tenant WhatsApp connection (durable)?")) {
               void run("suspend", true);
             }
           }}
@@ -83,9 +83,22 @@ export function TenantMetaActions({ accountId }: { accountId: string }) {
           variant="outline"
           disabled={Boolean(busy)}
           onClick={() => {
+            if (window.confirm("Clear Super Admin suspension for this tenant?")) {
+              void run("unsuspend", true);
+            }
+          }}
+        >
+          Unsuspend
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={Boolean(busy)}
+          onClick={() => {
             if (
               window.confirm(
-                "Soft-disconnect (keep encrypted token)? Credentials will not be wiped.",
+                "Soft-disconnect (keep encrypted credentials)? Outbound disabled; inbound routing by phone/WABA still works.",
               )
             ) {
               void run("disconnect", true);
@@ -102,14 +115,14 @@ export function TenantMetaActions({ accountId }: { accountId: string }) {
           onClick={() => {
             if (
               window.confirm(
-                "Disconnect AND purge encrypted access token? This cannot be undone without re-onboarding.",
+                "HARD PURGE: delete encrypted access token, app secret, and verify token for this tenant? Cannot be undone without re-onboarding.",
               )
             ) {
               void run("disconnect_purge", true);
             }
           }}
         >
-          Purge token
+          Purge credentials
         </Button>
       </div>
       {msg ? <p className="text-[10px] text-[var(--muted-foreground)]">{msg}</p> : null}

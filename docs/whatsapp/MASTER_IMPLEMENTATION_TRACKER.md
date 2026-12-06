@@ -28,6 +28,7 @@
 | 0 | Repository audit & baseline | `complete` | Read-only audit; three MASTER docs; baseline commands | `docs/whatsapp/MASTER_*.md` only | tsc, test:whatsapp, test:communications, lint | See §Baseline (Phase 0) | Build deferred in Phase 0 | None for docs | `2910ab6` |
 | — | Baseline stabilization | `complete` | Fix cert/staging test drift; wallet fixture isolation; lint | Tests/lint/docs only — no WA product phases | See §Baseline (post-stabilization) | All listed checks PASS | — | — | `3c25572` |
 | 1 | Super Admin Meta platform | `complete` | Meta overview, config, webhook monitor, tenant connections, ops statuses | `migrations/030_*`, `platform-meta.ts`, `/admin/communications/meta*`, admin meta APIs | platform-meta + whatsapp/comms suites | PASS (47 WA / 41 comms) | Deploy not performed | — | `10709b7` |
+| 1b | Phase 1 security hardening | `complete` | Durable admin suspension; remove runtime DDL; unify diagnostics; env-first prod precedence; reauth enforcement; soft/hard disconnect | `migrations/031_*`, `platform-meta.ts`, `cloud-api.ts`, staging-readiness, admin/portal UI | hardening + whatsapp/comms/inbox | See §Phase 1 hardening | Push/deploy NOT authorized | — | c71ba075af6f5c302d79af7a6297cd5a252f04ab |
 | 2 | Tenant self-service UI | `blocked_on_phase0_review` | Connect with Meta UX states; settings route; advanced manual | Portal whatsapp/settings | UI/API smoke | — | — | Phase 0 review | — |
 | 3 | Embedded Signup backend | `blocked_on_phase0_review` | State security; asset discovery; subscribe/register; lifecycle | `embedded-signup.ts`, complete/start routes | New ES tests | — | Client asset trust | Meta ES config / App Review (`blocked_external` for prod enable) | — |
 | 4 | Multi-connection DB | `blocked_on_phase0_review` | Additive connections/phones/credentials/audit/webhook events | `migrations/03x_*.sql` | Backfill + constraint tests | — | — | Phase 0 review | — |
@@ -78,7 +79,7 @@
 | B1 | Campaign sends text while priced as template | Code | Phase 7 |
 | B2 | ES trusts client WABA/phone IDs | Code/Security | Phase 3 |
 | B3 | One connection per tenant schema | Code | Phase 4–5 |
-| B4 | No Super Admin Meta config console | Code | Phase 1 |
+| B4 | No Super Admin Meta config console | Code | Phase 1 (`10709b7`) — closed; hardening follow-up in Phase 1b |
 | B5 | Meta App Review / Tech Provider | External | Phase 13–14 |
 | B6 | Temporary tokens vs system user | Ops | Document; Phase 3 metadata |
 | B7 | Prisma vs legacy SQL drift | Infra | Phase 4 hygiene |
@@ -108,14 +109,34 @@
 | 2026-12-06 | Deploy only with explicit authorization (Phase 14) |
 | 2026-12-06 | Baseline stabilization authorized separately; no Phase 1–14 feature work; no push unless authorized |
 | 2026-12-06 | Phase 1 Super Admin Meta Platform Console implemented; Phases 2–14 still blocked; no deploy/push without auth |
+| 2026-12-06 | Phase 1 security hardening authorized (High findings only); no push/deploy; Phases 2–14 still NOT AUTHORIZED |
+| 2026-12-06 | Production-like Meta config precedence = **env_first** when `NODE_ENV`/`VERCEL_ENV`=production or `COMMUNICATIONS_PROVIDER_MODE=live` or `WHATSAPP_META_CONFIG_PRECEDENCE=env_first`; else **db_first** |
 
 ---
 
-## Next action (human Step 2)
+## Phase 1 hardening — findings fixed
 
-1. Review [MASTER_ARCHITECTURE_AUDIT.md](./MASTER_ARCHITECTURE_AUDIT.md)  
-2. Confirm [MASTER_IMPLEMENTATION_PLAN.md](./MASTER_IMPLEMENTATION_PLAN.md) file/risk map  
-3. Authorize Phase 1 (and optionally early Phase 7 campaign template fix)  
-4. Do **not** start multi-phase implementation without that confirmation  
+| Finding | Severity | Resolution |
+|---------|----------|------------|
+| Tenant Test connection reverses Super Admin suspend | High | Durable `account_wa.suspended_by_admin` (migration 031); test/Graph success cannot clear; live send rejects; Super Admin `unsuspend` only; audited |
+| `ensurePlatformMetaTables` runtime DDL on webhook/ES/config | High | DDL removed from `platform-meta.ts`; schema from migrations 030/031; missing schema → controlled `schema_missing` / 503; no webhook DDL |
+| Conflicting readiness (env diagnostics vs runtime resolver) | High | Shared `getPlatformMetaRuntimeConfig`; async unified diagnostics with per-field `source`, `db_access`, readiness facets; ops asserts never Meta proof |
+| Production DB-over-env shadow risk | Medium (in scope) | Deterministic env_first in production-like runtimes; Super Admin UI shows active source + precedence |
+| `reauth_required_at` informational only | Medium (in scope) | Live send blocked; test cannot clear; cleared only by saving new access token |
+| Incomplete hard purge / soft disconnect semantics | Medium (in scope) | Soft keeps credentials; hard nulls token+app secret+verify+phone/waba; inbound routing documented in audit |
 
-**Agent stop condition:** Baseline stabilization complete; awaiting review before Phase 1+ product code.
+### Test evidence (Phase 1 hardening)
+
+| Command | Exit | Summary |
+|---------|------|---------|
+| `npx tsc --noEmit` | 0 | PASS |
+| `npm run lint` | 0 | PASS |
+| `npm run test:whatsapp` | 0 | **57 pass / 0 fail / 57** (includes 10 new hardening tests + inbox suite) |
+| `npm run test:communications` | 0 | **41 pass / 0 fail / 41** |
+| Inbox integration (via whatsapp script + standalone) | 0 | **11 pass / 0 fail** (8 functional + 3 scale) |
+| `git diff --check` | 0 | PASS |
+| `npm run build` | — | Deferred (additive migration only; no deploy; avoid migrate side effects) |
+
+**Migration requirement:** apply `migrations/031_wa_admin_suspension.sql` (Prisma mirror `20261206200000_wa_admin_suspension`) before relying on durable suspend columns in Postgres.
+
+**Agent stop:** Phase 2–14 NOT AUTHORIZED · Push NOT AUTHORIZED · Deployment NOT PERFORMED.

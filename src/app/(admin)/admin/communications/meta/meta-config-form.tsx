@@ -12,10 +12,18 @@ type PublicConfig = {
   oauth_redirect_url: string | null;
   webhook_callback_path: string;
   required_permissions: string[];
+  precedence_policy?: "env_first" | "db_first";
+  sources?: {
+    meta_app_id: string;
+    meta_app_secret: string;
+    whatsapp_app_secret: string;
+    webhook_verify_token: string;
+    embedded_signup_config_id: string;
+  };
   secrets: {
-    meta_app_secret: { configured: boolean; hint: string | null };
-    whatsapp_app_secret: { configured: boolean; hint: string | null };
-    webhook_verify_token: { configured: boolean; hint: string | null };
+    meta_app_secret: { configured: boolean; hint: string | null; source?: string };
+    whatsapp_app_secret: { configured: boolean; hint: string | null; source?: string };
+    webhook_verify_token: { configured: boolean; hint: string | null; source?: string };
   };
 };
 
@@ -132,10 +140,20 @@ export function MetaConfigForm({ initial }: { initial: PublicConfig }) {
       </div>
 
       <p className="text-xs text-[var(--muted-foreground)]">
-        Leave secret fields blank to keep existing values. Current hints: Meta App Secret{" "}
-        {initial.secrets.meta_app_secret.hint || "—"} · WhatsApp App Secret{" "}
-        {initial.secrets.whatsapp_app_secret.hint || "—"} · Verify token{" "}
-        {initial.secrets.webhook_verify_token.hint || "—"}.
+        Precedence: <strong>{initial.precedence_policy || "db_first"}</strong>
+        {" · "}
+        Production-like runtimes prefer environment when set (avoids stale DB secrets). Leave
+        secret fields blank to keep existing DB values. Hints (never plaintext): Meta{" "}
+        {initial.secrets.meta_app_secret.hint || "—"} (
+        {initial.secrets.meta_app_secret.source || initial.sources?.meta_app_secret || "—"}) · WA{" "}
+        {initial.secrets.whatsapp_app_secret.hint || "—"} (
+        {initial.secrets.whatsapp_app_secret.source ||
+          initial.sources?.whatsapp_app_secret ||
+          "—"}) · Verify {initial.secrets.webhook_verify_token.hint || "—"} (
+        {initial.secrets.webhook_verify_token.source ||
+          initial.sources?.webhook_verify_token ||
+          "—"}
+        ).
       </p>
 
       <div className="grid gap-3 sm:grid-cols-3">

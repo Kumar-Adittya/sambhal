@@ -26,6 +26,8 @@ export type EnvDiag = {
   strong: boolean;
   required_for_live: boolean;
   note: string;
+  /** Effective configuration source after shared platform Meta resolver. */
+  source?: "env" | "db" | "none" | "n/a";
 };
 
 export type CertificationState =
@@ -72,18 +74,43 @@ function highestCertification(opts: {
   return "NOT_READY";
 }
 
-/** Platform-level WhatsApp / Meta env diagnostics (no values). */
-export function getWhatsAppPlatformEnvDiagnostics(): {
+export type PlatformDiagnostics = {
   provider_mode: "mock" | "live" | "unset" | "other";
   vercel_env: string | null;
   node_env: string | null;
   checks: EnvDiag[];
   blockers: string[];
   platform_live_ready: boolean;
-  /** Alias: platform configuration ready (env gates). */
+  /** Alias: platform configuration ready (shared resolver + env gates). */
   configuration_ready: boolean;
   demo_allowed: boolean;
-} {
+  precedence_policy: "env_first" | "db_first";
+  db_access: "ok" | "schema_missing" | "unavailable";
+  schema_error: string | null;
+  sources: {
+    meta_app_id: "db" | "env" | "none";
+    meta_app_secret: "db" | "env" | "none";
+    whatsapp_app_secret: "db" | "env" | "none";
+    webhook_verify_token: "db" | "env" | "none";
+    embedded_signup_config_id: "db" | "env" | "none";
+  };
+  readiness: {
+    configuration_present: boolean;
+    webhook_configured: boolean;
+    graph_api_connectivity: "not_probed";
+    business_verification_status: string;
+    app_review_status: string;
+    tech_provider_access_verification_status: string;
+    production_eligibility_ops_asserted: boolean;
+    ops_asserted_not_meta_proof: true;
+  };
+};
+
+/**
+ * Platform-level WhatsApp / Meta diagnostics (no secret values).
+ * Uses the shared getPlatformMetaRuntimeConfig resolver so health/hub/runtime agree.
+ */
+export async function getWhatsAppPlatformEnvDiagnostics(): Promise<PlatformDiagnostics> {
   const modeRaw = process.env.COMMUNICATIONS_PROVIDER_MODE?.trim().toLowerCase() || "";
   const provider_mode =
     modeRaw === "mock" || modeRaw === "live"
@@ -92,29 +119,64 @@ export function getWhatsAppPlatformEnvDiagnostics(): {
         ? "other"
         : "unset";
 
+  const { getPlatformMetaRuntimeConfig, getPlatformMetaOpsStatus } = await import(
+    "@/lib/whatsapp/platform-meta"
+  );
+  const runtime = await getPlatformMetaRuntimeConfig();
+  const ops = await getPlatformMetaOpsStatus();
+
+  const portalKey = envDiag("PORTAL_CREDENTIALS_KEY", {
+    required_for_live: true,
+    note: "Encrypts dealer WhatsApp access tokens (AES-GCM).",
+    minLen: 32,
+  });
+  portalKey.source = "env";
+
+  const waSecretPresent = Boolean(runtime.whatsapp_app_secret);
+  const waSecretStrong = waSecretPresent
+    ? isStrongSecret(runtime.whatsapp_app_secret || undefined)
+    : false;
+  const verifyPresent = Boolean(runtime.webhook_verify_token);
+  const verifyStrong = verifyPresent
+    ? isStrongSecret(runtime.webhook_verify_token || undefined)
+    : false;
+  const metaAppPresent = Boolean(runtime.meta_app_id);
+  const metaSecretPresent = Boolean(runtime.meta_app_secret);
+  const metaSecretStrong = metaSecretPresent
+    ? isStrongSecret(runtime.meta_app_secret || undefined)
+    : false;
+  const esPresent = Boolean(runtime.embedded_signup_config_id);
+
+  const requireSigStrong =
+    process.env.WHATSAPP_REQUIRE_SIGNATURE?.trim() === "1" ||
+    process.env.WHATSAPP_REQUIRE_SIGNATURE?.trim()?.toLowerCase() === "true";
+
   const checks: EnvDiag[] = [
-    envDiag("PORTAL_CREDENTIALS_KEY", {
+    portalKey,
+    {
+      name: "WHATSAPP_APP_SECRET",
+      present: waSecretPresent,
+      strong: waSecretStrong,
       required_for_live: true,
-      note: "Encrypts dealer WhatsApp access tokens (AES-GCM).",
-      minLen: 32,
-    }),
-    envDiag("WHATSAPP_APP_SECRET", {
-      required_for_live: true,
-      note: "Platform Meta app secret for X-Hub-Signature-256.",
-    }),
+      note: "Platform Meta app secret for X-Hub-Signature-256 (env or encrypted DB).",
+      source: runtime.source.whatsapp_app_secret,
+    },
     {
       name: "WHATSAPP_REQUIRE_SIGNATURE",
       present: present("WHATSAPP_REQUIRE_SIGNATURE"),
-      strong:
-        process.env.WHATSAPP_REQUIRE_SIGNATURE?.trim() === "1" ||
-        process.env.WHATSAPP_REQUIRE_SIGNATURE?.trim()?.toLowerCase() === "true",
+      strong: requireSigStrong,
       required_for_live: true,
       note: "Must be 1/true so webhook POSTs reject unsigned payloads.",
+      source: "env",
     },
-    envDiag("WHATSAPP_WEBHOOK_VERIFY_TOKEN", {
+    {
+      name: "WHATSAPP_WEBHOOK_VERIFY_TOKEN",
+      present: verifyPresent,
+      strong: verifyStrong,
       required_for_live: true,
-      note: "Platform webhook GET verify token (preferred). Falls back to WHATSAPP_VERIFY_TOKEN.",
-    }),
+      note: "Platform webhook GET verify token (env or encrypted DB).",
+      source: runtime.source.webhook_verify_token,
+    },
     {
       name: "WHATSAPP_VERIFY_TOKEN",
       present: present("WHATSAPP_VERIFY_TOKEN"),
@@ -122,40 +184,48 @@ export function getWhatsAppPlatformEnvDiagnostics(): {
         ? isStrongSecret(process.env.WHATSAPP_VERIFY_TOKEN)
         : false,
       required_for_live: false,
-      note: "Optional alias if WHATSAPP_WEBHOOK_VERIFY_TOKEN unset.",
+      note: "Optional env alias if WHATSAPP_WEBHOOK_VERIFY_TOKEN unset.",
+      source: present("WHATSAPP_VERIFY_TOKEN") ? "env" : "none",
     },
     {
       name: "META_APP_ID",
-      present: present("META_APP_ID"),
-      strong: present("META_APP_ID"),
+      present: metaAppPresent,
+      strong: metaAppPresent,
       required_for_live: false,
       note: "Required only for Embedded Signup UI.",
+      source: runtime.source.meta_app_id,
     },
-    envDiag("META_APP_SECRET", {
+    {
+      name: "META_APP_SECRET",
+      present: metaSecretPresent,
+      strong: metaSecretStrong,
       required_for_live: false,
       note: "Required only for Embedded Signup code exchange.",
-    }),
+      source: runtime.source.meta_app_secret,
+    },
     {
       name: "WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID",
-      present: present("WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID"),
-      strong: present("WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID"),
+      present: esPresent,
+      strong: esPresent,
       required_for_live: false,
       note: "Meta Embedded Signup config_id (App Review often pending).",
+      source: runtime.source.embedded_signup_config_id,
     },
   ];
 
-  const verifyOk =
-    (present("WHATSAPP_WEBHOOK_VERIFY_TOKEN") &&
-      isStrongSecret(process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN)) ||
-    (present("WHATSAPP_VERIFY_TOKEN") && isStrongSecret(process.env.WHATSAPP_VERIFY_TOKEN));
-
   const blockers: string[] = [];
+  if (runtime.db_access === "unavailable") {
+    blockers.push(
+      "platform_meta_db: unavailable — readiness not asserted from incomplete data; fix DB access.",
+    );
+  }
+  if (runtime.db_access === "schema_missing") {
+    blockers.push(
+      "platform_meta_schema: missing — apply migrations/030_wa_platform_meta_admin.sql",
+    );
+  }
   for (const c of checks) {
     if (!c.required_for_live) continue;
-    if (c.name === "WHATSAPP_WEBHOOK_VERIFY_TOKEN") {
-      if (!verifyOk) blockers.push(`${c.name}: ${c.note}`);
-      continue;
-    }
     if (c.name === "WHATSAPP_REQUIRE_SIGNATURE") {
       if (!c.strong) blockers.push(`${c.name}: ${c.note}`);
       continue;
@@ -173,7 +243,10 @@ export function getWhatsAppPlatformEnvDiagnostics(): {
     blockers.push(`${name}: must never be set (browser-exposed)`);
   }
 
-  const platform_live_ready = blockers.length === 0;
+  // DB unavailable with no env fallback secrets → not ready (already blocked).
+  // Schema missing with env secrets present is allowed (env-only fallback).
+  const platform_live_ready =
+    blockers.length === 0 && runtime.db_access !== "unavailable";
   const demo_allowed = true;
 
   return {
@@ -185,6 +258,22 @@ export function getWhatsAppPlatformEnvDiagnostics(): {
     platform_live_ready,
     configuration_ready: platform_live_ready,
     demo_allowed,
+    precedence_policy: runtime.precedence_policy,
+    db_access: runtime.db_access,
+    schema_error: runtime.schema_error,
+    sources: runtime.source,
+    readiness: {
+      configuration_present: Boolean(
+        runtime.whatsapp_app_secret && runtime.webhook_verify_token,
+      ),
+      webhook_configured: Boolean(runtime.webhook_verify_token),
+      graph_api_connectivity: "not_probed",
+      business_verification_status: ops.business_verification,
+      app_review_status: ops.app_review,
+      tech_provider_access_verification_status: ops.access_verification,
+      production_eligibility_ops_asserted: ops.production_enabled,
+      ops_asserted_not_meta_proof: true,
+    },
   };
 }
 
@@ -233,7 +322,7 @@ export type TenantWaHealth = {
  */
 export async function getTenantWhatsAppHealth(accountId: string): Promise<TenantWaHealth> {
   await ensureSeeded();
-  const platform = getWhatsAppPlatformEnvDiagnostics();
+  const platform = await getWhatsAppPlatformEnvDiagnostics();
   const empty = (blockers: string[]): TenantWaHealth => ({
     account_id: accountId,
     slug: "unknown",
@@ -437,7 +526,7 @@ export type WhatsAppAdminHealthReport = {
   live_ready: boolean;
   /** @deprecated Prefer certification_state */
   staging_certification: "BLOCKED" | "READY_FOR_META_TRAFFIC" | "LIVE_CERTIFIED";
-  platform: ReturnType<typeof getWhatsAppPlatformEnvDiagnostics>;
+  platform: PlatformDiagnostics;
   webhook: {
     path: string;
     signature_enforced: boolean;
@@ -465,7 +554,7 @@ export type WhatsAppAdminHealthReport = {
 /** Super-admin connection health across dealers. */
 export async function getWhatsAppAdminHealthReport(): Promise<WhatsAppAdminHealthReport> {
   await ensureSeeded();
-  const platform = getWhatsAppPlatformEnvDiagnostics();
+  const platform = await getWhatsAppPlatformEnvDiagnostics();
   const rows = await sql<{ id: string }>(
     `select a.id from accounts a
      where exists (select 1 from account_wa w where w.account_id=a.id)
@@ -585,7 +674,7 @@ export async function getWhatsAppAdminHealthReport(): Promise<WhatsAppAdminHealt
  */
 export async function getDealerWhatsAppReadinessFlags(accountId: string) {
   const health = await getTenantWhatsAppHealth(accountId);
-  const platform = getWhatsAppPlatformEnvDiagnostics();
+  const platform = await getWhatsAppPlatformEnvDiagnostics();
   return {
     demo_ok: platform.demo_allowed,
     configuration_ready: health.configuration_ready,

@@ -1,6 +1,16 @@
 /**
  * Sambhaal central Meta platform config (Super Admin).
- * DB values override env when present; secrets never returned raw.
+ *
+ * Configuration precedence (deterministic):
+ * - Production-like runtimes prefer environment over DB when the env value is set,
+ *   so a stale encrypted DB secret cannot silently shadow a known-good env secret.
+ * - Production-like = NODE_ENV=production OR VERCEL_ENV=production OR
+ *   COMMUNICATIONS_PROVIDER_MODE=live OR WHATSAPP_META_CONFIG_PRECEDENCE=env_first.
+ * - Non-production prefers DB when present (Super Admin UI can be tested without redeploy),
+ *   else falls back to environment.
+ *
+ * Schema source of truth: migrations/030_wa_platform_meta_admin.sql (+ 031 suspension).
+ * Runtime paths never execute schema DDL (tables come from migrations only).
  */
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import {
@@ -20,7 +30,12 @@ export type OpsAccessVerification =
 export type ComputedPlatformState =
   | "NOT_CONFIGURED"
   | "CONFIGURED"
-  | "CONNECTION_ERROR";
+  | "CONNECTION_ERROR"
+  | "SCHEMA_MISSING"
+  | "DB_UNAVAILABLE";
+
+export type ConfigFieldSource = "db" | "env" | "none";
+export type PlatformMetaDbAccess = "ok" | "schema_missing" | "unavailable";
 
 export type PlatformMetaRuntimeConfig = {
   meta_app_id: string | null;
@@ -33,13 +48,27 @@ export type PlatformMetaRuntimeConfig = {
   webhook_callback_path: string;
   required_permissions: string[];
   source: {
-    meta_app_id: "db" | "env" | "none";
-    meta_app_secret: "db" | "env" | "none";
-    whatsapp_app_secret: "db" | "env" | "none";
-    webhook_verify_token: "db" | "env" | "none";
-    embedded_signup_config_id: "db" | "env" | "none";
+    meta_app_id: ConfigFieldSource;
+    meta_app_secret: ConfigFieldSource;
+    whatsapp_app_secret: ConfigFieldSource;
+    webhook_verify_token: ConfigFieldSource;
+    embedded_signup_config_id: ConfigFieldSource;
   };
+  db_access: PlatformMetaDbAccess;
+  precedence_policy: "env_first" | "db_first";
+  schema_error: string | null;
 };
+
+export class PlatformMetaSchemaError extends Error {
+  readonly code = "platform_meta_schema_missing";
+  constructor(message?: string) {
+    super(
+      message ||
+        "Platform Meta tables missing. Apply migrations/030_wa_platform_meta_admin.sql (and 031_wa_admin_suspension.sql) then retry.",
+    );
+    this.name = "PlatformMetaSchemaError";
+  }
+}
 
 function maskSecret(value: string | null | undefined, hint?: string | null): string | null {
   if (hint?.trim()) return hint.trim();
@@ -96,55 +125,38 @@ type OpsRow = {
   updated_at: string;
 };
 
-async function ensurePlatformMetaTables() {
-  await sql(`
-    create table if not exists wa_platform_meta_config (
-      id smallint primary key default 1 check (id = 1),
-      meta_app_id text,
-      embedded_signup_config_id text,
-      graph_api_version text,
-      oauth_redirect_url text,
-      webhook_callback_path text not null default '/api/webhooks/whatsapp',
-      required_permissions jsonb not null default '[]'::jsonb,
-      meta_app_secret_encrypted text,
-      whatsapp_app_secret_encrypted text,
-      webhook_verify_token_encrypted text,
-      meta_app_secret_hint text,
-      whatsapp_app_secret_hint text,
-      webhook_verify_token_hint text,
-      updated_by uuid,
-      updated_at timestamptz not null default now(),
-      created_at timestamptz not null default now()
-    )
-  `);
-  await sql(`insert into wa_platform_meta_config (id) values (1) on conflict (id) do nothing`);
-  await sql(`
-    create table if not exists wa_platform_meta_ops_status (
-      id smallint primary key default 1 check (id = 1),
-      business_verification text not null default 'BUSINESS_VERIFICATION_PENDING',
-      app_review text not null default 'APP_REVIEW_PENDING',
-      access_verification text not null default 'ACCESS_VERIFICATION_PENDING',
-      tech_provider_ready boolean not null default false,
-      production_enabled boolean not null default false,
-      note text,
-      updated_by uuid,
-      updated_at timestamptz not null default now(),
-      created_at timestamptz not null default now()
-    )
-  `);
-  await sql(`insert into wa_platform_meta_ops_status (id) values (1) on conflict (id) do nothing`);
-  await sql(`
-    create table if not exists wa_platform_audit_logs (
-      id uuid primary key default gen_random_uuid(),
-      actor_user_id uuid,
-      action text not null,
-      entity_type text not null default 'platform_meta',
-      entity_id text,
-      detail jsonb not null default '{}'::jsonb,
-      created_at timestamptz not null default now()
-    )
-  `);
-  await sql(`alter table account_wa add column if not exists reauth_required_at timestamptz`);
+function isSchemaMissingError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error);
+  return /wa_platform_meta_|does not exist|undefined_table|relation .* does not exist|no such table/i.test(
+    msg,
+  );
+}
+
+/** True when production-like precedence prefers env over DB. */
+export function platformMetaPrefersEnv(): boolean {
+  const explicit = process.env.WHATSAPP_META_CONFIG_PRECEDENCE?.trim().toLowerCase();
+  if (explicit === "env_first") return true;
+  if (explicit === "db_first") return false;
+  return (
+    process.env.NODE_ENV === "production" ||
+    process.env.VERCEL_ENV === "production" ||
+    process.env.COMMUNICATIONS_PROVIDER_MODE?.trim().toLowerCase() === "live"
+  );
+}
+
+function pickField<T>(
+  db: T | null,
+  env: T | null,
+  envFirst: boolean,
+): { value: T | null; source: ConfigFieldSource } {
+  if (envFirst) {
+    if (env) return { value: env, source: "env" };
+    if (db) return { value: db, source: "db" };
+  } else {
+    if (db) return { value: db, source: "db" };
+    if (env) return { value: env, source: "env" };
+  }
+  return { value: null, source: "none" };
 }
 
 function asPermissionList(raw: unknown): string[] {
@@ -160,6 +172,41 @@ function asPermissionList(raw: unknown): string[] {
   return [];
 }
 
+async function readConfigRow(): Promise<{
+  row: ConfigRow | null;
+  db_access: PlatformMetaDbAccess;
+  schema_error: string | null;
+}> {
+  try {
+    const row = await sqlOne<ConfigRow>(`select * from wa_platform_meta_config where id = 1`);
+    return { row, db_access: "ok", schema_error: null };
+  } catch (error) {
+    if (isSchemaMissingError(error)) {
+      return {
+        row: null,
+        db_access: "schema_missing",
+        schema_error:
+          "Apply migrations/030_wa_platform_meta_admin.sql before using platform Meta DB config.",
+      };
+    }
+    return {
+      row: null,
+      db_access: "unavailable",
+      schema_error: "Platform Meta database temporarily unavailable.",
+    };
+  }
+}
+
+async function assertWritablePlatformMetaSchema() {
+  const { db_access, schema_error } = await readConfigRow();
+  if (db_access === "schema_missing") {
+    throw new PlatformMetaSchemaError(schema_error || undefined);
+  }
+  if (db_access === "unavailable") {
+    throw new Error(schema_error || "platform_meta_db_unavailable");
+  }
+}
+
 export async function writePlatformAudit(input: {
   actorUserId?: string | null;
   action: string;
@@ -168,24 +215,34 @@ export async function writePlatformAudit(input: {
   detail?: Record<string, unknown>;
 }) {
   await ensureSeeded();
-  await ensurePlatformMetaTables();
-  await sql(
-    `insert into wa_platform_audit_logs (actor_user_id, action, entity_type, entity_id, detail)
-     values ($1,$2,$3,$4,$5::jsonb)`,
-    [
-      input.actorUserId ?? null,
-      input.action,
-      input.entityType || "platform_meta",
-      input.entityId ?? null,
-      JSON.stringify(input.detail || {}),
-    ],
-  );
+  try {
+    await sql(
+      `insert into wa_platform_audit_logs (actor_user_id, action, entity_type, entity_id, detail)
+       values ($1,$2,$3,$4,$5::jsonb)`,
+      [
+        input.actorUserId ?? null,
+        input.action,
+        input.entityType || "platform_meta",
+        input.entityId ?? null,
+        JSON.stringify(input.detail || {}),
+      ],
+    );
+  } catch (error) {
+    if (isSchemaMissingError(error)) {
+      throw new PlatformMetaSchemaError();
+    }
+    throw error;
+  }
 }
 
+/**
+ * Shared resolver for effective platform Meta configuration.
+ * Never runs DDL. Never returns plaintext in public wrappers (this returns secrets for server use only).
+ */
 export async function getPlatformMetaRuntimeConfig(): Promise<PlatformMetaRuntimeConfig> {
   await ensureSeeded();
-  await ensurePlatformMetaTables();
-  const row = await sqlOne<ConfigRow>(`select * from wa_platform_meta_config where id = 1`);
+  const { row, db_access, schema_error } = await readConfigRow();
+  const envFirst = platformMetaPrefersEnv();
 
   const dbAppId = row?.meta_app_id?.trim() || null;
   const envAppId = process.env.META_APP_ID?.trim() || null;
@@ -201,17 +258,15 @@ export async function getPlatformMetaRuntimeConfig(): Promise<PlatformMetaRuntim
     process.env.WHATSAPP_VERIFY_TOKEN?.trim() ||
     null;
 
-  const pick = <T,>(db: T | null, env: T | null): { value: T | null; source: "db" | "env" | "none" } => {
-    if (db) return { value: db, source: "db" };
-    if (env) return { value: env, source: "env" };
-    return { value: null, source: "none" };
-  };
+  const appId = pickField(dbAppId, envAppId, envFirst);
+  const metaSecret = pickField(dbMetaSecret, envMetaSecret, envFirst);
+  const waSecret = pickField(dbWaSecret, envWaSecret, envFirst);
+  const verify = pickField(dbVerify, envVerify, envFirst);
+  const es = pickField(dbEs, envEs, envFirst);
 
-  const appId = pick(dbAppId, envAppId);
-  const metaSecret = pick(dbMetaSecret, envMetaSecret);
-  const waSecret = pick(dbWaSecret, envWaSecret);
-  const verify = pick(dbVerify, envVerify);
-  const es = pick(dbEs, envEs);
+  const graphFromDb = row?.graph_api_version?.trim() || null;
+  const graphFromEnv = process.env.WHATSAPP_GRAPH_VERSION?.trim() || null;
+  const graph = pickField(graphFromDb, graphFromEnv, envFirst);
 
   return {
     meta_app_id: appId.value,
@@ -219,10 +274,7 @@ export async function getPlatformMetaRuntimeConfig(): Promise<PlatformMetaRuntim
     whatsapp_app_secret: waSecret.value,
     webhook_verify_token: verify.value,
     embedded_signup_config_id: es.value,
-    graph_api_version:
-      row?.graph_api_version?.trim() ||
-      process.env.WHATSAPP_GRAPH_VERSION?.trim() ||
-      "v21.0",
+    graph_api_version: graph.value || "v21.0",
     oauth_redirect_url: row?.oauth_redirect_url?.trim() || null,
     webhook_callback_path: row?.webhook_callback_path?.trim() || "/api/webhooks/whatsapp",
     required_permissions: asPermissionList(row?.required_permissions),
@@ -233,23 +285,74 @@ export async function getPlatformMetaRuntimeConfig(): Promise<PlatformMetaRuntim
       webhook_verify_token: verify.source,
       embedded_signup_config_id: es.source,
     },
+    db_access,
+    precedence_policy: envFirst ? "env_first" : "db_first",
+    schema_error,
   };
 }
 
 export function computePlatformConfiguredState(
   cfg: PlatformMetaRuntimeConfig,
 ): ComputedPlatformState {
-  const hasCore =
-    Boolean(cfg.whatsapp_app_secret) && Boolean(cfg.webhook_verify_token);
-  if (!hasCore && !cfg.meta_app_id) return "NOT_CONFIGURED";
+  if (cfg.db_access === "schema_missing" && !cfg.whatsapp_app_secret && !cfg.webhook_verify_token) {
+    return "SCHEMA_MISSING";
+  }
+  if (cfg.db_access === "unavailable" && !cfg.whatsapp_app_secret && !cfg.webhook_verify_token) {
+    return "DB_UNAVAILABLE";
+  }
+  const hasCore = Boolean(cfg.whatsapp_app_secret) && Boolean(cfg.webhook_verify_token);
   if (!hasCore) return "NOT_CONFIGURED";
   return "CONFIGURED";
 }
 
+export async function getPlatformMetaOpsStatus() {
+  await ensureSeeded();
+  try {
+    const row = await sqlOne<OpsRow>(`select * from wa_platform_meta_ops_status where id = 1`);
+    return {
+      business_verification:
+        row?.business_verification || ("BUSINESS_VERIFICATION_PENDING" as const),
+      app_review: row?.app_review || ("APP_REVIEW_PENDING" as const),
+      access_verification:
+        row?.access_verification || ("ACCESS_VERIFICATION_PENDING" as const),
+      tech_provider_ready: Boolean(row?.tech_provider_ready),
+      production_enabled: Boolean(row?.production_enabled),
+      note: row?.note ?? null,
+      updated_at: row?.updated_at ?? null,
+      updated_by: row?.updated_by ?? null,
+      db_access: "ok" as PlatformMetaDbAccess,
+    };
+  } catch (error) {
+    if (isSchemaMissingError(error)) {
+      return {
+        business_verification: "BUSINESS_VERIFICATION_PENDING" as const,
+        app_review: "APP_REVIEW_PENDING" as const,
+        access_verification: "ACCESS_VERIFICATION_PENDING" as const,
+        tech_provider_ready: false,
+        production_enabled: false,
+        note: null,
+        updated_at: null,
+        updated_by: null,
+        db_access: "schema_missing" as PlatformMetaDbAccess,
+      };
+    }
+    return {
+      business_verification: "BUSINESS_VERIFICATION_PENDING" as const,
+      app_review: "APP_REVIEW_PENDING" as const,
+      access_verification: "ACCESS_VERIFICATION_PENDING" as const,
+      tech_provider_ready: false,
+      production_enabled: false,
+      note: null,
+      updated_at: null,
+      updated_by: null,
+      db_access: "unavailable" as PlatformMetaDbAccess,
+    };
+  }
+}
+
 export async function getPlatformMetaPublicConfig() {
   await ensureSeeded();
-  await ensurePlatformMetaTables();
-  const row = await sqlOne<ConfigRow>(`select * from wa_platform_meta_config where id = 1`);
+  const { row } = await readConfigRow();
   const runtime = await getPlatformMetaRuntimeConfig();
   const ops = await getPlatformMetaOpsStatus();
   const origin =
@@ -274,46 +377,48 @@ export async function getPlatformMetaPublicConfig() {
     secrets: {
       meta_app_secret: {
         configured: Boolean(runtime.meta_app_secret),
-        hint: maskSecret(null, row?.meta_app_secret_hint) ||
+        hint:
+          maskSecret(null, row?.meta_app_secret_hint) ||
           (runtime.meta_app_secret ? hintFromValue(runtime.meta_app_secret) : null),
         source: runtime.source.meta_app_secret,
       },
       whatsapp_app_secret: {
         configured: Boolean(runtime.whatsapp_app_secret),
-        hint: maskSecret(null, row?.whatsapp_app_secret_hint) ||
+        hint:
+          maskSecret(null, row?.whatsapp_app_secret_hint) ||
           (runtime.whatsapp_app_secret ? hintFromValue(runtime.whatsapp_app_secret) : null),
         source: runtime.source.whatsapp_app_secret,
       },
       webhook_verify_token: {
         configured: Boolean(runtime.webhook_verify_token),
-        hint: maskSecret(null, row?.webhook_verify_token_hint) ||
+        hint:
+          maskSecret(null, row?.webhook_verify_token_hint) ||
           (runtime.webhook_verify_token ? hintFromValue(runtime.webhook_verify_token) : null),
         source: runtime.source.webhook_verify_token,
       },
     },
     sources: runtime.source,
+    precedence_policy: runtime.precedence_policy,
+    db_access: runtime.db_access,
+    schema_error: runtime.schema_error,
+    /** Distinct readiness facets — ops flags are never Meta-verified proof. */
+    readiness: {
+      configuration_present: Boolean(
+        runtime.whatsapp_app_secret && runtime.webhook_verify_token,
+      ),
+      webhook_configured: Boolean(runtime.webhook_verify_token),
+      graph_api_connectivity: "not_probed" as const,
+      business_verification_status: ops.business_verification,
+      app_review_status: ops.app_review,
+      tech_provider_access_verification_status: ops.access_verification,
+      tech_provider_ready_ops_asserted: ops.tech_provider_ready,
+      production_eligibility_ops_asserted: ops.production_enabled,
+      ops_asserted_not_meta_proof: true,
+    },
     ops_status: ops,
     ops_disclaimer:
       "Ops-asserted statuses are set by Super Admin and are not Meta API proof.",
     updated_at: row?.updated_at ?? null,
-  };
-}
-
-export async function getPlatformMetaOpsStatus() {
-  await ensureSeeded();
-  await ensurePlatformMetaTables();
-  const row = await sqlOne<OpsRow>(`select * from wa_platform_meta_ops_status where id = 1`);
-  return {
-    business_verification:
-      row?.business_verification || ("BUSINESS_VERIFICATION_PENDING" as const),
-    app_review: row?.app_review || ("APP_REVIEW_PENDING" as const),
-    access_verification:
-      row?.access_verification || ("ACCESS_VERIFICATION_PENDING" as const),
-    tech_provider_ready: Boolean(row?.tech_provider_ready),
-    production_enabled: Boolean(row?.production_enabled),
-    note: row?.note ?? null,
-    updated_at: row?.updated_at ?? null,
-    updated_by: row?.updated_by ?? null,
   };
 }
 
@@ -330,7 +435,7 @@ export async function savePlatformMetaConfig(input: {
   webhook_verify_token?: string | null;
 }) {
   await ensureSeeded();
-  await ensurePlatformMetaTables();
+  await assertWritablePlatformMetaSchema();
   const current = await sqlOne<ConfigRow>(`select * from wa_platform_meta_config where id = 1`);
 
   const nextAppId =
@@ -438,7 +543,7 @@ export async function savePlatformMetaOpsStatus(input: {
   note?: string | null;
 }) {
   await ensureSeeded();
-  await ensurePlatformMetaTables();
+  await assertWritablePlatformMetaSchema();
   const current = await getPlatformMetaOpsStatus();
 
   const next = {
@@ -490,13 +595,26 @@ export async function savePlatformMetaOpsStatus(input: {
   return getPlatformMetaOpsStatus();
 }
 
+export type AdminTenantWaAction =
+  | "request_reauth"
+  | "suspend"
+  | "unsuspend"
+  | "disconnect"
+  | "disconnect_purge";
+
+/**
+ * Soft disconnect: sets connection_status=disconnected; keeps encrypted credentials.
+ *   Inbound webhook routing by phone_number_id/WABA still works if Meta posts events.
+ * Hard purge: nulls all encrypted tenant WhatsApp credential fields (token, app secret,
+ *   verify token) plus phone/waba on wa_credentials; soft-disconnects account_wa.
+ *   Inbound HMAC may still match platform secret; tenant-scoped verify/app-secret gone.
+ */
 export async function adminTenantConnectionAction(input: {
   actorUserId?: string | null;
   accountId: string;
-  action: "request_reauth" | "suspend" | "disconnect" | "disconnect_purge";
+  action: AdminTenantWaAction;
 }) {
   await ensureSeeded();
-  await ensurePlatformMetaTables();
   const account = await sqlOne<{ id: string; slug: string }>(
     `select id, slug from accounts where id = $1`,
     [input.accountId],
@@ -512,6 +630,7 @@ export async function adminTenantConnectionAction(input: {
     await writePlatformAudit({
       actorUserId: input.actorUserId,
       action: "platform_meta.tenant_request_reauth",
+      entityType: "account_wa",
       entityId: input.accountId,
       detail: { slug: account.slug },
     });
@@ -521,51 +640,117 @@ export async function adminTenantConnectionAction(input: {
   if (input.action === "suspend") {
     await sql(
       `update account_wa set
+         suspended_by_admin = true,
+         suspended_at = now(),
+         suspended_by = $2,
          connection_status = 'error',
-         last_wa_error = $2,
+         last_wa_error = 'suspended_by_admin',
          updated_at = now()
        where account_id = $1`,
-      [input.accountId, "suspended_by_admin"],
+      [input.accountId, input.actorUserId ?? null],
     );
     await writePlatformAudit({
       actorUserId: input.actorUserId,
       action: "platform_meta.tenant_suspend",
+      entityType: "account_wa",
+      entityId: input.accountId,
+      detail: { slug: account.slug, durable: true },
+    });
+    return { ok: true as const, action: input.action };
+  }
+
+  if (input.action === "unsuspend") {
+    await sql(
+      `update account_wa set
+         suspended_by_admin = false,
+         suspended_at = null,
+         suspended_by = null,
+         last_wa_error = case
+           when last_wa_error = 'suspended_by_admin' then null
+           else last_wa_error
+         end,
+         updated_at = now()
+       where account_id = $1`,
+      [input.accountId],
+    );
+    await writePlatformAudit({
+      actorUserId: input.actorUserId,
+      action: "platform_meta.tenant_unsuspend",
+      entityType: "account_wa",
       entityId: input.accountId,
       detail: { slug: account.slug },
     });
     return { ok: true as const, action: input.action };
   }
 
-  if (input.action === "disconnect" || input.action === "disconnect_purge") {
+  if (input.action === "disconnect") {
+    // Soft disconnect — credentials retained; reauth flag preserved independently.
     await sql(
       `update account_wa set
          connection_status = 'disconnected',
          last_wa_error = null,
-         reauth_required_at = null,
          updated_at = now()
        where account_id = $1`,
       [input.accountId],
     );
-    if (input.action === "disconnect_purge") {
-      await sql(
-        `update wa_credentials set
-           access_token_encrypted = null,
-           token_hint = null,
-           updated_at = now()
-         where account_id = $1`,
-        [input.accountId],
-      );
-    }
     await writePlatformAudit({
       actorUserId: input.actorUserId,
-      action:
-        input.action === "disconnect_purge"
-          ? "platform_meta.tenant_disconnect_purge"
-          : "platform_meta.tenant_disconnect",
+      action: "platform_meta.tenant_disconnect",
+      entityType: "account_wa",
       entityId: input.accountId,
       detail: {
         slug: account.slug,
-        purged_token: input.action === "disconnect_purge",
+        soft: true,
+        credentials_retained: true,
+        inbound_routing:
+          "Inbound webhooks still resolve by phone_number_id/WABA; outbound disabled until reconnect/test.",
+      },
+    });
+    return { ok: true as const, action: input.action };
+  }
+
+  if (input.action === "disconnect_purge") {
+    await sql(
+      `update account_wa set
+         connection_status = 'disconnected',
+         phone_number_id = null,
+         waba_id = null,
+         display_number = null,
+         last_wa_error = null,
+         reauth_required_at = null,
+         webhook_verify_token_hint = null,
+         updated_at = now()
+       where account_id = $1`,
+      [input.accountId],
+    );
+    await sql(
+      `update wa_credentials set
+         access_token_encrypted = null,
+         token_hint = null,
+         webhook_verify_token_encrypted = null,
+         app_secret_encrypted = null,
+         phone_number_id = null,
+         waba_id = null,
+         updated_at = now()
+       where account_id = $1`,
+      [input.accountId],
+    );
+    await writePlatformAudit({
+      actorUserId: input.actorUserId,
+      action: "platform_meta.tenant_disconnect_purge",
+      entityType: "account_wa",
+      entityId: input.accountId,
+      detail: {
+        slug: account.slug,
+        purged_fields: [
+          "access_token_encrypted",
+          "webhook_verify_token_encrypted",
+          "app_secret_encrypted",
+          "phone_number_id",
+          "waba_id",
+        ],
+        inbound_routing:
+          "Tenant phone/WABA cleared — inbound events for this tenant will not resolve until re-onboarding. Platform HMAC still applies.",
       },
     });
     return { ok: true as const, action: input.action };
@@ -583,28 +768,32 @@ export function maskMetaId(value: string | null | undefined): string | null {
 
 export async function listRecentPlatformAudits(limit = 20) {
   await ensureSeeded();
-  await ensurePlatformMetaTables();
-  return sql<{
-    id: string;
-    actor_user_id: string | null;
-    action: string;
-    entity_id: string | null;
-    detail: Record<string, unknown>;
-    created_at: string;
-  }>(
-    `select id, actor_user_id, action, entity_id, detail, created_at
-     from wa_platform_audit_logs
-     order by created_at desc
-     limit $1`,
-    [Math.min(100, Math.max(1, limit))],
-  ).then((rows) =>
-    rows.map((r) => ({
-      ...r,
-      detail:
-        r.detail && typeof r.detail === "object"
-          ? (r.detail as Record<string, unknown>)
-          : {},
-      action: sanitizeWaDiagnostic(r.action) || r.action,
-    })),
-  );
+  try {
+    return sql<{
+      id: string;
+      actor_user_id: string | null;
+      action: string;
+      entity_id: string | null;
+      detail: Record<string, unknown>;
+      created_at: string;
+    }>(
+      `select id, actor_user_id, action, entity_id, detail, created_at
+       from wa_platform_audit_logs
+       order by created_at desc
+       limit $1`,
+      [Math.min(100, Math.max(1, limit))],
+    ).then((rows) =>
+      rows.map((r) => ({
+        ...r,
+        detail:
+          r.detail && typeof r.detail === "object"
+            ? (r.detail as Record<string, unknown>)
+            : {},
+        action: sanitizeWaDiagnostic(r.action) || r.action,
+      })),
+    );
+  } catch (error) {
+    if (isSchemaMissingError(error)) return [];
+    throw error;
+  }
 }
