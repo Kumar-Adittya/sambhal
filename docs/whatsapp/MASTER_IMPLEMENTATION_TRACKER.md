@@ -41,11 +41,11 @@
 | 7 | Campaign template dispatch | `complete` | `sendWhatsAppTemplate` only; quiet hours; no text fallback | `campaign-send.ts` | communications + gateway-phase5-9 | See §Phase 4.2.1–9 | Local only; B1 closed in code | — | `49025e9` |
 | 8 | Inbox & Bot Builder | `complete` | Line binding on conversations; bot portal UI; gateway-routed bot replies | `inbound.ts`, `/portal/whatsapp/bot`, webhook | gateway-phase5-9 + inbox | See §Phase 4.2.1–9 | Local only | — | `49025e9` |
 | 9 | Webhook & security | `complete` | Event ledger dedup/retry/DLQ; gateway inbound resolve; signature fail-closed | `webhook-events.ts`, webhook route, migration 034 | gateway-phase5-9 | See §Phase 4.2.1–9 | Local only | — | `49025e9` |
-| 10 | Billing & pricing | `complete` | Category pricing, wallet refund, reports, Razorpay foundation (top-up flag OFF) | `035_*`, pricing/wallet/billing-reports | phase10-billing + comms | See §Phase 10–14 | Local only; push/deploy NOT AUTHORIZED | Live prices external | _(this release)_ |
-| 11 | Admin & tenant UX nav | `complete` | Nav, connections panel, templates page, bot nav, admin pricing UI | portal sidebar, `/whatsapp/*`, admin pricing | Manual + build | See §Phase 10–14 | Local only | — | _(this release)_ |
-| 12 | Testing & non-regression | `complete` | Suites + load harness + safe build script | package.json, whatsapp-load-harness | tsc/lint/wa/comms/load | See §Phase 10–14 | Local only | No CI workflow | _(this release)_ |
-| 13 | Meta staging & live cert | `complete` (readiness docs) | Staging/Meta/provider checklists; evidence template | `PHASE_13_STAGING_META_READINESS.md` | Docs only | Staging/Meta **NOT VERIFIED** | External credentials | Meta approvals | _(this release)_ |
-| 14 | Production rollout | `complete` (prep only) | Go/no-go, migration review, rollback | `PHASE_14_PRODUCTION_ROLLOUT_PREPARATION.md` | Docs only | Production **NOT READY** | Deploy auth | Deploy auth | _(this release)_ |
+| 10 | Billing & pricing | `complete` | Category pricing, wallet refund, reports, Razorpay foundation (top-up flag OFF) | `035_*`, pricing/wallet/billing-reports | phase10-billing + comms | See §Phase 10–14 | Local only; push/deploy NOT AUTHORIZED | Live prices external | `556e564` |
+| 11 | Admin & tenant UX nav | `complete` | Nav, connections panel, templates page, bot nav, admin pricing UI | portal sidebar, `/whatsapp/*`, admin pricing | Manual + build | See §Phase 10–14 | Local only | — | `556e564` |
+| 12 | Testing & non-regression | `complete` | Suites + load harness + safe build script | package.json, whatsapp-load-harness | tsc/lint/wa/comms/load | See §Phase 10–14 | Local only | No CI workflow | `556e564` |
+| 13 | Meta staging & live cert | `complete` (readiness docs) | Staging/Meta/provider checklists; evidence template | `PHASE_13_STAGING_META_READINESS.md` | Docs only | Staging/Meta **NOT VERIFIED** | External credentials | Meta approvals | `556e564` |
+| 14 | Production rollout | `complete` (prep only) | Go/no-go, migration review, rollback | `PHASE_14_PRODUCTION_ROLLOUT_PREPARATION.md` | Docs only | Production **NOT READY** | Deploy auth | Deploy auth | `556e564` |
 
 ---
 
