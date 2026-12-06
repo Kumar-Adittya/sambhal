@@ -618,9 +618,13 @@ function finalizeCampaignTemplate(
 export async function listWaMessageTemplates(accountId: string, opts?: {
   status?: string;
   limit?: number;
+  includeComponents?: boolean;
 }) {
   await ensureSeeded();
   const limit = Math.min(200, Math.max(1, opts?.limit ?? 100));
+  const cols = opts?.includeComponents
+    ? `id, name, language, category, status, body_preview, components, synced_at::text`
+    : `id, name, language, category, status, body_preview, synced_at::text`;
   if (opts?.status) {
     return sql<{
       id: string;
@@ -629,9 +633,10 @@ export async function listWaMessageTemplates(accountId: string, opts?: {
       category: string | null;
       status: string;
       body_preview: string | null;
+      components?: unknown;
       synced_at: string | null;
     }>(
-      `select id, name, language, category, status, body_preview, synced_at::text
+      `select ${cols}
        from wa_message_templates
        where account_id=$1 and status=$2
        order by name, language
@@ -646,13 +651,37 @@ export async function listWaMessageTemplates(accountId: string, opts?: {
     category: string | null;
     status: string;
     body_preview: string | null;
+    components?: unknown;
     synced_at: string | null;
   }>(
-    `select id, name, language, category, status, body_preview, synced_at::text
+    `select ${cols}
      from wa_message_templates
      where account_id=$1
      order by name, language
      limit $2`,
     [accountId, limit],
   );
+}
+
+/**
+ * Approved Meta templates that campaign blast can send without media headers.
+ * Filters out image/video/document/carousel templates that need assets campaigns cannot attach.
+ */
+export async function listCampaignSendableWaTemplates(accountId: string, limit = 200) {
+  const rows = await listWaMessageTemplates(accountId, {
+    status: "approved",
+    limit,
+    includeComponents: true,
+  });
+  return rows
+    .filter((row) => {
+      const plan = planWhatsAppTemplateSend({
+        components: row.components,
+        templateName: row.name,
+        bodyParams: ["there"],
+        customerName: "there",
+      });
+      return plan.ok && plan.kind !== "unsupported";
+    })
+    .map(({ components: _components, ...rest }) => rest);
 }

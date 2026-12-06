@@ -1,6 +1,7 @@
 /**
  * Next.js instrumentation — production boot checks for communications security.
  * Does not run provider sends. Fail closed when production config is unsafe.
+ * On Railway (no Vercel Cron), optionally starts the due-campaign dispatch loop.
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME === "edge") return;
@@ -18,5 +19,17 @@ export async function register() {
     ) {
       throw error;
     }
+  }
+
+  try {
+    const { startCommunicationsDispatchLoop } = await import(
+      "@/lib/communications/dispatch-loop"
+    );
+    startCommunicationsDispatchLoop();
+  } catch (error) {
+    console.error(
+      "[communications] dispatch loop failed to start",
+      error instanceof Error ? error.message : error,
+    );
   }
 }

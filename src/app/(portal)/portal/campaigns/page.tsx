@@ -8,7 +8,7 @@ import {
   getCampaignMessageTemplates,
   getCampaigns,
 } from "@/lib/queries";
-import { listWaMessageTemplates } from "@/lib/whatsapp/templates";
+import { listCampaignSendableWaTemplates } from "@/lib/whatsapp/templates";
 import Link from "next/link";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { formatPaise } from "@/lib/communications/money";
@@ -37,7 +37,7 @@ export default async function CampaignsPage({
     getCampaignMessageTemplates(account.id),
     getCampaignAudienceContacts(account.id),
     getCommunicationOverview(account.id),
-    listWaMessageTemplates(account.id, { limit: 200 }),
+    listCampaignSendableWaTemplates(account.id, 200),
   ]);
 
   const filtered = campaigns.filter((c) => {
@@ -475,6 +475,11 @@ export default async function CampaignsPage({
                                   ? ` · est. ${formatPaise(Number(c.estimated_cost_paise))}`
                                   : ""}
                               </p>
+                              {c.last_skip_reason && Number(c.failed_count || 0) > 0 ? (
+                                <p className="mt-1 text-xs text-warning">
+                                  {String(c.last_skip_reason).replaceAll("_", " ")}
+                                </p>
+                              ) : null}
                             </td>
                             <td>
                               <span className="text-sm">{c.audience_count || "—"}</span>

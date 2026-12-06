@@ -478,13 +478,14 @@ export function MessageCampaignForm({
           </select>
           {approvedMetaTemplates.length === 0 ? (
             <p className="text-xs text-warning">
-              No approved Meta templates — sync under WhatsApp → WA templates first. Free-form
-              WhatsApp blasts are not allowed.
+              No sendable Meta templates — sync under WhatsApp → WA templates and use a text-only
+              template (e.g. hello_world). Image/carousel templates are not supported in campaigns
+              yet.
             </p>
           ) : (
             <p className="text-xs text-[var(--muted-foreground)]">
-              Live WhatsApp sends use this Meta-approved template only. Body below is a preview for
-              estimates, not free-form delivery.
+              Only text / variable Meta templates are listed. Image, video, and carousel templates
+              cannot be blasted from campaigns yet. Body below is a preview for estimates only.
             </p>
           )}
         </div>

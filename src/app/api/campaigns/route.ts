@@ -228,8 +228,13 @@ async function createMessageCampaign(
         { status: 400 },
       );
     }
-    const metaTpl = await sqlOne<{ name: string; language: string; status: string }>(
-      `select name, language, status from wa_message_templates
+    const metaTpl = await sqlOne<{
+      name: string;
+      language: string;
+      status: string;
+      components: unknown;
+    }>(
+      `select name, language, status, components from wa_message_templates
        where account_id=$1 and name=$2
          and (language=$3 or $3 = '')
        order by case when language=$3 then 0 else 1 end,
@@ -241,6 +246,24 @@ async function createMessageCampaign(
       return NextResponse.json(
         {
           error: `Meta template "${metaTemplateName}" is missing or not approved. Sync from Meta and pick an approved template.`,
+        },
+        { status: 400 },
+      );
+    }
+    const { planWhatsAppTemplateSend } = await import("@/lib/whatsapp/templates");
+    const plan = planWhatsAppTemplateSend({
+      components: metaTpl.components,
+      templateName: metaTpl.name,
+      bodyParams: ["there"],
+      customerName: "there",
+    });
+    if (!plan.ok) {
+      return NextResponse.json(
+        {
+          error:
+            plan.error ||
+            "This Meta template needs media (image/video/carousel) that campaigns cannot attach. Pick hello_world or another text-only template.",
+          code: plan.code,
         },
         { status: 400 },
       );
@@ -517,8 +540,13 @@ export async function PATCH(request: Request) {
           { status: 400 },
         );
       }
-      const metaTpl = await sqlOne<{ name: string; language: string; status: string }>(
-        `select name, language, status from wa_message_templates
+      const metaTpl = await sqlOne<{
+        name: string;
+        language: string;
+        status: string;
+        components: unknown;
+      }>(
+        `select name, language, status, components from wa_message_templates
          where account_id=$1 and name=$2
          order by case when language=$3 then 0 else 1 end,
                   case when lower(status)='approved' then 0 else 1 end
@@ -528,6 +556,24 @@ export async function PATCH(request: Request) {
       if (!metaTpl || String(metaTpl.status || "").toLowerCase() !== "approved") {
         return NextResponse.json(
           { error: `Meta template "${bindName}" is missing or not approved` },
+          { status: 400 },
+        );
+      }
+      const { planWhatsAppTemplateSend } = await import("@/lib/whatsapp/templates");
+      const plan = planWhatsAppTemplateSend({
+        components: metaTpl.components,
+        templateName: metaTpl.name,
+        bodyParams: ["there"],
+        customerName: "there",
+      });
+      if (!plan.ok) {
+        return NextResponse.json(
+          {
+            error:
+              plan.error ||
+              "This Meta template needs media campaigns cannot attach. Use a text-only template.",
+            code: plan.code,
+          },
           { status: 400 },
         );
       }

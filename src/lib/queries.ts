@@ -529,6 +529,7 @@ export async function getCampaigns(accountId: string) {
     lead_count: number;
     estimated_cost_paise?: number | string | null;
     actual_cost_paise?: number | string | null;
+    last_skip_reason?: string | null;
   }>(
     `select c.*,
       coalesce(c.channel, 'whatsapp') as channel,
@@ -537,7 +538,12 @@ export async function getCampaigns(accountId: string) {
       coalesce(c.sent_count, 0) as sent_count,
       coalesce(c.failed_count, 0) as failed_count,
       (select count(*)::int from campaign_events e where e.campaign_id=c.id) as event_count,
-      (select count(*)::int from leads ld where ld.campaign_id=c.id) as lead_count
+      (select count(*)::int from leads ld where ld.campaign_id=c.id) as lead_count,
+      (select a.skip_reason from campaign_audience a
+        where a.campaign_id=c.id and a.account_id=c.account_id
+          and a.skip_reason is not null
+        order by a.sent_at desc nulls last, a.created_at desc
+        limit 1) as last_skip_reason
      from marketing_campaigns c
      where c.account_id=$1
        and coalesce(c.channel, 'whatsapp') in ('whatsapp', 'email', 'sms')
