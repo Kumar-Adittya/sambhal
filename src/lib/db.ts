@@ -176,9 +176,12 @@ export async function ensureSeeded() {
         const demoOk = isDemoBootstrapAllowed();
         const row = await sqlOne<{ c: number }>("select count(*)::int as c from accounts");
         if ((row?.c ?? 0) === 0) {
-          // Fresh deploy anywhere: admin + Demo Realty pilot (+ feature samples).
+          // Fresh deploy: admin + pilot require BOOTSTRAP_* / PILOT_* env (no hardcoded secrets).
           const { loadEmptyDbDump } = await import("../../dump/seed");
-          await loadEmptyDbDump({ force: true });
+          const dump = await loadEmptyDbDump({ force: true });
+          if (!dump.ok) {
+            console.error("[sambhal] empty-DB dump blocked:", dump.error);
+          }
           if (demoOk) {
             // Local/dev: also seed Aura / NestFind / Sharma catalogue dealers.
             const { seedDemoData } = await import("./seed");

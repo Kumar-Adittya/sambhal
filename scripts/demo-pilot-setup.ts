@@ -1,16 +1,25 @@
 /**
  * Create or reset the isolated Demo Realty pilot tenant.
  *
- *   npx tsx scripts/demo-pilot-setup.ts
- *   npx tsx scripts/demo-pilot-setup.ts --reset
+ *   BOOTSTRAP_PILOT_EMAIL=… BOOTSTRAP_PILOT_PASSWORD=… npx tsx scripts/demo-pilot-setup.ts
+ *   … npx tsx scripts/demo-pilot-setup.ts --reset
  *
  * Safe: only mutates slug=demo-realty when is_demo=true.
  */
-import { ensurePilotTenant, PILOT_EMAIL, PILOT_PASSWORD, PILOT_SLUG } from "../src/lib/demo/pilot-tenant";
+import {
+  ensurePilotTenant,
+  getPilotCredentialsOrThrow,
+  PILOT_SLUG,
+} from "../src/lib/demo/pilot-tenant";
 
 async function main() {
+  const creds = getPilotCredentialsOrThrow("demo-pilot-setup");
   const reset = process.argv.includes("--reset");
-  const result = await ensurePilotTenant({ reset });
+  const result = await ensurePilotTenant({
+    reset,
+    email: creds.email,
+    password: creds.password,
+  });
   if (!result.ok) {
     console.error(JSON.stringify(result, null, 2));
     process.exit(1);
@@ -22,11 +31,10 @@ async function main() {
         created: result.created,
         account_id: result.account.id,
         slug: PILOT_SLUG,
-        email: PILOT_EMAIL,
-        password: PILOT_PASSWORD,
+        email: creds.email,
         microsite_path: `/site/${PILOT_SLUG}`,
         counts: result.counts,
-        note: "Fictional demo data only. Do not use for production dealers.",
+        note: "Password taken from env (not printed). Fictional demo data only.",
       },
       null,
       2,

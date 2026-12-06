@@ -86,10 +86,11 @@ function LoginForm({ showBootstrapHints }: { showBootstrapHints?: boolean }) {
 
         {showBootstrapHints ? (
           <div className="mt-4 rounded-md border border-dashed border-[var(--border)] bg-[var(--muted)]/40 p-3 text-xs text-[var(--muted-foreground)]">
-            <p className="font-medium text-foreground">Bootstrap logins (empty-DB dump)</p>
-            <p className="mt-1">Admin: admin@sambhalhub.in / admin1234</p>
-            <p>Pilot: pilot@demo-realty.example / DemoPilot1234!</p>
-            <p className="mt-1">Override with BOOTSTRAP_*_PASSWORD. Hide via SHOW_BOOTSTRAP_LOGINS=0.</p>
+            <p className="font-medium text-foreground">Bootstrap accounts</p>
+            <p className="mt-1">
+              Use the admin/pilot emails from your host env (`BOOTSTRAP_*` / `PILOT_*`). Passwords are
+              never shown here.
+            </p>
           </div>
         ) : null}
 

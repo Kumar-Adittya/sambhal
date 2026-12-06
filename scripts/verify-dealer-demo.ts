@@ -5,13 +5,15 @@
  *   BASE_URL=http://127.0.0.1:3851 npx tsx scripts/verify-dealer-demo.ts
  */
 import {
-  PILOT_EMAIL,
-  PILOT_PASSWORD,
-  PILOT_SLUG,
   ensurePilotTenant,
+  getPilotCredentialsOrThrow,
+  PILOT_SLUG,
 } from "../src/lib/demo/pilot-tenant";
 
 const BASE = (process.env.BASE_URL || "http://127.0.0.1:3851").replace(/\/$/, "");
+const { email: PILOT_EMAIL, password: PILOT_PASSWORD } = getPilotCredentialsOrThrow(
+  "verify-dealer-demo",
+);
 
 type Jar = Map<string, string>;
 

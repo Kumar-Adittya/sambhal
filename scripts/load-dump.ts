@@ -22,7 +22,7 @@ async function main() {
   const { loadEmptyDbDump, shouldLoadEmptyDbDump, BOOTSTRAP_ADMIN_EMAIL } = await import(
     "../dump/seed"
   );
-  const { PILOT_EMAIL, PILOT_SLUG } = await import("../src/lib/demo/pilot-tenant");
+  const { PILOT_SLUG, resolvePilotEmail } = await import("../src/lib/demo/pilot-credentials");
 
   // Warm schema / pool; ensureSeeded itself loads dump when empty.
   await ensureSeeded();
@@ -43,7 +43,8 @@ async function main() {
     );
   }
 
-  console.log(`dump:load: ready — admin ${BOOTSTRAP_ADMIN_EMAIL} · pilot ${PILOT_EMAIL} (${PILOT_SLUG})`);
+  const pilotEmail = resolvePilotEmail() || "(set BOOTSTRAP_PILOT_EMAIL)";
+  console.log(`dump:load: ready — admin ${BOOTSTRAP_ADMIN_EMAIL} · pilot ${pilotEmail} (${PILOT_SLUG})`);
 }
 
 main().catch((error) => {

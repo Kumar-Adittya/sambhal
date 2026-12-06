@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import {
   ensurePilotTenant,
   getPilotAccount,
-  PILOT_EMAIL,
   PILOT_SLUG,
+  resolvePilotEmail,
+  resolvePilotPassword,
 } from "@/lib/demo/pilot-tenant";
 import {
   isDemoBootstrapAllowed,
@@ -19,6 +20,7 @@ export const maxDuration = 60;
  * Idempotent setup for the Demo Realty pilot tenant.
  * Production-like hosts require DEMO_PILOT_SETUP_SECRET and ALLOW_DEMO_SEED=1.
  * Never returns the pilot password on production-like hosts.
+ * Credentials must be set via BOOTSTRAP_PILOT_* / PILOT_* env vars.
  */
 export async function POST(request: Request) {
   if (!isDemoBootstrapAllowed()) {
@@ -50,9 +52,26 @@ export async function POST(request: Request) {
     }
   }
 
+  const email = resolvePilotEmail();
+  const password = resolvePilotPassword();
+  if (!email || !password) {
+    return NextResponse.json(
+      {
+        error: "pilot_credentials_missing_in_env",
+        message:
+          "Set BOOTSTRAP_PILOT_EMAIL (or PILOT_EMAIL) and BOOTSTRAP_PILOT_PASSWORD (or PILOT_PASSWORD).",
+      },
+      { status: 400 },
+    );
+  }
+
   try {
     const existing = await getPilotAccount();
-    const result = await ensurePilotTenant({ reset: false });
+    const result = await ensurePilotTenant({
+      reset: false,
+      email,
+      password,
+    });
     if (!result.ok) {
       return NextResponse.json(result, { status: 500 });
     }
@@ -65,15 +84,14 @@ export async function POST(request: Request) {
       ok: true,
       created: result.created,
       slug: PILOT_SLUG,
-      email: PILOT_EMAIL,
+      email,
       microsite_path: `/site/${PILOT_SLUG}`,
       login_path: "/login",
       counts: result.counts,
     };
     // Password only returned on local/dev hosts — never on staging/production-like.
     if (!isProductionLikeHost()) {
-      const { PILOT_PASSWORD } = await import("@/lib/demo/pilot-tenant");
-      body.password = PILOT_PASSWORD;
+      body.password = password;
     }
     return NextResponse.json(body);
   } catch (error) {
@@ -93,6 +111,6 @@ export async function GET() {
     ok: true,
     exists: Boolean(existing),
     slug: PILOT_SLUG,
-    email: isProductionLikeHost() ? undefined : PILOT_EMAIL,
+    email: isProductionLikeHost() ? undefined : resolvePilotEmail() || undefined,
   });
 }

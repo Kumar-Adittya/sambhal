@@ -1,6 +1,7 @@
 /**
  * Isolated dealer pilot / demo tenant for pre-production demonstrations.
  * Never touches production dealer rows other than the dedicated pilot slug.
+ * Login email/password come from env only — see pilot-credentials.ts.
  */
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
@@ -8,14 +9,24 @@ import { createBrand, createProject } from "@/lib/brands";
 import { ensureDemoSubscription } from "@/lib/billing/subscriptions";
 import { ensureSubscriptionPlans } from "@/lib/billing/plans";
 import { logInfo } from "@/lib/observability/logger";
+import {
+  PILOT_BUSINESS,
+  PILOT_MARK,
+  PILOT_OWNER,
+  PILOT_SLUG,
+  resolvePilotEmail,
+  resolvePilotPassword,
+} from "@/lib/demo/pilot-credentials";
 
-export const PILOT_SLUG = "demo-realty";
-export const PILOT_EMAIL = "pilot@demo-realty.example";
-/** Demo-only credential — rotate before any shared staging; never for production dealers. */
-export const PILOT_PASSWORD = "DemoPilot1234!";
-export const PILOT_OWNER = "Priya Demo";
-export const PILOT_BUSINESS = "Demo Realty";
-export const PILOT_MARK = "[FICTIONAL DEMO DATA]";
+export {
+  getPilotCredentialsOrThrow,
+  PILOT_BUSINESS,
+  PILOT_MARK,
+  PILOT_OWNER,
+  PILOT_SLUG,
+  resolvePilotEmail,
+  resolvePilotPassword,
+} from "@/lib/demo/pilot-credentials";
 
 const IMG = [
   "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=1200&q=80",
@@ -103,7 +114,8 @@ export async function ensurePilotTenant(opts?: {
   skipSeed?: boolean;
   /** Empty-DB dump bootstrap may force-create even on production-like hosts. */
   force?: boolean;
-  /** Override default demo password (e.g. BOOTSTRAP_PILOT_PASSWORD). */
+  /** Optional overrides (otherwise env BOOTSTRAP_PILOT_* / PILOT_*). */
+  email?: string;
   password?: string;
 }) {
   const { isDemoBootstrapAllowed } = await import("@/lib/security/demo-bootstrap");
@@ -115,10 +127,12 @@ export async function ensurePilotTenant(opts?: {
     await ensureSeeded();
   }
   await ensureSubscriptionPlans();
-  const password =
-    opts?.password?.trim() ||
-    process.env.BOOTSTRAP_PILOT_PASSWORD?.trim() ||
-    PILOT_PASSWORD;
+
+  const email = opts?.email?.trim() || resolvePilotEmail();
+  const password = opts?.password?.trim() || resolvePilotPassword();
+  if (!email || !password) {
+    return { ok: false as const, error: "pilot_credentials_missing_in_env" };
+  }
 
   if (opts?.reset) {
     const reset = await resetPilotTenant({ confirm: true });
@@ -143,11 +157,11 @@ export async function ensurePilotTenant(opts?: {
         account,
         user: await sqlOne<{ id: string; email: string }>(
           `select id, email from portal_users where account_id=$1 and lower(email)=lower($2)`,
-          [account.id, PILOT_EMAIL],
+          [account.id, email],
         ),
         counts,
         credentials: {
-          email: PILOT_EMAIL,
+          email,
           password,
           slug: PILOT_SLUG,
           microsite: `/site/${PILOT_SLUG}`,
@@ -168,7 +182,7 @@ export async function ensurePilotTenant(opts?: {
        subscription_plan, subscription_status)
      values ($1,$2,'active',$3,$3,true,'growth','active')
      returning id, slug, is_demo, status, product_name`,
-    [PILOT_SLUG, "Sambhal Property", PILOT_EMAIL],
+    [PILOT_SLUG, "Sambhal Property", email],
   );
   if (!account) return { ok: false as const, error: "account_create_failed" };
 
@@ -181,7 +195,7 @@ export async function ensurePilotTenant(opts?: {
       account.id,
       PILOT_BUSINESS,
       PILOT_OWNER,
-      PILOT_EMAIL,
+      email,
       `${PILOT_MARK} Pilot dealer for property-dealer demonstrations. All contacts are fictional.`,
     ],
   );
@@ -208,7 +222,7 @@ export async function ensurePilotTenant(opts?: {
       "Demo Realty — homes worth visiting",
       `${PILOT_MARK} Curated sample inventory for dealer walkthroughs.`,
       `${PILOT_MARK} Demo Realty is a fictional agency used only for Sambhal product demonstrations.`,
-      PILOT_EMAIL,
+      email,
       "Demo Realty | Sample Properties",
       `${PILOT_MARK} Fictional microsite for pilot demos.`,
     ],
@@ -222,7 +236,7 @@ export async function ensurePilotTenant(opts?: {
     `insert into portal_users (email, name, password_hash, role, account_id, active)
      values ($1,$2,$3,'dealer_admin',$4,true)
      returning id, email`,
-    [PILOT_EMAIL, PILOT_OWNER, hashPassword(password), account.id],
+    [email, PILOT_OWNER, hashPassword(password), account.id],
   );
   if (user) {
     await sql(`update accounts set owner_user_id=$2 where id=$1`, [account.id, user.id]);
@@ -237,7 +251,7 @@ export async function ensurePilotTenant(opts?: {
     primary_color: "#0F3D2E",
     accent_color: "#C4A35A",
     contact_phone: "910000040001",
-    contact_email: PILOT_EMAIL,
+    contact_email: email,
     contact_whatsapp: "910000040001",
     description: `${PILOT_MARK} Sample multi-project brand for dealer demos.`,
     is_default: true,
@@ -344,7 +358,7 @@ export async function ensurePilotTenant(opts?: {
       [
         account.id,
         `${PILOT_MARK} Welcome to Demo Realty. Reply with BHK or locality. Simulated bot — no live WhatsApp send.`,
-        "+91 00000 40001 · pilot@demo-realty.example (fictional)",
+        `+91 00000 40001 · ${email} (fictional)`,
       ],
     );
   } catch {
@@ -386,7 +400,7 @@ export async function ensurePilotTenant(opts?: {
     user,
     counts: await pilotCounts(account.id),
     credentials: {
-      email: PILOT_EMAIL,
+      email,
       password,
       slug: PILOT_SLUG,
       microsite: `/site/${PILOT_SLUG}`,

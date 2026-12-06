@@ -11,10 +11,15 @@ import { createHash, randomBytes, scryptSync } from "node:crypto";
 import { resolveDatabaseUrls } from "./resolve-database-url.mjs";
 import { pgClientConfig } from "./pg-config.mjs";
 
-const PILOT_SLUG = "demo-realty";
-const PILOT_EMAIL = "pilot@demo-realty.example";
-const PILOT_PASSWORD = "DemoPilot1234!";
-const PILOT_MARK = "[FICTIONAL DEMO DATA]";
+import {
+  getPilotCredentialsOrThrow,
+  PILOT_MARK,
+  PILOT_SLUG,
+} from "../src/lib/demo/pilot-credentials";
+
+const { email: PILOT_EMAIL, password: PILOT_PASSWORD } = getPilotCredentialsOrThrow(
+  "seed-prod-once",
+);
 const IMG = [
   "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=1200&q=80",
   "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=1200&q=80",
@@ -306,8 +311,8 @@ async function main() {
           ok: true,
           slug: PILOT_SLUG,
           email: PILOT_EMAIL,
-          password: PILOT_PASSWORD,
           microsite: `/site/${PILOT_SLUG}`,
+          note: "password from env (not printed)",
           fingerprint: createHash("sha256").update(accountId).digest("hex").slice(0, 12),
           totals: totals.rows[0],
         },

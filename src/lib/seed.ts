@@ -582,16 +582,25 @@ export async function ensurePortalUsers() {
     );
   }
 
+  const adminEmail =
+    process.env.BOOTSTRAP_ADMIN_EMAIL?.trim() || "admin@sambhalhub.in";
+  const adminPassword = process.env.BOOTSTRAP_ADMIN_PASSWORD?.trim() || "";
   const adminExisting = await sqlOne(
     `select id from portal_users where lower(email) = lower($1)`,
-    ["admin@sambhalhub.in"],
+    [adminEmail],
   );
   if (!adminExisting) {
-    await sql(
-      `insert into portal_users (email, name, password_hash, role, account_id, active)
-       values ($1,$2,$3,'super_admin',null,true)`,
-      ["admin@sambhalhub.in", "Sambhal Super Admin", hashPassword("admin1234")],
-    );
+    if (!adminPassword || adminPassword.length < 8) {
+      console.warn(
+        "[sambhal] ensurePortalUsers: set BOOTSTRAP_ADMIN_PASSWORD (≥8) to create super admin",
+      );
+    } else {
+      await sql(
+        `insert into portal_users (email, name, password_hash, role, account_id, active)
+         values ($1,$2,$3,'super_admin',null,true)`,
+        [adminEmail, "Sambhal Super Admin", hashPassword(adminPassword)],
+      );
+    }
   }
 
   // Lightweight Demo Realty pilot login (full sample inventory via POST /api/demo/ensure-pilot).
@@ -606,11 +615,20 @@ export async function ensurePilotLogin() {
   }
   const {
     PILOT_SLUG,
-    PILOT_EMAIL,
-    PILOT_PASSWORD,
     PILOT_OWNER,
     PILOT_BUSINESS,
-  } = await import("./demo/pilot-tenant");
+    resolvePilotEmail,
+    resolvePilotPassword,
+  } = await import("./demo/pilot-credentials");
+
+  const email = resolvePilotEmail();
+  const password = resolvePilotPassword();
+  if (!email || !password) {
+    console.warn(
+      "[sambhal] ensurePilotLogin skipped: set BOOTSTRAP_PILOT_EMAIL and BOOTSTRAP_PILOT_PASSWORD",
+    );
+    return;
+  }
 
   let account = await sqlOne<{ id: string }>(`select id from accounts where slug = $1`, [PILOT_SLUG]);
   if (!account) {
@@ -620,7 +638,7 @@ export async function ensurePilotLogin() {
          subscription_plan, subscription_status)
        values ($1,'Sambhal Property','active',$2,$2,true,'growth','active')
        returning id`,
-      [PILOT_SLUG, PILOT_EMAIL],
+      [PILOT_SLUG, email],
     );
     if (account) {
       await sql(
@@ -632,7 +650,7 @@ export async function ensurePilotLogin() {
           account.id,
           PILOT_BUSINESS,
           PILOT_OWNER,
-          PILOT_EMAIL,
+          email,
           "[FICTIONAL DEMO DATA] Demo Realty pilot tenant",
         ],
       );
@@ -645,7 +663,7 @@ export async function ensurePilotLogin() {
   if (!account) return;
 
   const existing = await sqlOne(`select id from portal_users where lower(email) = lower($1)`, [
-    PILOT_EMAIL,
+    email,
   ]);
   if (existing) return;
 
@@ -653,7 +671,7 @@ export async function ensurePilotLogin() {
     `insert into portal_users (email, name, password_hash, role, account_id, active)
      values ($1,$2,$3,'dealer_admin',$4,true)
      returning id`,
-    [PILOT_EMAIL, PILOT_OWNER, hashPassword(PILOT_PASSWORD), account.id],
+    [email, PILOT_OWNER, hashPassword(password), account.id],
   );
   if (user) {
     await sql(`update accounts set owner_user_id=$2 where id=$1`, [account.id, user.id]);

@@ -10,7 +10,7 @@
 |---|---|
 | Slug | `demo-realty` |
 | Account | Unique UUID per create/reset (`is_demo=true`) |
-| Email | `pilot@demo-realty.example` |
+| Email | From env `BOOTSTRAP_PILOT_EMAIL` / `PILOT_EMAIL` (not hardcoded) |
 | Password | Not published — local `ensure-pilot` response / pilot-tenant constant only |
 | Brand | Demo Realty Properties |
 | Projects | Green Valley Residency, Urban Heights, Premium Villas |

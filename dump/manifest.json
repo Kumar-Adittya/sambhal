@@ -1,18 +1,17 @@
 {
-  "version": 1,
+  "version": 2,
   "name": "sambhal-empty-db-bootstrap",
-  "description": "Admin + Demo Realty pilot with sample feature data for fresh deploys",
+  "description": "Admin + Demo Realty pilot with sample feature data for fresh deploys. Credentials must be supplied via environment variables — none are stored in this dump.",
   "logins": {
     "super_admin": {
-      "email": "admin@sambhalhub.in",
+      "email_env": "BOOTSTRAP_ADMIN_EMAIL",
+      "email_fallback": "admin@sambhalhub.in",
       "password_env": "BOOTSTRAP_ADMIN_PASSWORD",
-      "password_default": "admin1234",
       "role": "super_admin"
     },
     "pilot_dealer": {
-      "email": "pilot@demo-realty.example",
-      "password_env": "BOOTSTRAP_PILOT_PASSWORD",
-      "password_default": "DemoPilot1234!",
+      "email_env": "BOOTSTRAP_PILOT_EMAIL or PILOT_EMAIL",
+      "password_env": "BOOTSTRAP_PILOT_PASSWORD or PILOT_PASSWORD",
       "slug": "demo-realty",
       "role": "dealer_admin"
     }

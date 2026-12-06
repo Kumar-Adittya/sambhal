@@ -20,8 +20,8 @@ Safe reset: only deletes `accounts.slug = 'demo-realty'` when `is_demo = true`. 
 
 | Role | Email |
 |---|---|
-| Pilot dealer | `pilot@demo-realty.example` |
-| Super Admin (platform seed) | `admin@sambhalhub.in` |
+| Pilot dealer | Value of `BOOTSTRAP_PILOT_EMAIL` / `PILOT_EMAIL` (password from env only) |
+| Super Admin (platform seed) | `BOOTSTRAP_ADMIN_EMAIL` (default `admin@sambhalhub.in`) |
 
 Passwords are **not published** here. On localhost, `POST /api/demo/ensure-pilot` returns the pilot password in the JSON body; otherwise read the local seed / pilot-tenant constants. Staging and production-like hosts require `ALLOW_DEMO_SEED=1` plus `DEMO_PILOT_SETUP_SECRET`, and never return passwords in API responses.
 
@@ -54,7 +54,7 @@ Passwords are **not published** here. On localhost, `POST /api/demo/ensure-pilot
 ## Demonstration sequence
 
 1. **Register (optional live path):** `/register` with a throwaway email — or skip and use the pilot login.  
-2. **Login** as `pilot@demo-realty.example`. Confirm amber **Demo tenant** banner.  
+2. **Login** as the pilot email from env. Confirm amber **Demo tenant** banner.  
 3. **Onboarding:** Pilot is pre-completed (`onboarding_completed`). For a fresh register, finish the wizard through microsite publish.  
 4. **Brand:** `/portal/brands` — show Demo Realty Properties.  
 5. **Projects:** same page — three sample projects.  
