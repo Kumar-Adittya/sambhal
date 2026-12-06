@@ -416,6 +416,7 @@ export async function POST(request: Request) {
             const { recordCertificationEvidence } = await import(
               "@/lib/whatsapp/certification-evidence"
             );
+            const isSyntheticTest = /^wamid\.TEST_/i.test(String(msg.id || ""));
             await recordCertificationEvidence({
               accountId,
               wabaId: entry.id,
@@ -424,13 +425,15 @@ export async function POST(request: Request) {
               source: "meta_webhook",
               status: "received",
               providerMessageId: msg.id || null,
-              claimLive: true,
+              claimLive: !isSyntheticTest,
+              fixture: isSyntheticTest,
               occurredAt: msg.timestamp
                 ? new Date(Number(msg.timestamp) * 1000).toISOString()
                 : undefined,
               detail: {
                 message_type: msg.type || "text",
                 from: from,
+                synthetic_test: isSyntheticTest || undefined,
               },
               recordedBy: "webhook_post",
             });

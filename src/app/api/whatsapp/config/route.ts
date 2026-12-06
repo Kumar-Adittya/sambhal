@@ -69,6 +69,63 @@ export async function POST(request: Request) {
     return NextResponse.json(result);
   }
 
+  // Operator cleanup: remove synthetic webhook probes (wamid.TEST_*) so Live Certified
+  // is never claimed from non-Meta traffic.
+  if (body.action === "purge_synthetic_inbound") {
+    const { sql, sqlOne } = await import("@/lib/db");
+    const msgs = await sql<{ id: string; conversation_id: string }>(
+      `select id, conversation_id from conversation_messages
+       where account_id=$1 and provider_message_id like 'wamid.TEST_%'`,
+      [account.id],
+    );
+    for (const row of msgs) {
+      await sql(`delete from conversation_messages where id=$1 and account_id=$2`, [
+        row.id,
+        account.id,
+      ]);
+    }
+    const convIds = [...new Set(msgs.map((m) => m.conversation_id))];
+    let deletedConversations = 0;
+    for (const convId of convIds) {
+      const left = await sqlOne<{ n: number }>(
+        `select count(*)::int as n from conversation_messages where conversation_id=$1`,
+        [convId],
+      );
+      if ((left?.n || 0) === 0) {
+        await sql(`delete from conversations where id=$1 and account_id=$2`, [
+          convId,
+          account.id,
+        ]);
+        deletedConversations += 1;
+      }
+    }
+    const evidence = await sql<{ id: string }>(
+      `delete from wa_certification_evidence
+       where account_id=$1
+         and (
+           provider_message_id_sanitized like '%TEST_INBOUND%'
+           or detail->>'synthetic_test' = 'true'
+         )
+       returning id`,
+      [account.id],
+    );
+    const { getDealerWhatsAppReadinessFlags } = await import(
+      "@/lib/whatsapp/staging-readiness"
+    );
+    const readiness = await getDealerWhatsAppReadinessFlags(account.id);
+    revalidatePath("/portal/whatsapp");
+    revalidatePath("/portal/inbox");
+    return NextResponse.json({
+      ok: true,
+      deleted_messages: msgs.length,
+      deleted_conversations: deletedConversations,
+      deleted_evidence: evidence.length,
+      certification_state: readiness.certification_state,
+      live_certified: readiness.live_certified,
+      readiness_blockers: readiness.blockers,
+    });
+  }
+
   // Live cert path: register Cloud number if needed, send approved template, return readiness.
   if (body.action === "live_cert_send") {
     const to = String(body.to || body.to_wa_id || "").replace(/\D/g, "");
