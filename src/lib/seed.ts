@@ -480,6 +480,14 @@ export async function seedDemoData() {
 
   // Portal rows after core seed (keeps dealer bootstrap free of heavy adapter imports).
   await ensurePortalIntegrations();
+
+  // Call campaigns mock data for demo dealers (idempotent).
+  try {
+    const { ensureVoiceDemoForDemoAccounts } = await import("@/lib/voice/seed-demo");
+    await ensureVoiceDemoForDemoAccounts();
+  } catch {
+    /* voice schema optional on older DBs */
+  }
 }
 
 /** Demo portal integration rows — tenant-isolated, Demo Mode only. */

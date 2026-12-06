@@ -216,6 +216,9 @@ export async function ensureSeeded() {
         // long-lived PGlite / unmigrated Postgres do not break message queries.
         const { ensureInboxSchema } = await import("@/lib/inbox/schema");
         await ensureInboxSchema();
+        // Call campaigns mock data for demo/pilot tenants (idempotent; no PSTN).
+        const { ensureVoiceDemoForDemoAccounts } = await import("@/lib/voice/seed-demo");
+        await ensureVoiceDemoForDemoAccounts();
         // Pilot Demo Realty is created via POST /api/demo/ensure-pilot (not here —
         // full pilot seed is too heavy for every cold-start request path).
       } finally {

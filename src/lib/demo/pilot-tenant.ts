@@ -345,6 +345,14 @@ export async function ensurePilotTenant(opts?: {
     );
   }
 
+  // Call campaigns mock data (mock provider only — no PSTN)
+  try {
+    const { ensureVoiceDemoData } = await import("@/lib/voice/seed-demo");
+    await ensureVoiceDemoData(account.id);
+  } catch {
+    /* voice schema may not be migrated yet */
+  }
+
   // Simulated WhatsApp bot config (never live Meta send)
   try {
     await sql(

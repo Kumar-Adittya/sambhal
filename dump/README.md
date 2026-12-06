@@ -22,6 +22,10 @@ Dump load fails closed if any required secret is missing.
 
 It is **idempotent**: if any account already exists, the dump does nothing.
 
+Call Campaign mock data (`[Demo] Agent follow-up queue`, scripts, recipients, mock calls)
+is seeded for `is_demo` tenants via `ensureVoiceDemoForDemoAccounts()` on every
+`ensureSeeded()` cold start (also no-op when already present).
+
 Set `SHOW_BOOTSTRAP_LOGINS=1` only if you want `/login` to remind operators to use env-configured accounts (never prints passwords).
 
 ## Reset pilot only
