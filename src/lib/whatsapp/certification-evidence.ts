@@ -133,13 +133,11 @@ function computeQualifiesAsLive(input: RecordEvidenceInput, env: CertificationEn
   if (!input.claimLive) return false;
   if (input.simulated || input.forceDemo || input.fixture) return false;
   if (process.env.COMMUNICATIONS_PROVIDER_MODE?.trim().toLowerCase() === "mock") return false;
-  // Test/fixture harness never qualifies unless explicitly staging with claim
-  if (env === "test" || env === "unknown") return false;
-  // Staging certification ledger: only staging env rows can qualify for staging PASS
-  if (env === "production") return false; // production evidence is separate; never staging-live
-  if (env !== "staging" && env !== "development") return false;
-  // development may record for local Meta test apps but does not count as staging cert
-  if (env === "development") return false;
+  // Test/fixture harness never qualifies as live Meta evidence
+  if (env === "test" || env === "unknown" || env === "development") return false;
+  // Staging and production ledgers both accept real Meta Graph/webhook evidence.
+  // Rows stay partitioned by environment — they are never mixed in queries.
+  if (env !== "staging" && env !== "production") return false;
   if (input.source !== "meta_graph" && input.source !== "meta_webhook") return false;
   return true;
 }
