@@ -17,8 +17,16 @@ declare global {
   }
 }
 
+function randomVerifyToken() {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export function WhatsAppOnboardingForm({
   initial,
+  webhookUrl,
+  statusHints,
   embeddedSignupAvailable = false,
   metaAppId = "",
   embeddedConfigId = "",
@@ -32,6 +40,13 @@ export function WhatsAppOnboardingForm({
     templates_synced_at?: string | null;
     last_wa_error?: string | null;
   };
+  webhookUrl: string;
+  statusHints: {
+    token_hint: string | null;
+    webhook_verify_token_configured: boolean;
+    app_secret_configured: boolean;
+    token_expiring_soon: boolean;
+  };
   embeddedSignupAvailable?: boolean;
   metaAppId?: string;
   embeddedConfigId?: string;
@@ -39,6 +54,7 @@ export function WhatsAppOnboardingForm({
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
   const [form, setForm] = useState({
     access_token: "",
     webhook_verify_token: "",
@@ -51,6 +67,16 @@ export function WhatsAppOnboardingForm({
       ? initial.token_expires_at.slice(0, 16)
       : "",
   });
+
+  async function copyText(label: string, value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(label);
+      setTimeout(() => setCopied(null), 2000);
+    } catch {
+      setMessage("Could not copy — select the value manually.");
+    }
+  }
 
   async function save() {
     setPending(true);
@@ -66,7 +92,11 @@ export function WhatsAppOnboardingForm({
           app_secret: form.app_secret || undefined,
           token_expires_at: form.token_expires_at
             ? new Date(form.token_expires_at).toISOString()
-            : null,
+            : form.access_token
+              ? undefined
+              : form.token_expires_at === ""
+                ? null
+                : undefined,
         }),
       });
       const data = await res.json();
@@ -152,9 +182,7 @@ export function WhatsAppOnboardingForm({
 
   async function startEmbeddedSignup() {
     if (!embeddedSignupAvailable || !metaAppId || !embeddedConfigId) {
-      setMessage(
-        "Embedded Signup is not configured (META_APP_ID / WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID).",
-      );
+      setMessage("Embedded Signup is not available for this workspace yet.");
       return;
     }
     setPending(true);
@@ -222,9 +250,14 @@ export function WhatsAppOnboardingForm({
     }
   }
 
-  const field = (key: keyof typeof form, label: string, type = "text", hint?: string) => (
+  const field = (
+    key: keyof typeof form,
+    label: string,
+    type = "text",
+    hint?: string,
+  ) => (
     <label className="block space-y-1 text-sm">
-      <span>{label}</span>
+      <span className="font-medium text-[var(--foreground)]">{label}</span>
       <input
         type={type}
         value={form[key]}
@@ -232,32 +265,92 @@ export function WhatsAppOnboardingForm({
         className="w-full rounded-md border border-[var(--border)] bg-card px-3 py-2"
         autoComplete="off"
       />
-      {hint && <span className="text-xs text-[var(--muted-foreground)]">{hint}</span>}
+      {hint ? <span className="text-xs text-[var(--muted-foreground)]">{hint}</span> : null}
     </label>
   );
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
+      <div className="rounded-lg border border-[var(--border)] bg-[var(--muted)]/40 px-3 py-3 text-xs text-[var(--muted-foreground)]">
+        <p className="font-medium text-[var(--foreground)]">Per-dealer configuration</p>
+        <p className="mt-1">
+          Access token, App secret, verify token, Phone number ID, and WABA ID are stored encrypted
+          for this dealer only. Paste a new Meta token here when it expires — it applies immediately
+          with no server redeploy. Each dealer can use their own Meta app.
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <code className="rounded bg-[var(--card)] px-2 py-1 text-[11px] text-[var(--foreground)]">
+            {webhookUrl}
+          </code>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={pending}
+            onClick={() => copyText("webhook", webhookUrl)}
+          >
+            {copied === "webhook" ? "Copied" : "Copy webhook URL"}
+          </Button>
+        </div>
+        <p className="mt-2">
+          In Meta → WhatsApp → Configuration, set Callback URL to the webhook above, use this
+          dealer&apos;s verify token, and subscribe to <strong>messages</strong>.
+        </p>
+      </div>
+
       <div className="grid gap-3 sm:grid-cols-2">
         {field(
           "access_token",
           "Access token",
           "password",
-          "Leave blank to keep existing encrypted token",
+          statusHints.token_hint
+            ? `Saved token ${statusHints.token_hint}. Leave blank to keep it. Temporary Meta tokens last ~24h.`
+            : "Paste from Meta API Setup. Leave blank to keep existing. Temporary tokens last ~24h.",
         )}
+        <div className="space-y-1 text-sm">
+          {field(
+            "webhook_verify_token",
+            "Webhook verify token",
+            "password",
+            statusHints.webhook_verify_token_configured
+              ? "Configured for this dealer. Leave blank to keep, or generate a new one for Meta."
+              : "Create a random token and paste the same value into Meta’s Verify token field.",
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={pending}
+            onClick={() => {
+              const token = randomVerifyToken();
+              setForm((f) => ({ ...f, webhook_verify_token: token }));
+              void copyText("verify", token);
+            }}
+          >
+            {copied === "verify" ? "Generated + copied" : "Generate verify token"}
+          </Button>
+        </div>
         {field(
-          "webhook_verify_token",
-          "Webhook verify token",
+          "app_secret",
+          "Meta App secret",
           "password",
-          "Use the platform WHATSAPP_WEBHOOK_VERIFY_TOKEN (shared Meta app callback). Leave blank to apply platform token on save.",
+          statusHints.app_secret_configured
+            ? "Configured for this dealer (used to verify inbound webhooks). Leave blank to keep."
+            : "From Meta App → Settings → Basic. Required for secure inbound webhooks for this dealer.",
         )}
-        {field("app_secret", "App secret (optional)", "password", "Platform WHATSAPP_APP_SECRET verifies webhooks")}
         {field("phone_number_id", "Business Phone Number ID")}
         {field("waba_id", "WhatsApp Business Account ID")}
         {field("display_number", "Display number")}
-        {field("token_expires_at", "Token expiry", "datetime-local")}
+        {field(
+          "token_expires_at",
+          "Token expiry",
+          "datetime-local",
+          statusHints.token_expiring_soon
+            ? "Expiring soon — paste a new access token and Save."
+            : "Optional. New tokens without a date default to ~23 hours.",
+        )}
         <label className="block space-y-1 text-sm">
-          <span>Mode</span>
+          <span className="font-medium text-[var(--foreground)]">Mode</span>
           <select
             value={form.mode}
             onChange={(e) =>

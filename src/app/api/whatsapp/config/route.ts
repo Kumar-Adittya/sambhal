@@ -162,31 +162,43 @@ export async function POST(request: Request) {
     });
   }
 
-  // Prefer platform verify token when dealer leaves field blank (shared Meta app callback).
-  const platformVerify =
-    process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN?.trim() ||
-    process.env.WHATSAPP_VERIFY_TOKEN?.trim();
-  let webhookVerifyToken =
-    body.webhook_verify_token != null ? String(body.webhook_verify_token) : undefined;
-  if (!webhookVerifyToken?.trim() && platformVerify) {
-    webhookVerifyToken = platformVerify;
+  // Per-tenant credentials only — blank fields keep existing encrypted values (no env overwrite).
+  const accessToken =
+    body.access_token != null && String(body.access_token).trim()
+      ? String(body.access_token).trim()
+      : undefined;
+  let tokenExpiresAt: string | null | undefined =
+    body.token_expires_at != null && String(body.token_expires_at).trim()
+      ? String(body.token_expires_at)
+      : body.token_expires_at === null || body.token_expires_at === ""
+        ? null
+        : undefined;
+  // Temporary Meta tokens (~24h): default expiry when dealer pastes a new token without a date.
+  if (accessToken && tokenExpiresAt === undefined) {
+    tokenExpiresAt = new Date(Date.now() + 23 * 60 * 60 * 1000).toISOString();
   }
 
   const status = await saveWaCloudConfig({
     accountId: account.id,
-    accessToken: body.access_token != null ? String(body.access_token) : undefined,
-    webhookVerifyToken,
-    appSecret: body.app_secret != null ? String(body.app_secret) : undefined,
+    accessToken,
+    webhookVerifyToken:
+      body.webhook_verify_token != null && String(body.webhook_verify_token).trim()
+        ? String(body.webhook_verify_token).trim()
+        : undefined,
+    appSecret:
+      body.app_secret != null && String(body.app_secret).trim()
+        ? String(body.app_secret).trim()
+        : undefined,
     phoneNumberId: body.phone_number_id != null ? String(body.phone_number_id) : undefined,
     wabaId: body.waba_id != null ? String(body.waba_id) : undefined,
     displayNumber: body.display_number != null ? String(body.display_number) : undefined,
-    tokenExpiresAt: body.token_expires_at != null ? String(body.token_expires_at) : null,
+    tokenExpiresAt,
     mode: body.mode === "live" ? "live" : body.mode === "demo" ? "demo" : undefined,
   });
 
   // Auto connection test after save when live credentials present
   let testResult: Awaited<ReturnType<typeof testWaConnection>> | null = null;
-  if (body.mode === "live" || body.access_token) {
+  if (body.mode === "live" || accessToken) {
     testResult = await testWaConnection(account.id);
   }
 
@@ -196,6 +208,6 @@ export async function POST(request: Request) {
     ok: true,
     whatsapp: status,
     connection_test: testResult,
-    note: "Credentials stored encrypted server-side. Use Sync templates after a successful connection test.",
+    note: "Saved for this dealer only (encrypted). Token changes apply immediately — no redeploy. Sync templates after a successful connection test.",
   });
 }

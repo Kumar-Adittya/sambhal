@@ -30,14 +30,22 @@ export default async function WhatsAppSetupPage() {
       process.env.META_APP_SECRET?.trim() &&
       process.env.WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID?.trim(),
   );
+  const origin = (
+    process.env.APP_ORIGIN?.trim() ||
+    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+    ""
+  ).replace(/\/$/, "");
+  const webhookUrl = origin
+    ? `${origin}/api/webhooks/whatsapp`
+    : "/api/webhooks/whatsapp";
 
   return (
     <div className="space-y-6 animate-rise">
       <div>
         <h1 className="font-display text-3xl text-[var(--foreground)]">WhatsApp Business</h1>
         <p className="text-[var(--muted-foreground)]">
-          Meta Cloud API onboarding. Credentials stay encrypted server-side. Connected only after a
-          successful Graph API test.
+          Configure this dealer&apos;s Meta Cloud API credentials in the UI. Values are encrypted per
+          tenant — rotating an access token does not require a redeploy.
         </p>
       </div>
 
@@ -72,12 +80,22 @@ export default async function WhatsAppSetupPage() {
               Webhook verify token:{" "}
               {status.webhook_verify_token_configured ? "configured" : "missing"}
             </p>
+            <p>
+              App secret:{" "}
+              {status.app_secret_configured ? "configured" : "missing"}
+            </p>
+            <p className="pt-1 text-xs text-[var(--muted-foreground)]">
+              Inbox:{" "}
+              <Link href="/portal/inbox" className="text-[var(--primary)] underline">
+                open conversations
+              </Link>
+            </p>
           </CardContent>
         </Card>
 
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle>Secure onboarding</CardTitle>
+            <CardTitle>Dealer credentials</CardTitle>
           </CardHeader>
           <CardContent>
             <WhatsAppOnboardingForm
@@ -90,19 +108,17 @@ export default async function WhatsAppSetupPage() {
                 templates_synced_at: templatesSyncedAt,
                 last_wa_error: errRow?.last_wa_error ?? null,
               }}
+              webhookUrl={webhookUrl}
+              statusHints={{
+                token_hint: status.token_hint,
+                webhook_verify_token_configured: status.webhook_verify_token_configured,
+                app_secret_configured: status.app_secret_configured,
+                token_expiring_soon: status.token_expiring_soon,
+              }}
               embeddedSignupAvailable={embeddedSignupAvailable}
               metaAppId={process.env.META_APP_ID?.trim() || ""}
               embeddedConfigId={process.env.WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID?.trim() || ""}
             />
-            <p className="mt-4 text-xs text-[var(--muted-foreground)]">
-              Webhook URL: <code>/api/webhooks/whatsapp</code> · Use platform{" "}
-              <code>WHATSAPP_WEBHOOK_VERIFY_TOKEN</code> in Meta Developer Console. Subscribe to
-              messages and message status. See{" "}
-              <Link href="/portal/inbox" className="text-[var(--primary)] underline">
-                inbox
-              </Link>
-              .
-            </p>
           </CardContent>
         </Card>
       </div>

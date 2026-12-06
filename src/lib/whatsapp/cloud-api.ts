@@ -76,8 +76,91 @@ export async function getWaCredentialPublicStatus(accountId: string) {
     last_connection_test_at: wa?.last_connection_test_at ?? null,
     last_connection_test_ok: wa?.last_connection_test_ok ?? null,
     webhook_verify_token_configured: Boolean(cred?.webhook_verify_token_encrypted),
+    webhook_verify_token_hint: wa?.webhook_verify_token_hint ?? null,
+    app_secret_configured: Boolean(cred?.app_secret_encrypted),
     secrets: null as null,
   };
+}
+
+/** True when platform env or any tenant has an app secret for webhook HMAC. */
+export async function hasWhatsAppWebhookAppSecretConfigured(): Promise<boolean> {
+  if (process.env.WHATSAPP_APP_SECRET?.trim()) return true;
+  await ensureSeeded();
+  const row = await sqlOne<{ ok: boolean }>(
+    `select true as ok from wa_credentials where app_secret_encrypted is not null limit 1`,
+  );
+  return Boolean(row?.ok);
+}
+
+/**
+ * Multi-tenant Meta signature check: prefer the tenant matching phone_number_id / WABA,
+ * then platform WHATSAPP_APP_SECRET, then other tenant secrets.
+ * Dealers configure App Secret in UI — no redeploy required per tenant.
+ */
+export async function verifyWhatsAppWebhookSignatureMultiTenant(
+  rawBody: string,
+  signatureHeader: string | null,
+): Promise<boolean> {
+  const { verifyMetaWebhookSignature } = await import(
+    "@/lib/communications/meta-signature"
+  );
+  const tried = new Set<string>();
+  const trySecret = (secret: string | null | undefined) => {
+    const s = secret?.trim();
+    if (!s || tried.has(s)) return false;
+    tried.add(s);
+    return verifyMetaWebhookSignature(rawBody, signatureHeader, s);
+  };
+
+  let phoneNumberId: string | undefined;
+  let wabaId: string | undefined;
+  try {
+    const parsed = JSON.parse(rawBody) as {
+      entry?: { id?: string; changes?: { value?: { metadata?: { phone_number_id?: string } } }[] }[];
+    };
+    phoneNumberId = parsed.entry?.[0]?.changes?.[0]?.value?.metadata?.phone_number_id;
+    wabaId = parsed.entry?.[0]?.id;
+  } catch {
+    /* still try platform / scan */
+  }
+
+  if (phoneNumberId) {
+    const byPhone = await sqlOne<{ account_id: string }>(
+      `select account_id from account_wa where phone_number_id=$1
+       union
+       select account_id from wa_credentials where phone_number_id=$1
+       limit 1`,
+      [phoneNumberId],
+    );
+    if (byPhone) {
+      const creds = await getWaCredentialsServerOnly(byPhone.account_id);
+      if (trySecret(creds?.app_secret)) return true;
+    }
+  }
+  if (wabaId) {
+    const byWaba = await sqlOne<{ account_id: string }>(
+      `select account_id from account_wa where waba_id=$1
+       union
+       select account_id from wa_credentials where waba_id=$1
+       limit 1`,
+      [wabaId],
+    );
+    if (byWaba) {
+      const creds = await getWaCredentialsServerOnly(byWaba.account_id);
+      if (trySecret(creds?.app_secret)) return true;
+    }
+  }
+
+  if (trySecret(process.env.WHATSAPP_APP_SECRET)) return true;
+
+  const tenants = await sql<{ account_id: string }>(
+    `select account_id from wa_credentials where app_secret_encrypted is not null`,
+  );
+  for (const row of tenants) {
+    const creds = await getWaCredentialsServerOnly(row.account_id);
+    if (trySecret(creds?.app_secret)) return true;
+  }
+  return false;
 }
 
 function decryptField(blob: string | null | undefined): string | null {

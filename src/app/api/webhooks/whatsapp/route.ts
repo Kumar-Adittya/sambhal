@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import {
   getWaCredentialsServerOnly,
+  hasWhatsAppWebhookAppSecretConfigured,
   normalizeWaId,
   shouldForceWhatsAppDemo,
   verifyMetaWebhookChallenge,
+  verifyWhatsAppWebhookSignatureMultiTenant,
 } from "@/lib/whatsapp/cloud-api";
 import { applyProviderEvent } from "@/lib/communications/events";
-import { verifyMetaWebhookSignature } from "@/lib/communications/meta-signature";
 import { maybeAutoBotReply, upsertLeadFromWhatsApp } from "@/lib/whatsapp/inbound";
 import { logInfo, logWarn } from "@/lib/observability/logger";
 
@@ -193,20 +194,20 @@ async function applyMonotonicInboxStatus(
 export async function POST(request: Request) {
   await ensureSeeded();
   const raw = await request.text();
-  const appSecret = process.env.WHATSAPP_APP_SECRET?.trim();
   const requireSignature =
     process.env.NODE_ENV === "production" ||
     process.env.VERCEL_ENV === "production" ||
     process.env.COMMUNICATIONS_PROVIDER_MODE === "live" ||
     process.env.WHATSAPP_REQUIRE_SIGNATURE === "1";
-  if (requireSignature && !appSecret) {
+  const hasSecret = await hasWhatsAppWebhookAppSecretConfigured();
+  if (requireSignature && !hasSecret) {
+    logWarn("wa.webhook_secret_missing", {});
     return NextResponse.json({ error: "webhook_secret_not_configured" }, { status: 401 });
   }
-  if (appSecret) {
-    const valid = verifyMetaWebhookSignature(
+  if (hasSecret) {
+    const valid = await verifyWhatsAppWebhookSignatureMultiTenant(
       raw,
       request.headers.get("x-hub-signature-256"),
-      appSecret,
     );
     if (!valid) {
       logWarn("wa.webhook_invalid_signature", {
@@ -215,9 +216,6 @@ export async function POST(request: Request) {
       });
       return NextResponse.json({ error: "invalid_signature" }, { status: 401 });
     }
-  } else if (process.env.WHATSAPP_REQUIRE_SIGNATURE === "1") {
-    logWarn("wa.webhook_secret_missing", {});
-    return NextResponse.json({ error: "webhook_secret_not_configured" }, { status: 401 });
   }
   let body: WaWebhookPayload;
   try {
