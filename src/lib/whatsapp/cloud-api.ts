@@ -1,9 +1,10 @@
-import { ensureSeeded, sql, sqlOne } from "@/lib/db";
+import { ensureSeeded, sql, sqlOne, withTransaction } from "@/lib/db";
 import {
   decryptPortalCredentials,
   encryptPortalCredentials,
 } from "@/lib/integrations/portals/crypto";
 import { safeLogMeta } from "@/lib/integrations/portals/pii";
+import { logWarn } from "@/lib/observability/logger";
 
 export type WaSendResult =
   | {
@@ -315,104 +316,174 @@ export async function saveWaCloudConfig(input: {
     ? encryptPortalCredentials({ value: appSecret })
     : null;
 
-  await sql(
-    `insert into wa_credentials
-      (account_id, access_token_encrypted, token_hint, webhook_verify_token_encrypted,
-       app_secret_encrypted, phone_number_id, waba_id, updated_at)
-     values ($1,$2,$3,$4,$5,$6,$7,now())
-     on conflict (account_id) do update set
-       access_token_encrypted = excluded.access_token_encrypted,
-       token_hint = excluded.token_hint,
-       webhook_verify_token_encrypted = excluded.webhook_verify_token_encrypted,
-       app_secret_encrypted = excluded.app_secret_encrypted,
-       phone_number_id = excluded.phone_number_id,
-       waba_id = excluded.waba_id,
-       updated_at = now()`,
-    [
-      input.accountId,
-      accessEnc,
-      hint,
-      verifyEnc,
-      appSecretEnc,
-      phoneId || null,
-      waba || null,
-    ],
-  );
+  const { dualWriteDefaultConnection, reconcileDefaultConnectionFromLegacy } =
+    await import("@/lib/whatsapp/multi-connection");
 
-  await sql(
-    `insert into account_wa
-      (account_id, phone_number_id, waba_id, display_number, connection_status, mode,
-       webhook_verify_token_hint, token_expires_at, updated_at)
-     values ($1,$2,$3,$4,'pending',$5,$6,$7::timestamptz,now())
-     on conflict (account_id) do update set
-       phone_number_id = coalesce(excluded.phone_number_id, account_wa.phone_number_id),
-       waba_id = coalesce(excluded.waba_id, account_wa.waba_id),
-       display_number = coalesce(excluded.display_number, account_wa.display_number),
-       mode = excluded.mode,
-       webhook_verify_token_hint = excluded.webhook_verify_token_hint,
-       token_expires_at = coalesce(excluded.token_expires_at, account_wa.token_expires_at),
-       updated_at = now()`,
-    [
-      input.accountId,
-      phoneId || null,
-      waba || null,
-      input.displayNumber ?? null,
-      input.mode || "live",
-      verify ? "configured" : null,
-      input.tokenExpiresAt ?? null,
-    ],
-  );
-
-  // Reauth clears only when the tenant supplies a new access token (reauthorization flow).
-  if (input.accessToken?.trim()) {
-    await sql(
-      `update account_wa set reauth_required_at = null, updated_at = now()
-       where account_id = $1`,
-      [input.accountId],
-    );
-  }
-
-  // Phase 4 dual-write: keep multi-connection tables in sync (readers still legacy).
   try {
-    const { dualWriteDefaultConnection } = await import(
-      "@/lib/whatsapp/multi-connection"
-    );
-    await dualWriteDefaultConnection({
-      accountId: input.accountId,
-      wabaId: waba || null,
-      phoneNumberId: phoneId || null,
-      displayNumber: input.displayNumber ?? null,
-      mode: input.mode || "live",
-      connectionStatus: "pending",
-      tokenExpiresAt: input.tokenExpiresAt ?? null,
-      accessTokenEncrypted: accessEnc,
-      tokenHint: hint,
-      webhookVerifyTokenEncrypted: verifyEnc,
-      appSecretEncrypted: appSecretEnc,
-      writeCredentials: true,
-      clearReauth: Boolean(input.accessToken?.trim()),
-      auditAction: "credentials.save",
-    });
-  } catch {
-    /* dual-write must not break legacy save */
-  }
+    await withTransaction(async (tx) => {
+      await tx.sql(
+        `insert into wa_credentials
+          (account_id, access_token_encrypted, token_hint, webhook_verify_token_encrypted,
+           app_secret_encrypted, phone_number_id, waba_id, updated_at)
+         values ($1,$2,$3,$4,$5,$6,$7,now())
+         on conflict (account_id) do update set
+           access_token_encrypted = excluded.access_token_encrypted,
+           token_hint = excluded.token_hint,
+           webhook_verify_token_encrypted = excluded.webhook_verify_token_encrypted,
+           app_secret_encrypted = excluded.app_secret_encrypted,
+           phone_number_id = excluded.phone_number_id,
+           waba_id = excluded.waba_id,
+           updated_at = now()`,
+        [
+          input.accountId,
+          accessEnc,
+          hint,
+          verifyEnc,
+          appSecretEnc,
+          phoneId || null,
+          waba || null,
+        ],
+      );
 
-  await sql(
-    `insert into portal_audit_logs (account_id, action, entity_type, entity_id, detail)
-     values ($1,'whatsapp.credentials.save','account_wa',$2,$3::jsonb)`,
-    [
-      input.accountId,
-      input.accountId,
-      JSON.stringify(
-        safeLogMeta({
-          phone_number_id: phoneId || null,
-          waba_id: waba || null,
-          has_token: Boolean(access),
+      await tx.sql(
+        `insert into account_wa
+          (account_id, phone_number_id, waba_id, display_number, connection_status, mode,
+           webhook_verify_token_hint, token_expires_at, updated_at)
+         values ($1,$2,$3,$4,'pending',$5,$6,$7::timestamptz,now())
+         on conflict (account_id) do update set
+           phone_number_id = coalesce(excluded.phone_number_id, account_wa.phone_number_id),
+           waba_id = coalesce(excluded.waba_id, account_wa.waba_id),
+           display_number = coalesce(excluded.display_number, account_wa.display_number),
+           mode = excluded.mode,
+           webhook_verify_token_hint = excluded.webhook_verify_token_hint,
+           token_expires_at = coalesce(excluded.token_expires_at, account_wa.token_expires_at),
+           updated_at = now()`,
+        [
+          input.accountId,
+          phoneId || null,
+          waba || null,
+          input.displayNumber ?? null,
+          input.mode || "live",
+          verify ? "configured" : null,
+          input.tokenExpiresAt ?? null,
+        ],
+      );
+
+      // Reauth clears only when the tenant supplies a new access token.
+      if (input.accessToken?.trim()) {
+        await tx.sql(
+          `update account_wa set reauth_required_at = null, updated_at = now()
+           where account_id = $1`,
+          [input.accountId],
+        );
+      }
+
+      // Phase 4.1: dual-write in same transaction; omit connectionStatus to preserve it.
+      await dualWriteDefaultConnection(
+        {
+          accountId: input.accountId,
+          wabaId: waba || null,
+          phoneNumberId: phoneId || null,
+          displayNumber: input.displayNumber ?? null,
           mode: input.mode || "live",
-        }),
-      ),
-    ],
-  );
+          tokenExpiresAt: input.tokenExpiresAt ?? null,
+          accessTokenEncrypted: accessEnc,
+          tokenHint: hint,
+          webhookVerifyTokenEncrypted: verifyEnc,
+          appSecretEncrypted: appSecretEnc,
+          writeCredentials: true,
+          clearReauth: Boolean(input.accessToken?.trim()),
+          auditAction: "credentials.save",
+        },
+        tx,
+      );
+
+      await tx.sql(
+        `insert into portal_audit_logs (account_id, action, entity_type, entity_id, detail)
+         values ($1,'whatsapp.credentials.save','account_wa',$2,$3::jsonb)`,
+        [
+          input.accountId,
+          input.accountId,
+          JSON.stringify(
+            safeLogMeta({
+              phone_number_id: phoneId || null,
+              waba_id: waba || null,
+              has_token: Boolean(access),
+              mode: input.mode || "live",
+            }),
+          ),
+        ],
+      );
+    });
+  } catch (e) {
+    logWarn("wa.credentials.save_tx_failed", {
+      account_id: input.accountId,
+      error: e instanceof Error ? e.message : "save_tx_failed",
+    });
+    // Reconciliation retry: legacy-first then dual-write (best-effort).
+    try {
+      await sql(
+        `insert into wa_credentials
+          (account_id, access_token_encrypted, token_hint, webhook_verify_token_encrypted,
+           app_secret_encrypted, phone_number_id, waba_id, updated_at)
+         values ($1,$2,$3,$4,$5,$6,$7,now())
+         on conflict (account_id) do update set
+           access_token_encrypted = excluded.access_token_encrypted,
+           token_hint = excluded.token_hint,
+           webhook_verify_token_encrypted = excluded.webhook_verify_token_encrypted,
+           app_secret_encrypted = excluded.app_secret_encrypted,
+           phone_number_id = excluded.phone_number_id,
+           waba_id = excluded.waba_id,
+           updated_at = now()`,
+        [
+          input.accountId,
+          accessEnc,
+          hint,
+          verifyEnc,
+          appSecretEnc,
+          phoneId || null,
+          waba || null,
+        ],
+      );
+      await sql(
+        `insert into account_wa
+          (account_id, phone_number_id, waba_id, display_number, connection_status, mode,
+           webhook_verify_token_hint, token_expires_at, updated_at)
+         values ($1,$2,$3,$4,'pending',$5,$6,$7::timestamptz,now())
+         on conflict (account_id) do update set
+           phone_number_id = coalesce(excluded.phone_number_id, account_wa.phone_number_id),
+           waba_id = coalesce(excluded.waba_id, account_wa.waba_id),
+           display_number = coalesce(excluded.display_number, account_wa.display_number),
+           mode = excluded.mode,
+           webhook_verify_token_hint = excluded.webhook_verify_token_hint,
+           token_expires_at = coalesce(excluded.token_expires_at, account_wa.token_expires_at),
+           updated_at = now()`,
+        [
+          input.accountId,
+          phoneId || null,
+          waba || null,
+          input.displayNumber ?? null,
+          input.mode || "live",
+          verify ? "configured" : null,
+          input.tokenExpiresAt ?? null,
+        ],
+      );
+      if (input.accessToken?.trim()) {
+        await sql(
+          `update account_wa set reauth_required_at = null, updated_at = now()
+           where account_id = $1`,
+          [input.accountId],
+        );
+      }
+      await reconcileDefaultConnectionFromLegacy(input.accountId);
+    } catch (retryErr) {
+      logWarn("wa.credentials.save_reconcile_failed", {
+        account_id: input.accountId,
+        error: retryErr instanceof Error ? retryErr.message : "reconcile_failed",
+      });
+      throw retryErr;
+    }
+  }
 
   return getWaCredentialPublicStatus(input.accountId);
 }

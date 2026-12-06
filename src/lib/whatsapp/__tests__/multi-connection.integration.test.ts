@@ -10,6 +10,7 @@ import {
 } from "@/lib/whatsapp/cloud-api";
 import { adminTenantConnectionAction } from "@/lib/whatsapp/platform-meta";
 import {
+  ensureWaMultiConnectionBackfill,
   getDefaultWaConnectionId,
   multiConnectionSchemaReady,
 } from "@/lib/whatsapp/multi-connection";
@@ -266,5 +267,117 @@ describe("whatsapp multi-connection schema (phase 4)", () => {
         [accountId],
       );
     });
+  });
+
+  it("preserves connection status across routine credential updates", async () => {
+    await saveWaCloudConfig({
+      accountId,
+      accessToken: "p41_status_token",
+      phoneNumberId: "pnid_p41_status",
+      wabaId: "waba_p41_status",
+      mode: "live",
+    });
+    const connId = await getDefaultWaConnectionId(accountId);
+    assert.ok(connId);
+    await sql(
+      `update wa_connections set connection_status='connected', updated_at=now()
+       where id=$1`,
+      [connId],
+    );
+    await sql(
+      `update account_wa set connection_status='connected', updated_at=now()
+       where account_id=$1`,
+      [accountId],
+    );
+    await sql(
+      `update wa_phone_numbers set status='active', updated_at=now()
+       where connection_id=$1 and is_default=true`,
+      [connId],
+    );
+
+    await saveWaCloudConfig({
+      accountId,
+      webhookVerifyToken: "p41_verify_only",
+      mode: "live",
+    });
+
+    const conn = await sqlOne<{ connection_status: string }>(
+      `select connection_status from wa_connections where id=$1`,
+      [connId],
+    );
+    assert.equal(conn?.connection_status, "connected");
+
+    const phone = await sqlOne<{ status: string }>(
+      `select status from wa_phone_numbers where connection_id=$1 and is_default=true`,
+      [connId],
+    );
+    assert.equal(phone?.status, "active");
+
+    const legacy = await sqlOne<{ connection_status: string }>(
+      `select connection_status from account_wa where account_id=$1`,
+      [accountId],
+    );
+    assert.equal(legacy?.connection_status, "connected");
+  });
+
+  it("rejects oauth connection_id from another tenant", async () => {
+    const otherConn = await getDefaultWaConnectionId(otherAccountId);
+    assert.ok(otherConn);
+    const state = `oauth_cross_${Date.now()}`;
+    await assert.rejects(async () => {
+      await sql(
+        `insert into whatsapp_oauth_states (state, account_id, connection_id, expires_at)
+         values ($1,$2,$3,now() + interval '10 minutes')`,
+        [state, accountId, otherConn],
+      );
+    });
+  });
+
+  it("repairs orphan phone/credential rows via ensureWaMultiConnectionBackfill", async () => {
+    // Simulate partial failure: wipe multi tables for otherAccount, keep legacy.
+    await sql(`delete from wa_phone_numbers where account_id=$1`, [otherAccountId]);
+    await sql(`delete from wa_connection_credentials where account_id=$1`, [
+      otherAccountId,
+    ]);
+    await sql(`delete from wa_connections where account_id=$1`, [otherAccountId]);
+
+    await sql(
+      `insert into wa_credentials
+         (account_id, access_token_encrypted, token_hint, phone_number_id, waba_id, updated_at)
+       values ($1,'enc_orphan_token','****orph','pnid_orphan_repair','waba_orphan',now())
+       on conflict (account_id) do update set
+         access_token_encrypted=excluded.access_token_encrypted,
+         token_hint=excluded.token_hint,
+         phone_number_id=excluded.phone_number_id,
+         waba_id=excluded.waba_id,
+         updated_at=now()`,
+      [otherAccountId],
+    );
+    await sql(
+      `insert into account_wa (account_id, phone_number_id, waba_id, connection_status, mode, updated_at)
+       values ($1,'pnid_orphan_repair','waba_orphan','pending','live',now())
+       on conflict (account_id) do update set
+         phone_number_id=excluded.phone_number_id,
+         waba_id=excluded.waba_id,
+         mode=excluded.mode,
+         updated_at=now()`,
+      [otherAccountId],
+    );
+
+    const result = await ensureWaMultiConnectionBackfill(otherAccountId);
+    assert.equal(result.ok, true);
+
+    const connId = await getDefaultWaConnectionId(otherAccountId);
+    assert.ok(connId);
+    const phone = await sqlOne<{ phone_number_id: string }>(
+      `select phone_number_id from wa_phone_numbers where connection_id=$1`,
+      [connId],
+    );
+    assert.equal(phone?.phone_number_id, "pnid_orphan_repair");
+    const cred = await sqlOne<{ access_token_encrypted: string | null }>(
+      `select access_token_encrypted from wa_connection_credentials where connection_id=$1`,
+      [connId],
+    );
+    assert.equal(cred?.access_token_encrypted, "enc_orphan_token");
   });
 });

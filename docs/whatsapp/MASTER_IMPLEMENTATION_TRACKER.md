@@ -120,6 +120,7 @@
 | 2026-12-06 | Phase 3 Embedded Signup **security** authorized and implemented (P3-S1–S7). Phase 4–14 still NOT AUTHORIZED. Push/deploy still NOT AUTHORIZED. |
 | 2026-12-06 | Phase 3 follow-up maintenance: close review M1/M2 + L1–L3 (discovery error propagation, account rate buckets, Graph display preference, asset_ambiguous, negative tests). No schema change. Phase 4 still NOT AUTHORIZED. Push/deploy still NOT AUTHORIZED. |
 | 2026-12-06 | Phase 4 Multi-Connection DB authorized and implemented (additive schema + backfill + dual-write). Readers remain legacy until Phase 5. Phase 5–14 NOT AUTHORIZED. Push/deploy NOT AUTHORIZED. |
+| 2026-12-06 | Phase 4.1 consistency hardening: transactional dual-write, status preservation, tenant-bound OAuth FK, orphan backfill repair, recovery docs, structured logging. Phase 5–14 NOT AUTHORIZED. Push/deploy NOT AUTHORIZED. |
 
 ---
 
@@ -220,7 +221,7 @@ Before any environment that runs Phase 1 hardening code against Postgres:
 **Push:** NOT AUTHORIZED (commits remain local)  
 **Deployment:** NOT PERFORMED  
 **Phase 2:** CLOSED · **Phase 3:** implemented · **Phase 4:** implemented (local; awaiting ACCEPT) · **Phase 5–14:** NOT AUTHORIZED  
-**Migration note:** apply `migrations/032_wa_multi_connection.sql` (Prisma mirror `20261206210000_wa_multi_connection`) before relying on multi-connection tables in Postgres.
+**Migration note:** apply `migrations/032_wa_multi_connection.sql` + `033_wa_multi_connection_hardening.sql` (Prisma mirrors `20261206210000_*` / `20261206220000_*`) before relying on multi-connection tables in Postgres.
 
 ---
 
@@ -252,39 +253,68 @@ Before any environment that runs Phase 1 hardening code against Postgres:
 **Phase 1 status:** CLOSED (ACCEPT on `896ad48` / `2bc3b76`).  
 **Phase 2 status:** CLOSED (ACCEPT on `510bd1e` / `ea3cd09`).  
 **Phase 3 status:** IMPLEMENTED (local on `8f66199` + follow-up `7112ddc`) — ES security + review findings closed.  
-**Phase 4 status:** IMPLEMENTED (local on `9a96f00`) — additive multi-connection schema + backfill + dual-write; readers still legacy; awaiting ACCEPT.  
+**Phase 4 status:** IMPLEMENTED (local on `9a96f00`) + **4.1 hardening**.  
 **Agent stop:** Phase 5–14 NOT AUTHORIZED · Push NOT AUTHORIZED · Deployment NOT PERFORMED.
 
 ---
 
 ## Phase 4 — Multi-connection DB (complete)
 
-**Status:** Implemented / awaiting ACCEPT review.  
+**Status:** Implemented + 4.1 consistency hardening.  
 **Goal:** Represent `tenant → connection → phones + credentials` without interrupting legacy 1:1 readers.
 
 | Deliverable | Status |
 |-------------|--------|
 | `wa_connections` / `wa_phone_numbers` / `wa_connection_credentials` | Done — `migrations/032_wa_multi_connection.sql` |
 | Audit + webhook event ledger skeletons | Done — `wa_connection_audit_events`, `wa_webhook_events` |
-| OAuth state `connection_id` nullable | Done |
-| Idempotent backfill from `account_wa` / `wa_credentials` | Done (in migration) |
-| Dual-write from `saveWaCloudConfig` + admin actions | Done — `multi-connection.ts` |
+| OAuth state `connection_id` nullable | Done; **4.1** tenant-bound composite FK (`033`) |
+| Idempotent backfill from `account_wa` / `wa_credentials` | Done; **4.1** orphan phone/cred repair |
+| Dual-write from `saveWaCloudConfig` + admin actions | Done; **4.1** transactional + status-preserving |
 | Legacy UNIQUE(account_id) retained | Done — not dropped |
 | Readers / webhook / send unchanged | Done — Phase 5 owns cutover |
 | Multi-add UI | Deferred (still disabled) |
 
-### Test evidence (Phase 4)
+### Phase 4.1 hardening
+
+| Finding | Fix |
+|---------|-----|
+| M1 non-transactional dual-write | `withTransaction` around legacy + dual-write; reconcile retry + `logWarn` |
+| M2 status clobber on save | Routine saves omit `connectionStatus` (preserve existing) |
+| M3 oauth cross-tenant `connection_id` | Composite FK `(connection_id, account_id)` in `033` |
+| M4 webhook ledger | **Deferred to Phase 9** — table is skeleton only (no unique dedup, not wired) |
+| M5 missing recovery docs | See §Recovery below |
+| L1/L2 orphan backfill | `033` + `ensureWaMultiConnectionBackfill` repairs phones/creds |
+
+### Recovery / rollback / backfill procedures
+
+**Apply (Postgres):**
+1. `migrations/032_wa_multi_connection.sql` (or Prisma `20261206210000_wa_multi_connection`)
+2. `migrations/033_wa_multi_connection_hardening.sql` (or Prisma `20261206220000_wa_multi_connection_hardening`)
+
+**Source of truth until Phase 5:** legacy `account_wa` + `wa_credentials` for all readers (webhook, send, inbox).
+
+**Repair drift:** call `ensureWaMultiConnectionBackfill(accountId?)` and/or `reconcileDefaultConnectionFromLegacy(accountId)` — idempotent; safe after partial failure.
+
+**Rollback (additive only):** drop new objects in FK order if abandoning multi-connection before Phase 5 cutover:
+1. Clear `whatsapp_oauth_states.connection_id` / drop composite FK
+2. `wa_webhook_events`, `wa_connection_audit_events`
+3. `wa_connection_credentials`, `wa_phone_numbers`, `wa_connections`
+4. Legacy tables remain intact — no data loss for live traffic
+
+**Webhook ledger limitation (M4 / Phase 9):** `wa_webhook_events` exists for future durable ingest but has **no UNIQUE dedup**, **no webhook route writes**, and **must not** be treated as an event source of truth yet.
+
+### Test evidence (Phase 4 / 4.1)
 
 | Command | Exit | Summary |
 |---------|------|---------|
 | `npx tsc --noEmit` | 0 | PASS |
 | `npm run lint` | 0 | PASS |
-| `npm run test:whatsapp` | 0 | **82 pass / 0 fail / 82** (includes 7 new multi-connection tests) |
+| `npm run test:whatsapp` | 0 | **85 pass / 0 fail / 85** (Phase 4 + 4.1 status/oauth/orphan tests) |
 
 ### Authorization gate (post-implement)
 
 ```
-Phase 4 implementation: COMPLETE (local) — awaiting ACCEPT
+Phase 4 / 4.1: COMPLETE (local) — awaiting ACCEPT
 Push: NOT AUTHORIZED
 Deployment: NOT PERFORMED
 Phase 5–14: NOT AUTHORIZED

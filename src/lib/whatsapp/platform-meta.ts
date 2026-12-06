@@ -12,12 +12,13 @@
  * Schema source of truth: migrations/030_wa_platform_meta_admin.sql (+ 031 suspension).
  * Runtime paths never execute schema DDL (tables come from migrations only).
  */
-import { ensureSeeded, sql, sqlOne } from "@/lib/db";
+import { ensureSeeded, sql, sqlOne, withTransaction } from "@/lib/db";
 import {
   decryptPortalCredentials,
   encryptPortalCredentials,
 } from "@/lib/integrations/portals/crypto";
 import { sanitizeWaDiagnostic } from "@/lib/whatsapp/sanitize-diagnostics";
+import { logWarn } from "@/lib/observability/logger";
 
 export type OpsBusinessVerification =
   | "BUSINESS_VERIFICATION_PENDING"
@@ -625,17 +626,139 @@ export async function adminTenantConnectionAction(input: {
     "@/lib/whatsapp/multi-connection"
   );
 
-  if (input.action === "request_reauth") {
-    await sql(
-      `update account_wa set reauth_required_at = now(), updated_at = now()
-       where account_id = $1`,
-      [input.accountId],
-    );
-    await dualWriteAdminConnectionAction({
-      accountId: input.accountId,
-      action: "request_reauth",
-      actorUserId: input.actorUserId,
+  try {
+    await withTransaction(async (tx) => {
+      if (input.action === "request_reauth") {
+        await tx.sql(
+          `update account_wa set reauth_required_at = now(), updated_at = now()
+           where account_id = $1`,
+          [input.accountId],
+        );
+        await dualWriteAdminConnectionAction(
+          {
+            accountId: input.accountId,
+            action: "request_reauth",
+            actorUserId: input.actorUserId,
+          },
+          tx,
+        );
+        return;
+      }
+
+      if (input.action === "suspend") {
+        await tx.sql(
+          `update account_wa set
+             suspended_by_admin = true,
+             suspended_at = now(),
+             suspended_by = $2,
+             connection_status = 'error',
+             last_wa_error = 'suspended_by_admin',
+             updated_at = now()
+           where account_id = $1`,
+          [input.accountId, input.actorUserId ?? null],
+        );
+        await dualWriteAdminConnectionAction(
+          {
+            accountId: input.accountId,
+            action: "suspend",
+            actorUserId: input.actorUserId,
+          },
+          tx,
+        );
+        return;
+      }
+
+      if (input.action === "unsuspend") {
+        await tx.sql(
+          `update account_wa set
+             suspended_by_admin = false,
+             suspended_at = null,
+             suspended_by = null,
+             last_wa_error = case
+               when last_wa_error = 'suspended_by_admin' then null
+               else last_wa_error
+             end,
+             updated_at = now()
+           where account_id = $1`,
+          [input.accountId],
+        );
+        await dualWriteAdminConnectionAction(
+          {
+            accountId: input.accountId,
+            action: "unsuspend",
+            actorUserId: input.actorUserId,
+          },
+          tx,
+        );
+        return;
+      }
+
+      if (input.action === "disconnect") {
+        await tx.sql(
+          `update account_wa set
+             connection_status = 'disconnected',
+             last_wa_error = null,
+             updated_at = now()
+           where account_id = $1`,
+          [input.accountId],
+        );
+        await dualWriteAdminConnectionAction(
+          {
+            accountId: input.accountId,
+            action: "disconnect",
+            actorUserId: input.actorUserId,
+          },
+          tx,
+        );
+        return;
+      }
+
+      if (input.action === "disconnect_purge") {
+        await tx.sql(
+          `update account_wa set
+             connection_status = 'disconnected',
+             phone_number_id = null,
+             waba_id = null,
+             display_number = null,
+             last_wa_error = null,
+             reauth_required_at = null,
+             webhook_verify_token_hint = null,
+             updated_at = now()
+           where account_id = $1`,
+          [input.accountId],
+        );
+        await tx.sql(
+          `update wa_credentials set
+             access_token_encrypted = null,
+             token_hint = null,
+             webhook_verify_token_encrypted = null,
+             app_secret_encrypted = null,
+             phone_number_id = null,
+             waba_id = null,
+             updated_at = now()
+           where account_id = $1`,
+          [input.accountId],
+        );
+        await dualWriteAdminConnectionAction(
+          {
+            accountId: input.accountId,
+            action: "disconnect_purge",
+            actorUserId: input.actorUserId,
+          },
+          tx,
+        );
+      }
     });
+  } catch (e) {
+    logWarn("wa.platform_meta.tenant_action_tx_failed", {
+      account_id: input.accountId,
+      action: input.action,
+      error: e instanceof Error ? e.message : "tenant_action_tx_failed",
+    });
+    throw e;
+  }
+
+  if (input.action === "request_reauth") {
     await writePlatformAudit({
       actorUserId: input.actorUserId,
       action: "platform_meta.tenant_request_reauth",
@@ -647,22 +770,6 @@ export async function adminTenantConnectionAction(input: {
   }
 
   if (input.action === "suspend") {
-    await sql(
-      `update account_wa set
-         suspended_by_admin = true,
-         suspended_at = now(),
-         suspended_by = $2,
-         connection_status = 'error',
-         last_wa_error = 'suspended_by_admin',
-         updated_at = now()
-       where account_id = $1`,
-      [input.accountId, input.actorUserId ?? null],
-    );
-    await dualWriteAdminConnectionAction({
-      accountId: input.accountId,
-      action: "suspend",
-      actorUserId: input.actorUserId,
-    });
     await writePlatformAudit({
       actorUserId: input.actorUserId,
       action: "platform_meta.tenant_suspend",
@@ -674,24 +781,6 @@ export async function adminTenantConnectionAction(input: {
   }
 
   if (input.action === "unsuspend") {
-    await sql(
-      `update account_wa set
-         suspended_by_admin = false,
-         suspended_at = null,
-         suspended_by = null,
-         last_wa_error = case
-           when last_wa_error = 'suspended_by_admin' then null
-           else last_wa_error
-         end,
-         updated_at = now()
-       where account_id = $1`,
-      [input.accountId],
-    );
-    await dualWriteAdminConnectionAction({
-      accountId: input.accountId,
-      action: "unsuspend",
-      actorUserId: input.actorUserId,
-    });
     await writePlatformAudit({
       actorUserId: input.actorUserId,
       action: "platform_meta.tenant_unsuspend",
@@ -703,20 +792,6 @@ export async function adminTenantConnectionAction(input: {
   }
 
   if (input.action === "disconnect") {
-    // Soft disconnect — credentials retained; reauth flag preserved independently.
-    await sql(
-      `update account_wa set
-         connection_status = 'disconnected',
-         last_wa_error = null,
-         updated_at = now()
-       where account_id = $1`,
-      [input.accountId],
-    );
-    await dualWriteAdminConnectionAction({
-      accountId: input.accountId,
-      action: "disconnect",
-      actorUserId: input.actorUserId,
-    });
     await writePlatformAudit({
       actorUserId: input.actorUserId,
       action: "platform_meta.tenant_disconnect",
@@ -734,36 +809,6 @@ export async function adminTenantConnectionAction(input: {
   }
 
   if (input.action === "disconnect_purge") {
-    await sql(
-      `update account_wa set
-         connection_status = 'disconnected',
-         phone_number_id = null,
-         waba_id = null,
-         display_number = null,
-         last_wa_error = null,
-         reauth_required_at = null,
-         webhook_verify_token_hint = null,
-         updated_at = now()
-       where account_id = $1`,
-      [input.accountId],
-    );
-    await sql(
-      `update wa_credentials set
-         access_token_encrypted = null,
-         token_hint = null,
-         webhook_verify_token_encrypted = null,
-         app_secret_encrypted = null,
-         phone_number_id = null,
-         waba_id = null,
-         updated_at = now()
-       where account_id = $1`,
-      [input.accountId],
-    );
-    await dualWriteAdminConnectionAction({
-      accountId: input.accountId,
-      action: "disconnect_purge",
-      actorUserId: input.actorUserId,
-    });
     await writePlatformAudit({
       actorUserId: input.actorUserId,
       action: "platform_meta.tenant_disconnect_purge",
