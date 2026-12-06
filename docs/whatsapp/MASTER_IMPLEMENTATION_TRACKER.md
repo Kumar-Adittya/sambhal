@@ -254,7 +254,7 @@ Before any environment that runs Phase 1 hardening code against Postgres:
 **Phase 1 status:** CLOSED (ACCEPT on `896ad48` / `2bc3b76`).  
 **Phase 2 status:** CLOSED (ACCEPT on `510bd1e` / `ea3cd09`).  
 **Phase 3 status:** IMPLEMENTED (local on `8f66199` + follow-up `7112ddc`) — ES security + review findings closed.  
-**Phase 4 status:** IMPLEMENTED (`9a96f00`) + **4.1** (`93d60a2`) + **4.2 reliability** (pending SHA).  
+**Phase 4 status:** IMPLEMENTED (`9a96f00`) + **4.1** (`93d60a2`) + **4.2 reliability** (`51dd52f`).  
 **Agent stop:** Phase 5–14 NOT AUTHORIZED · Push NOT AUTHORIZED · Deployment NOT PERFORMED.
 
 ---
@@ -312,7 +312,7 @@ Before any environment that runs Phase 1 hardening code against Postgres:
 |---------|------|---------|
 | `npx tsc --noEmit` | 0 | PASS |
 | `npm run lint` | 0 | PASS |
-| `npm run test:whatsapp` | 0 | **85 pass / 0 fail / 85** (Phase 4 + 4.1 status/oauth/orphan tests) |
+| `npm run test:whatsapp` | 0 | **88 pass / 0 fail / 88** (Phase 4–4.2 reliability tests) |
 
 ### Authorization gate (post-implement)
 
