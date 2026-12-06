@@ -207,8 +207,15 @@ export async function POST(request: Request) {
       request.headers.get("x-hub-signature-256"),
       appSecret,
     );
-    if (!valid) return NextResponse.json({ error: "invalid_signature" }, { status: 401 });
+    if (!valid) {
+      logWarn("wa.webhook_invalid_signature", {
+        has_signature_header: Boolean(request.headers.get("x-hub-signature-256")),
+        body_bytes: raw.length,
+      });
+      return NextResponse.json({ error: "invalid_signature" }, { status: 401 });
+    }
   } else if (process.env.WHATSAPP_REQUIRE_SIGNATURE === "1") {
+    logWarn("wa.webhook_secret_missing", {});
     return NextResponse.json({ error: "webhook_secret_not_configured" }, { status: 401 });
   }
   let body: WaWebhookPayload;

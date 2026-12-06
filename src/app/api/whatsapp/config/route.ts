@@ -7,6 +7,7 @@ import {
   getWaCredentialPublicStatus,
   saveWaCloudConfig,
   sendLiveCertificationTemplate,
+  subscribeWabaWebhookApps,
   testWaConnection,
 } from "@/lib/whatsapp/cloud-api";
 
@@ -62,6 +63,12 @@ export async function POST(request: Request) {
     return NextResponse.json(result);
   }
 
+  if (body.action === "subscribe_webhooks") {
+    const result = await subscribeWabaWebhookApps(account.id);
+    revalidatePath("/portal/whatsapp");
+    return NextResponse.json(result);
+  }
+
   // Live cert path: register Cloud number if needed, send approved template, return readiness.
   if (body.action === "live_cert_send") {
     const to = String(body.to || body.to_wa_id || "").replace(/\D/g, "");
@@ -82,6 +89,7 @@ export async function POST(request: Request) {
     revalidatePath("/portal/inbox");
     return NextResponse.json({
       ok: result.ok,
+      subscribe: result.subscribe,
       register: result.register,
       send: result.send,
       to_wa_id: result.to_wa_id,

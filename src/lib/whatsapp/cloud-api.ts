@@ -446,6 +446,81 @@ export type WaTemplateComponent = {
 };
 
 /**
+ * Subscribe this Meta app to the tenant WABA so inbound message webhooks are delivered.
+ * Required even when outbound Graph sends already work.
+ */
+export async function subscribeWabaWebhookApps(accountId: string): Promise<{
+  ok: boolean;
+  message: string;
+  apps?: Array<{ id?: string; name?: string }>;
+}> {
+  await ensureSeeded();
+  const creds = await getWaCredentialsServerOnly(accountId);
+  if (!creds?.access_token || !creds.waba_id) {
+    return { ok: false, message: "missing_waba_or_token" };
+  }
+  const version = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0";
+  try {
+    const postRes = await fetch(
+      `https://graph.facebook.com/${version}/${creds.waba_id}/subscribed_apps`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${creds.access_token}` },
+        signal: AbortSignal.timeout(20_000),
+      },
+    );
+    const postJson = (await postRes.json()) as {
+      success?: boolean;
+      error?: { message?: string };
+    };
+    if (!postRes.ok) {
+      return {
+        ok: false,
+        message: postJson.error?.message || `HTTP ${postRes.status}`,
+      };
+    }
+
+    const getRes = await fetch(
+      `https://graph.facebook.com/${version}/${creds.waba_id}/subscribed_apps`,
+      {
+        headers: { Authorization: `Bearer ${creds.access_token}` },
+        signal: AbortSignal.timeout(20_000),
+      },
+    );
+    const getJson = (await getRes.json()) as {
+      data?: Array<{
+        whatsapp_business_api_data?: { id?: string; name?: string };
+        id?: string;
+        name?: string;
+      }>;
+      error?: { message?: string };
+    };
+    if (!getRes.ok) {
+      return {
+        ok: Boolean(postJson.success),
+        message:
+          getJson.error?.message ||
+          (postJson.success ? "subscribed_readback_failed" : "subscribe_failed"),
+      };
+    }
+    const apps = (getJson.data || []).map((row) => {
+      const meta = row.whatsapp_business_api_data || row;
+      return { id: meta.id, name: meta.name };
+    });
+    return {
+      ok: postJson.success !== false,
+      message: apps.length ? `subscribed_apps_${apps.length}` : "subscribed",
+      apps,
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      message: e instanceof Error ? e.message : "subscribe_failed",
+    };
+  }
+}
+
+/**
  * Register the Cloud API phone number (required before first send on some test/sandbox numbers).
  * Idempotent — Meta returns success if already registered.
  */
@@ -510,6 +585,7 @@ export async function sendLiveCertificationTemplate(input: {
   languageCode?: string;
 }): Promise<{
   ok: boolean;
+  subscribe?: Awaited<ReturnType<typeof subscribeWabaWebhookApps>>;
   register?: Awaited<ReturnType<typeof registerWhatsAppCloudNumber>>;
   send: WaSendResult;
   to_wa_id: string;
@@ -519,6 +595,7 @@ export async function sendLiveCertificationTemplate(input: {
   const normalized = input.toWaId.replace(/\D/g, "");
   const templateName = (input.templateName || "hello_world").trim() || "hello_world";
   const languageCode = (input.languageCode || "en_US").trim() || "en_US";
+  const subscribe = await subscribeWabaWebhookApps(input.accountId);
   const register = await registerWhatsAppCloudNumber(input.accountId);
   const send = await sendWhatsAppTemplate({
     accountId: input.accountId,
@@ -545,6 +622,7 @@ export async function sendLiveCertificationTemplate(input: {
     });
     return {
       ok: sendRetry.ok,
+      subscribe,
       register: registerRetry,
       send: sendRetry,
       to_wa_id: normalized,
@@ -554,6 +632,7 @@ export async function sendLiveCertificationTemplate(input: {
   }
   return {
     ok: send.ok,
+    subscribe,
     register,
     send,
     to_wa_id: normalized,
