@@ -1,6 +1,6 @@
 # Meta Live Staging Certification Report
 
-**Phase 3 (operator setup & connectivity):** this document  
+**Phase 3 commit:** `009b07d`  
 **Infrastructure readiness commits:** `88bd642` / `fcc292c`  
 **Prior audit base:** `c5399dd`  
 **Date:** 2026-12-06  
