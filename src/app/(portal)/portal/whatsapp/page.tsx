@@ -8,6 +8,7 @@ import { getWhatsAppAnalytics } from "@/lib/whatsapp/analytics";
 import { getTemplatesSyncedAt } from "@/lib/whatsapp/templates";
 import { resolveTenantWaOnboardingState } from "@/lib/whatsapp/onboarding-state";
 import { sqlOne } from "@/lib/db";
+import { formatDateTime } from "@/lib/utils";
 import { WhatsAppOnboardingForm } from "./wa-onboarding-form";
 import { WaConnectionsPanel } from "./connections-panel";
 import Link from "next/link";
@@ -90,13 +91,13 @@ export default async function WhatsAppSetupPage() {
             <p>Display: {status.display_number || "—"}</p>
             <p>Token hint: {status.token_hint || "not set"}</p>
             <p>
-              Token expiry: {status.token_expires_at || "—"}
+              Token expiry: {formatDateTime(status.token_expires_at)}
               {status.token_expiring_soon ? " (expiring soon)" : ""}
             </p>
             <p>
               Last test:{" "}
               {status.last_connection_test_at
-                ? `${status.last_connection_test_ok ? "OK" : "Failed"} · ${status.last_connection_test_at}`
+                ? `${status.last_connection_test_ok ? "OK" : "Failed"} · ${formatDateTime(status.last_connection_test_at)}`
                 : "—"}
             </p>
             <p>

@@ -105,6 +105,16 @@ function rejectLiveAdminBlock(gate: WaAdminGate): WaSendResult | null {
   };
 }
 
+/** PGlite returns Date for timestamptz; Postgres drivers may return string. */
+function timestampToIso(value: unknown): string | null {
+  if (value == null || value === "") return null;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  }
+  const d = new Date(String(value));
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 export async function getWaCredentialPublicStatus(accountId: string) {
   await ensureSeeded();
   const wa = await sqlOne<{
@@ -113,17 +123,19 @@ export async function getWaCredentialPublicStatus(accountId: string) {
     phone_number_id: string | null;
     waba_id: string | null;
     mode: string | null;
-    token_expires_at: string | null;
-    last_connection_test_at: string | null;
+    token_expires_at: string | Date | null;
+    last_connection_test_at: string | Date | null;
     last_connection_test_ok: boolean | null;
     webhook_verify_token_hint: string | null;
     suspended_by_admin: boolean | null;
-    reauth_required_at: string | null;
+    reauth_required_at: string | Date | null;
     last_wa_error: string | null;
   }>(`select * from account_wa where account_id=$1`, [accountId]);
   const cred = await loadEncryptedBlob(accountId);
   const suspended = Boolean(wa?.suspended_by_admin);
   const reauth = Boolean(wa?.reauth_required_at);
+  const tokenExpiresAt = timestampToIso(wa?.token_expires_at);
+  const lastConnectionTestAt = timestampToIso(wa?.last_connection_test_at);
   return {
     configured: Boolean(cred?.access_token_encrypted),
     token_hint: cred?.token_hint ?? null,
@@ -144,11 +156,11 @@ export async function getWaCredentialPublicStatus(accountId: string) {
         ? "Reauthorization required. Save a new access token to clear this flag."
         : null,
     mode: wa?.mode ?? "demo",
-    token_expires_at: wa?.token_expires_at ?? null,
-    token_expiring_soon: wa?.token_expires_at
-      ? new Date(wa.token_expires_at).getTime() - Date.now() < 7 * 24 * 60 * 60 * 1000
+    token_expires_at: tokenExpiresAt,
+    token_expiring_soon: tokenExpiresAt
+      ? new Date(tokenExpiresAt).getTime() - Date.now() < 7 * 24 * 60 * 60 * 1000
       : false,
-    last_connection_test_at: wa?.last_connection_test_at ?? null,
+    last_connection_test_at: lastConnectionTestAt,
     last_connection_test_ok: wa?.last_connection_test_ok ?? null,
     webhook_verify_token_configured: Boolean(cred?.webhook_verify_token_encrypted),
     webhook_verify_token_hint: wa?.webhook_verify_token_hint ?? null,

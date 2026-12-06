@@ -439,11 +439,17 @@ export async function upsertWaTemplatesFromGraphData(
 }
 
 export async function getTemplatesSyncedAt(accountId: string) {
-  const row = await sqlOne<{ templates_synced_at: string | null }>(
+  const row = await sqlOne<{ templates_synced_at: string | Date | null }>(
     `select templates_synced_at from account_wa where account_id=$1`,
     [accountId],
   );
-  return row?.templates_synced_at ?? null;
+  const value = row?.templates_synced_at;
+  if (value == null) return null;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  }
+  const d = new Date(String(value));
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
 export type CampaignWaTemplateResolution =

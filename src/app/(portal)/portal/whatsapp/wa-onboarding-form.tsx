@@ -78,7 +78,7 @@ export function WhatsAppOnboardingForm({
     display_number: initial.display_number,
     mode: initial.mode,
     token_expires_at: initial.token_expires_at
-      ? initial.token_expires_at.slice(0, 16)
+      ? String(initial.token_expires_at).slice(0, 16)
       : "",
   });
 
