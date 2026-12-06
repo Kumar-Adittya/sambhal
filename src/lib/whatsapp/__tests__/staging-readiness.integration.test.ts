@@ -195,6 +195,56 @@ describe("whatsapp staging readiness gates", () => {
     assert.ok(d.blockers.some((b) => b.includes("NEXT_PUBLIC_META_APP_SECRET")));
     delete process.env.NEXT_PUBLIC_META_APP_SECRET;
   });
+
+  it("keeps Configuration Ready, Connection Verified, Live Certified separate", async () => {
+    clearPlatformEnv();
+    setStrongPlatformEnv();
+    const { getWhatsAppAdminHealthReport, getDealerWhatsAppReadinessFlags } = await import(
+      "@/lib/whatsapp/staging-readiness"
+    );
+    const report = await getWhatsAppAdminHealthReport();
+    assert.equal(report.live_certified, false);
+    assert.equal(report.connection_verified, false);
+    assert.notEqual(report.certification_state, "LIVE_CERTIFIED");
+
+    const account = await sqlOneAccount();
+    const flags = await getDealerWhatsAppReadinessFlags(account);
+    assert.equal(flags.live_certified, false);
+    assert.equal(flags.connection_verified, false);
+    // Config alone must never imply Live Certified
+    if (flags.configuration_ready) {
+      assert.equal(flags.live_certified, false);
+    }
+  });
+
+  it("Meta probe without credentials does not fabricate success", async () => {
+    clearPlatformEnv();
+    const { probeMetaConnectivity } = await import("@/lib/whatsapp/meta-connectivity");
+    const account = await sqlOneAccount();
+    const result = await probeMetaConnectivity(account);
+    assert.equal(result.attempted, false);
+    assert.equal(result.access_token.ok, false);
+    assert.equal(result.waba.ok, false);
+    assert.equal(result.phone_number.ok, false);
+    assert.equal(result.templates.ok, false);
+    assert.equal(result.connection_test.ok, false);
+    assert.ok(result.blockers.length > 0);
+    const blob = JSON.stringify(result);
+    assert.equal(/EAA[A-Za-z0-9]{10,}/.test(blob), false);
+  });
+
+  it("sanitize diagnostics redacts tokens", async () => {
+    const { sanitizeWaDiagnostic, sanitizeMetaMessageId } = await import(
+      "@/lib/whatsapp/sanitize-diagnostics"
+    );
+    const s = sanitizeWaDiagnostic("Bearer EAABBBCCCDDDEEEFFFGGGHHHIIIJJJKKK and oops");
+    assert.ok(s);
+    assert.equal(s!.includes("EAABBB"), false);
+    assert.ok(s!.includes("[redacted]"));
+    const mid = sanitizeMetaMessageId("wamid.ABCDEFGHIJKLMNOPQRSTUV");
+    assert.ok(mid);
+    assert.equal(mid!.includes("ABCDEFGHIJKLMNOPQRSTUV"), false);
+  });
 });
 
 async function sqlOneAccount() {

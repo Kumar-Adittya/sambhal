@@ -6,6 +6,10 @@ import { formatDate } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
+function stateTone(ok: boolean) {
+  return ok ? "success" : "warning";
+}
+
 export default async function AdminWhatsAppHealthPage() {
   const report = await getWhatsAppAdminHealthReport();
 
@@ -15,8 +19,8 @@ export default async function AdminWhatsAppHealthPage() {
         <div>
           <h1 className="font-display text-3xl text-[var(--foreground)]">WhatsApp health</h1>
           <p className="text-[var(--muted-foreground)]">
-            Staging infrastructure readiness — no secret values shown. Live READY only when
-            platform + tenant gates pass.
+            Configuration Ready, Connection Verified, and Live Certified are separate. Live
+            Certified never comes from config checks alone. Secrets are never shown.
           </p>
         </div>
         <Link href="/admin" className="text-sm text-[var(--primary)] underline">
@@ -27,29 +31,72 @@ export default async function AdminWhatsAppHealthPage() {
       <div className="kpi-grid">
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs font-medium text-[var(--muted-foreground)]">Live ready</p>
-            <p className="mt-2 font-display text-2xl">{report.live_ready ? "Yes" : "No"}</p>
-            <Badge tone={report.live_ready ? "success" : "warning"} className="mt-2">
-              {report.staging_certification}
+            <p className="text-xs font-medium text-[var(--muted-foreground)]">
+              Configuration Ready
+            </p>
+            <p className="mt-2 font-display text-2xl">
+              {report.configuration_ready ? "Yes" : "No"}
+            </p>
+            <Badge tone={stateTone(report.configuration_ready)} className="mt-2">
+              platform + tenant env/IDs
             </Badge>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs font-medium text-[var(--muted-foreground)]">Provider mode</p>
-            <p className="mt-2 font-display text-2xl">{report.platform.provider_mode}</p>
+            <p className="text-xs font-medium text-[var(--muted-foreground)]">
+              Connection Verified
+            </p>
+            <p className="mt-2 font-display text-2xl">
+              {report.connection_verified ? "Yes" : "No"}
+            </p>
+            <Badge tone={stateTone(report.connection_verified)} className="mt-2">
+              Meta Graph phone lookup
+            </Badge>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs font-medium text-[var(--muted-foreground)]">Live Certified</p>
+            <p className="mt-2 font-display text-2xl">{report.live_certified ? "Yes" : "No"}</p>
+            <Badge tone={stateTone(report.live_certified)} className="mt-2">
+              real send + receive evidence
+            </Badge>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs font-medium text-[var(--muted-foreground)]">Highest state</p>
+            <p className="mt-2 font-display text-xl break-all">{report.certification_state}</p>
             <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-              Vercel {report.platform.vercel_env || "—"} · Node {report.platform.node_env || "—"}
+              Provider {report.platform.provider_mode} · Vercel{" "}
+              {report.platform.vercel_env || "—"}
             </p>
           </CardContent>
         </Card>
+      </div>
+
+      {report.operator_notes.length > 0 ? (
+        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
+          <p className="font-medium">Operator notes</p>
+          <ul className="mt-2 list-disc pl-5 space-y-1">
+            {report.operator_notes.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <div className="kpi-grid">
         <Card>
           <CardContent className="p-4">
             <p className="text-xs font-medium text-[var(--muted-foreground)]">Webhook</p>
             <p className="mt-2 text-sm font-medium">{report.webhook.path}</p>
             <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-              Signature {report.webhook.signature_enforced ? "enforced" : "not enforced"} · Verify
-              token {report.webhook.verify_token_configured ? "set" : "missing"}
+              Status {report.webhook.status} · Signature{" "}
+              {report.webhook.signature_enforced ? "enforced" : "not enforced"} · Verify token{" "}
+              {report.webhook.verify_token_configured ? "set" : "missing"} · Inbound evidence{" "}
+              {report.webhook.inbound_verified ? "yes" : "no"}
             </p>
           </CardContent>
         </Card>
@@ -58,9 +105,9 @@ export default async function AdminWhatsAppHealthPage() {
             <p className="text-xs font-medium text-[var(--muted-foreground)]">Tenants with WA</p>
             <p className="mt-2 font-display text-2xl">{report.summary.total_accounts_with_wa}</p>
             <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-              Live mode {report.summary.live_mode_accounts} · Connected{" "}
-              {report.summary.connected_accounts} · Overall ready{" "}
-              {report.summary.overall_live_ready_accounts}
+              Config {report.summary.configuration_ready_accounts} · Connected verified{" "}
+              {report.summary.connection_verified_accounts} · Live certified{" "}
+              {report.summary.live_certified_accounts}
             </p>
           </CardContent>
         </Card>
@@ -68,42 +115,28 @@ export default async function AdminWhatsAppHealthPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Platform configuration</CardTitle>
+          <CardTitle>Platform configuration readiness</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
-          {!report.platform.platform_live_ready ? (
-            <p className="text-sm text-amber-700 dark:text-amber-400">
-              Platform blockers (set in staging secrets — values never shown here):
-            </p>
-          ) : (
-            <p className="text-sm text-emerald-700">Platform mandatory env looks complete.</p>
-          )}
+          <Badge tone={stateTone(report.platform.configuration_ready)}>
+            {report.platform.configuration_ready ? "platform configuration ready" : "platform not ready"}
+          </Badge>
           <ul className="space-y-1 text-sm">
             {report.platform.checks.map((c) => (
               <li key={c.name} className="flex flex-wrap gap-2 border-b border-[var(--border)] py-2">
                 <span className="font-mono text-xs">{c.name}</span>
-                <Badge tone={c.present && c.strong ? "success" : c.required_for_live ? "warning" : "default"}>
+                <Badge
+                  tone={c.present && c.strong ? "success" : c.required_for_live ? "warning" : "default"}
+                >
                   {!c.present ? "missing" : c.strong ? "ok" : "weak"}
                 </Badge>
-                {c.required_for_live ? (
-                  <span className="text-xs text-[var(--muted-foreground)]">required for live</span>
-                ) : (
-                  <span className="text-xs text-[var(--muted-foreground)]">optional</span>
-                )}
+                <span className="text-xs text-[var(--muted-foreground)]">
+                  {c.required_for_live ? "required for live" : "optional"}
+                </span>
                 <span className="w-full text-xs text-[var(--muted-foreground)]">{c.note}</span>
               </li>
             ))}
           </ul>
-          {report.platform.blockers.length > 0 ? (
-            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-              <p className="font-medium">Blockers</p>
-              <ul className="mt-1 list-disc pl-5">
-                {report.platform.blockers.map((b) => (
-                  <li key={b}>{b}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
         </CardContent>
       </Card>
 
@@ -120,13 +153,12 @@ export default async function AdminWhatsAppHealthPage() {
                 <thead>
                   <tr>
                     <th>Tenant</th>
-                    <th>Mode</th>
-                    <th>Connection</th>
-                    <th>WABA / Phone</th>
-                    <th>Templates</th>
+                    <th>Meta API</th>
+                    <th>Phone / WABA</th>
+                    <th>Webhook / templates</th>
                     <th>Last inbound</th>
-                    <th>Last outbound (live id)</th>
-                    <th>Ready</th>
+                    <th>Last outbound</th>
+                    <th>States</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -134,52 +166,77 @@ export default async function AdminWhatsAppHealthPage() {
                     <tr key={t.account_id}>
                       <td>
                         <p className="font-medium">{t.slug}</p>
-                        {t.is_demo ? (
-                          <p className="text-xs text-[var(--muted-foreground)]">demo</p>
-                        ) : null}
+                        <p className="text-xs text-[var(--muted-foreground)]">
+                          {t.mode}
+                          {t.is_demo ? " · demo" : ""}
+                        </p>
                         {t.last_wa_error ? (
-                          <p className="text-xs text-red-600">{t.last_wa_error}</p>
+                          <p className="text-xs text-red-600">Error: {t.last_wa_error}</p>
                         ) : null}
                       </td>
-                      <td>{t.mode}</td>
                       <td>
                         <Badge
-                          tone={t.connection_status === "connected" ? "success" : "warning"}
+                          tone={
+                            t.meta_api_connection_status === "verified" ? "success" : "warning"
+                          }
                         >
-                          {t.connection_status}
+                          {t.meta_api_connection_status}
                         </Badge>
                         <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">
-                          Test{" "}
-                          {t.last_connection_test_ok == null
-                            ? "—"
-                            : t.last_connection_test_ok
-                              ? "OK"
-                              : "fail"}
                           {t.last_connection_test_at
-                            ? ` · ${formatDate(t.last_connection_test_at)}`
-                            : ""}
+                            ? formatDate(t.last_connection_test_at)
+                            : "never tested"}
                         </p>
                       </td>
                       <td className="text-xs">
-                        WABA {t.waba_configured ? "set" : "—"}
+                        Phone {t.phone_registration_status}
                         <br />
-                        Phone {t.phone_number_configured ? "set" : "—"}
+                        WABA {t.waba_configured ? "set" : "—"}
                         <br />
                         Token {t.access_token_configured ? "set" : "—"}
                         {t.token_encryption_ok === false ? " (decrypt fail)" : ""}
                       </td>
                       <td className="text-xs">
-                        {t.templates_synced_at ? formatDate(t.templates_synced_at) : "never"}
+                        Webhook verify {t.webhook_verify_configured ? "set" : "—"}
+                        <br />
+                        Inbound evidence {t.webhook_inbound_evidence ? "yes" : "no"}
+                        <br />
+                        Templates {t.template_sync_status}
+                        {t.templates_synced_at ? ` · ${formatDate(t.templates_synced_at)}` : ""}
                       </td>
                       <td className="text-xs">
                         {t.last_inbound_at ? formatDate(t.last_inbound_at) : "—"}
+                        {t.last_inbound_provider_message_id_sanitized ? (
+                          <>
+                            <br />
+                            id {t.last_inbound_provider_message_id_sanitized}
+                          </>
+                        ) : null}
                       </td>
                       <td className="text-xs">
                         {t.last_outbound_live_at ? formatDate(t.last_outbound_live_at) : "—"}
+                        {t.last_outbound_provider_message_id_sanitized ? (
+                          <>
+                            <br />
+                            id {t.last_outbound_provider_message_id_sanitized}
+                          </>
+                        ) : null}
+                        {t.last_delivery_or_read_at ? (
+                          <>
+                            <br />
+                            delivered/read {formatDate(t.last_delivery_or_read_at)}
+                          </>
+                        ) : null}
                       </td>
-                      <td>
-                        <Badge tone={t.overall_live_ready ? "success" : "warning"}>
-                          {t.overall_live_ready ? "live ready" : "not ready"}
+                      <td className="space-y-1">
+                        <Badge tone={stateTone(t.configuration_ready)} className="block w-fit">
+                          config {t.configuration_ready ? "ready" : "no"}
+                        </Badge>
+                        <Badge tone={stateTone(t.connection_verified)} className="block w-fit">
+                          conn {t.connection_verified ? "verified" : "no"}
+                        </Badge>
+                        <Badge tone={stateTone(t.live_certified)} className="block w-fit">
+                          live {t.live_certified ? "certified" : "no"}
                         </Badge>
                       </td>
                     </tr>
@@ -192,9 +249,9 @@ export default async function AdminWhatsAppHealthPage() {
       </Card>
 
       <p className="text-xs text-[var(--muted-foreground)]">
-        Generated {report.generated_at}. This page does not prove Meta send/receive — see{" "}
+        Generated {report.generated_at}. See{" "}
         <code>docs/whatsapp/META_LIVE_STAGING_REPORT.md</code>. Demo mode remains available without
-        these secrets.
+        Meta secrets.
       </p>
     </div>
   );

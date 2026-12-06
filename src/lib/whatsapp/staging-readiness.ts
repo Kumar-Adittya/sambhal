@@ -1,10 +1,16 @@
 /**
  * WhatsApp staging / live infrastructure readiness.
- * Never returns secret values. Live READY requires platform + tenant gates.
+ * Never returns secret values.
+ *
+ * Three separate states (do not conflate):
+ * - configuration_ready: platform + tenant mandatory config present
+ * - connection_verified: successful Meta Graph connection test recorded
+ * - live_certified: real inbound + outbound Meta traffic evidence (never config-only)
  */
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { getWaCredentialPublicStatus, getWaCredentialsServerOnly } from "@/lib/whatsapp/cloud-api";
 import { getTemplatesSyncedAt } from "@/lib/whatsapp/templates";
+import { sanitizeWaDiagnostic, sanitizeMetaMessageId } from "@/lib/whatsapp/sanitize-diagnostics";
 
 export type EnvDiag = {
   name: string;
@@ -13,6 +19,12 @@ export type EnvDiag = {
   required_for_live: boolean;
   note: string;
 };
+
+export type CertificationState =
+  | "NOT_READY"
+  | "CONFIGURATION_READY"
+  | "CONNECTION_VERIFIED"
+  | "LIVE_CERTIFIED";
 
 function present(name: string) {
   return Boolean(process.env[name]?.trim());
@@ -41,6 +53,17 @@ function envDiag(
   };
 }
 
+function highestCertification(opts: {
+  configuration_ready: boolean;
+  connection_verified: boolean;
+  live_certified: boolean;
+}): CertificationState {
+  if (opts.live_certified) return "LIVE_CERTIFIED";
+  if (opts.connection_verified) return "CONNECTION_VERIFIED";
+  if (opts.configuration_ready) return "CONFIGURATION_READY";
+  return "NOT_READY";
+}
+
 /** Platform-level WhatsApp / Meta env diagnostics (no values). */
 export function getWhatsAppPlatformEnvDiagnostics(): {
   provider_mode: "mock" | "live" | "unset" | "other";
@@ -49,6 +72,8 @@ export function getWhatsAppPlatformEnvDiagnostics(): {
   checks: EnvDiag[];
   blockers: string[];
   platform_live_ready: boolean;
+  /** Alias: platform configuration ready (env gates). */
+  configuration_ready: boolean;
   demo_allowed: boolean;
 } {
   const modeRaw = process.env.COMMUNICATIONS_PROVIDER_MODE?.trim().toLowerCase() || "";
@@ -111,7 +136,6 @@ export function getWhatsAppPlatformEnvDiagnostics(): {
     },
   ];
 
-  // Treat verify token present if either name is set and strong
   const verifyOk =
     (present("WHATSAPP_WEBHOOK_VERIFY_TOKEN") &&
       isStrongSecret(process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN)) ||
@@ -131,7 +155,6 @@ export function getWhatsAppPlatformEnvDiagnostics(): {
     if (!c.present || !c.strong) blockers.push(`${c.name}: ${c.note}`);
   }
 
-  // Fail closed if Meta secrets were mistakenly exposed to the browser bundle.
   const browserLeaks = [
     "NEXT_PUBLIC_WHATSAPP_APP_SECRET",
     "NEXT_PUBLIC_META_APP_SECRET",
@@ -143,7 +166,7 @@ export function getWhatsAppPlatformEnvDiagnostics(): {
   }
 
   const platform_live_ready = blockers.length === 0;
-  const demo_allowed = true; // demo/simulate path never requires Meta platform secrets
+  const demo_allowed = true;
 
   return {
     provider_mode,
@@ -152,6 +175,7 @@ export function getWhatsAppPlatformEnvDiagnostics(): {
     checks,
     blockers,
     platform_live_ready,
+    configuration_ready: platform_live_ready,
     demo_allowed,
   };
 }
@@ -163,59 +187,85 @@ export type TenantWaHealth = {
   mode: string;
   connection_status: string;
   phone_number_configured: boolean;
+  phone_registration_status: "unknown" | "configured" | "verified_display" | "missing";
   waba_configured: boolean;
   access_token_configured: boolean;
   token_encryption_ok: boolean | null;
   webhook_verify_configured: boolean;
+  webhook_inbound_evidence: boolean;
+  meta_api_connection_status: "not_tested" | "failed" | "verified" | "demo";
+  template_sync_status: "never" | "synced";
   last_connection_test_at: string | null;
   last_connection_test_ok: boolean | null;
   templates_synced_at: string | null;
   last_wa_error: string | null;
   last_inbound_at: string | null;
+  last_inbound_provider_message_id_sanitized: string | null;
   last_outbound_live_at: string | null;
+  last_outbound_provider_message_id_sanitized: string | null;
+  last_delivery_or_read_at: string | null;
+  /** Config present (IDs + token decryptable). Not Graph-proven. */
+  configuration_ready: boolean;
+  /** Successful Meta Graph connection test. */
+  connection_verified: boolean;
+  /** Real inbound + outbound Meta traffic — never from config alone. */
+  live_certified: boolean;
+  certification_state: CertificationState;
+  /** @deprecated Prefer configuration_ready / connection_verified / live_certified */
   tenant_live_ready: boolean;
+  /** @deprecated Prefer connection_verified && platform gates */
   overall_live_ready: boolean;
   blockers: string[];
 };
 
 /**
- * Per-tenant WhatsApp health. overall_live_ready requires platform + tenant.
- * Demo accounts can be "healthy" for demo without overall_live_ready.
+ * Per-tenant WhatsApp health. States stay separate.
  */
 export async function getTenantWhatsAppHealth(accountId: string): Promise<TenantWaHealth> {
   await ensureSeeded();
   const platform = getWhatsAppPlatformEnvDiagnostics();
+  const empty = (blockers: string[]): TenantWaHealth => ({
+    account_id: accountId,
+    slug: "unknown",
+    is_demo: false,
+    mode: "demo",
+    connection_status: "disconnected",
+    phone_number_configured: false,
+    phone_registration_status: "missing",
+    waba_configured: false,
+    access_token_configured: false,
+    token_encryption_ok: null,
+    webhook_verify_configured: false,
+    webhook_inbound_evidence: false,
+    meta_api_connection_status: "not_tested",
+    template_sync_status: "never",
+    last_connection_test_at: null,
+    last_connection_test_ok: null,
+    templates_synced_at: null,
+    last_wa_error: null,
+    last_inbound_at: null,
+    last_inbound_provider_message_id_sanitized: null,
+    last_outbound_live_at: null,
+    last_outbound_provider_message_id_sanitized: null,
+    last_delivery_or_read_at: null,
+    configuration_ready: false,
+    connection_verified: false,
+    live_certified: false,
+    certification_state: "NOT_READY",
+    tenant_live_ready: false,
+    overall_live_ready: false,
+    blockers,
+  });
+
   const account = await sqlOne<{ id: string; slug: string; is_demo: boolean }>(
     `select id, slug, is_demo from accounts where id=$1`,
     [accountId],
   );
-  if (!account) {
-    return {
-      account_id: accountId,
-      slug: "unknown",
-      is_demo: false,
-      mode: "demo",
-      connection_status: "disconnected",
-      phone_number_configured: false,
-      waba_configured: false,
-      access_token_configured: false,
-      token_encryption_ok: null,
-      webhook_verify_configured: false,
-      last_connection_test_at: null,
-      last_connection_test_ok: null,
-      templates_synced_at: null,
-      last_wa_error: null,
-      last_inbound_at: null,
-      last_outbound_live_at: null,
-      tenant_live_ready: false,
-      overall_live_ready: false,
-      blockers: ["account_not_found"],
-    };
-  }
+  if (!account) return empty(["account_not_found"]);
 
   const status = await getWaCredentialPublicStatus(accountId);
-  const errRow = await sqlOne<{ last_wa_error: string | null }>(
-    `select last_wa_error from account_wa where account_id=$1`,
+  const errRow = await sqlOne<{ last_wa_error: string | null; display_number: string | null }>(
+    `select last_wa_error, display_number from account_wa where account_id=$1`,
     [accountId],
   );
   const templates_synced_at = await getTemplatesSyncedAt(accountId);
@@ -230,42 +280,87 @@ export async function getTenantWhatsAppHealth(accountId: string): Promise<Tenant
     }
   }
 
-  const inbound = await sqlOne<{ created_at: string }>(
-    `select created_at from conversation_messages
+  const inbound = await sqlOne<{ created_at: string; provider_message_id: string | null }>(
+    `select created_at, provider_message_id from conversation_messages
      where account_id=$1 and direction='inbound'
+       and provider_message_id is not null
      order by created_at desc limit 1`,
     [accountId],
   );
-  const outboundLive = await sqlOne<{ created_at: string }>(
-    `select created_at from conversation_messages
+  const outboundLive = await sqlOne<{ created_at: string; provider_message_id: string | null }>(
+    `select created_at, provider_message_id from conversation_messages
      where account_id=$1 and direction='outbound'
        and delivery_status in ('sent','delivered','read')
        and provider_message_id is not null
      order by created_at desc limit 1`,
     [accountId],
   );
+  const deliveryOrRead = await sqlOne<{ created_at: string }>(
+    `select created_at from conversation_messages
+     where account_id=$1 and direction='outbound'
+       and delivery_status in ('delivered','read')
+       and provider_message_id is not null
+     order by created_at desc limit 1`,
+    [accountId],
+  );
 
-  const blockers: string[] = [];
   const mode = status.mode || "demo";
-  if (mode === "live") {
-    if (!status.phone_number_id) blockers.push("phone_number_id_missing");
-    if (!status.waba_id) blockers.push("waba_id_missing");
-    if (!status.configured) blockers.push("access_token_missing");
-    if (token_encryption_ok === false) blockers.push("access_token_decrypt_failed");
-    if (status.connection_status !== "connected") blockers.push("connection_not_connected");
-    if (status.last_connection_test_ok === false) blockers.push("last_connection_test_failed");
-  }
+  const phoneConfigured = Boolean(status.phone_number_id);
+  const wabaConfigured = Boolean(status.waba_id);
+  const tokenOk = status.configured && token_encryption_ok !== false;
 
-  const tenant_live_ready =
-    mode === "live" &&
-    Boolean(status.phone_number_id) &&
-    Boolean(status.waba_id) &&
-    status.configured &&
-    token_encryption_ok !== false &&
+  const phone_registration_status: TenantWaHealth["phone_registration_status"] = !phoneConfigured
+    ? "missing"
+    : errRow?.display_number
+      ? "verified_display"
+      : "configured";
+
+  const configuration_ready =
+    mode === "live" && phoneConfigured && wabaConfigured && tokenOk && platform.configuration_ready;
+
+  const connection_verified =
+    configuration_ready &&
     status.connection_status === "connected" &&
     status.last_connection_test_ok === true;
 
-  const overall_live_ready = platform.platform_live_ready && tenant_live_ready;
+  // Live Certified requires real Meta traffic evidence — never config/connection alone.
+  const live_certified =
+    connection_verified &&
+    Boolean(templates_synced_at) &&
+    Boolean(inbound?.provider_message_id) &&
+    Boolean(outboundLive?.provider_message_id);
+
+  const blockers: string[] = [];
+  if (mode !== "live") blockers.push("mode_not_live");
+  if (!phoneConfigured) blockers.push("phone_number_id_missing");
+  if (!wabaConfigured) blockers.push("waba_id_missing");
+  if (!status.configured) blockers.push("access_token_missing");
+  if (token_encryption_ok === false) blockers.push("access_token_decrypt_failed");
+  if (!platform.configuration_ready) blockers.push(...platform.blockers.map((b) => `platform:${b}`));
+  if (configuration_ready && !connection_verified) {
+    if (status.connection_status !== "connected") blockers.push("connection_not_connected");
+    if (status.last_connection_test_ok !== true) blockers.push("last_connection_test_not_ok");
+  }
+  if (connection_verified && !live_certified) {
+    if (!templates_synced_at) blockers.push("templates_not_synced");
+    if (!inbound?.provider_message_id) blockers.push("no_live_inbound_provider_message");
+    if (!outboundLive?.provider_message_id) blockers.push("no_live_outbound_provider_message");
+  }
+
+  const meta_api_connection_status: TenantWaHealth["meta_api_connection_status"] =
+    mode === "demo"
+      ? "demo"
+      : status.last_connection_test_ok === true && status.connection_status === "connected"
+        ? "verified"
+        : status.last_connection_test_ok === false
+          ? "failed"
+          : "not_tested";
+
+  const certification_state = highestCertification({
+    configuration_ready,
+    connection_verified,
+    live_certified,
+  });
 
   return {
     account_id: account.id,
@@ -273,8 +368,9 @@ export async function getTenantWhatsAppHealth(accountId: string): Promise<Tenant
     is_demo: account.is_demo,
     mode,
     connection_status: status.connection_status,
-    phone_number_configured: Boolean(status.phone_number_id),
-    waba_configured: Boolean(status.waba_id),
+    phone_number_configured: phoneConfigured,
+    phone_registration_status,
+    waba_configured: wabaConfigured,
     access_token_configured: status.configured,
     token_encryption_ok,
     webhook_verify_configured:
@@ -284,38 +380,62 @@ export async function getTenantWhatsAppHealth(accountId: string): Promise<Tenant
           (c.name === "WHATSAPP_WEBHOOK_VERIFY_TOKEN" || c.name === "WHATSAPP_VERIFY_TOKEN") &&
           c.present,
       ),
+    webhook_inbound_evidence: Boolean(inbound?.provider_message_id),
+    meta_api_connection_status,
+    template_sync_status: templates_synced_at ? "synced" : "never",
     last_connection_test_at: status.last_connection_test_at,
     last_connection_test_ok: status.last_connection_test_ok,
     templates_synced_at,
-    last_wa_error: errRow?.last_wa_error ?? null,
+    last_wa_error: sanitizeWaDiagnostic(errRow?.last_wa_error),
     last_inbound_at: inbound?.created_at ?? null,
+    last_inbound_provider_message_id_sanitized: sanitizeMetaMessageId(inbound?.provider_message_id),
     last_outbound_live_at: outboundLive?.created_at ?? null,
-    tenant_live_ready,
-    overall_live_ready,
-    blockers: overall_live_ready
-      ? []
-      : [...(platform.platform_live_ready ? [] : platform.blockers), ...blockers],
+    last_outbound_provider_message_id_sanitized: sanitizeMetaMessageId(
+      outboundLive?.provider_message_id,
+    ),
+    last_delivery_or_read_at: deliveryOrRead?.created_at ?? null,
+    configuration_ready,
+    connection_verified,
+    live_certified,
+    certification_state,
+    tenant_live_ready: connection_verified,
+    overall_live_ready: connection_verified,
+    blockers: live_certified ? [] : blockers,
   };
 }
 
 export type WhatsAppAdminHealthReport = {
   generated_at: string;
-  /** Never true unless platform + at least one live-ready tenant. */
+  /** Highest achieved certification across platform + any tenant. */
+  certification_state: CertificationState;
+  configuration_ready: boolean;
+  connection_verified: boolean;
+  /** Never true from configuration checks alone. */
+  live_certified: boolean;
+  /** @deprecated Prefer certification_state */
   live_ready: boolean;
-  staging_certification: "BLOCKED" | "READY_FOR_META_TRAFFIC";
+  /** @deprecated Prefer certification_state */
+  staging_certification: "BLOCKED" | "READY_FOR_META_TRAFFIC" | "LIVE_CERTIFIED";
   platform: ReturnType<typeof getWhatsAppPlatformEnvDiagnostics>;
   webhook: {
     path: string;
     signature_enforced: boolean;
     verify_token_configured: boolean;
+    /** True only when some tenant has inbound provider_message_id evidence. */
+    inbound_verified: boolean;
+    status: "not_configured" | "configured_unverified" | "inbound_evidence";
   };
   tenants: TenantWaHealth[];
   summary: {
     total_accounts_with_wa: number;
     live_mode_accounts: number;
     connected_accounts: number;
+    configuration_ready_accounts: number;
+    connection_verified_accounts: number;
+    live_certified_accounts: number;
     overall_live_ready_accounts: number;
   };
+  operator_notes: string[];
 };
 
 /** Super-admin connection health across dealers. */
@@ -336,50 +456,110 @@ export async function getWhatsAppAdminHealthReport(): Promise<WhatsAppAdminHealt
 
   const live_mode_accounts = tenants.filter((t) => t.mode === "live").length;
   const connected_accounts = tenants.filter((t) => t.connection_status === "connected").length;
-  const overall_live_ready_accounts = tenants.filter((t) => t.overall_live_ready).length;
-  const live_ready = platform.platform_live_ready && overall_live_ready_accounts > 0;
+  const configuration_ready_accounts = tenants.filter((t) => t.configuration_ready).length;
+  const connection_verified_accounts = tenants.filter((t) => t.connection_verified).length;
+  const live_certified_accounts = tenants.filter((t) => t.live_certified).length;
+  const inbound_verified = tenants.some((t) => t.webhook_inbound_evidence);
+
+  const configuration_ready = platform.configuration_ready && configuration_ready_accounts > 0;
+  const connection_verified = platform.configuration_ready && connection_verified_accounts > 0;
+  const live_certified = live_certified_accounts > 0;
+
+  const certification_state = highestCertification({
+    configuration_ready,
+    connection_verified,
+    live_certified,
+  });
+
+  const verifyConfigured =
+    present("WHATSAPP_WEBHOOK_VERIFY_TOKEN") || present("WHATSAPP_VERIFY_TOKEN");
+  const signature_enforced =
+    process.env.WHATSAPP_REQUIRE_SIGNATURE?.trim() === "1" ||
+    process.env.WHATSAPP_REQUIRE_SIGNATURE?.trim()?.toLowerCase() === "true" ||
+    process.env.NODE_ENV === "production" ||
+    process.env.VERCEL_ENV === "production" ||
+    process.env.COMMUNICATIONS_PROVIDER_MODE === "live";
+
+  const operator_notes: string[] = [];
+  if (!platform.configuration_ready) {
+    operator_notes.push(
+      "Platform Meta/encryption secrets missing on this runtime — Configuration Ready cannot pass.",
+    );
+  }
+  if (platform.configuration_ready && configuration_ready_accounts === 0) {
+    operator_notes.push(
+      "Platform env OK but no live tenant has WABA + phone + decryptable token.",
+    );
+  }
+  if (connection_verified_accounts === 0) {
+    operator_notes.push(
+      "Connection Verified requires a successful Meta Graph phone lookup (test connection).",
+    );
+  }
+  if (live_certified_accounts === 0) {
+    operator_notes.push(
+      "Live Certified requires real inbound + outbound Meta message IDs and template sync — never granted from config alone.",
+    );
+  }
 
   return {
     generated_at: new Date().toISOString(),
-    live_ready,
-    staging_certification: live_ready ? "READY_FOR_META_TRAFFIC" : "BLOCKED",
+    certification_state,
+    configuration_ready,
+    connection_verified,
+    live_certified,
+    live_ready: connection_verified,
+    staging_certification: live_certified
+      ? "LIVE_CERTIFIED"
+      : connection_verified
+        ? "READY_FOR_META_TRAFFIC"
+        : "BLOCKED",
     platform,
     webhook: {
       path: "/api/webhooks/whatsapp",
-      signature_enforced:
-        process.env.WHATSAPP_REQUIRE_SIGNATURE?.trim() === "1" ||
-        process.env.WHATSAPP_REQUIRE_SIGNATURE?.trim()?.toLowerCase() === "true" ||
-        process.env.NODE_ENV === "production" ||
-        process.env.VERCEL_ENV === "production" ||
-        process.env.COMMUNICATIONS_PROVIDER_MODE === "live",
-      verify_token_configured:
-        present("WHATSAPP_WEBHOOK_VERIFY_TOKEN") || present("WHATSAPP_VERIFY_TOKEN"),
+      signature_enforced,
+      verify_token_configured: verifyConfigured,
+      inbound_verified,
+      status: inbound_verified
+        ? "inbound_evidence"
+        : verifyConfigured
+          ? "configured_unverified"
+          : "not_configured",
     },
     tenants,
     summary: {
       total_accounts_with_wa: tenants.length,
       live_mode_accounts,
       connected_accounts,
-      overall_live_ready_accounts,
+      configuration_ready_accounts,
+      connection_verified_accounts,
+      live_certified_accounts,
+      overall_live_ready_accounts: connection_verified_accounts,
     },
+    operator_notes,
   };
 }
 
 /**
  * Public readiness flags for dealer WhatsApp status responses.
- * Never reports live_ready true when platform or tenant gates fail.
  */
 export async function getDealerWhatsAppReadinessFlags(accountId: string) {
   const health = await getTenantWhatsAppHealth(accountId);
   const platform = getWhatsAppPlatformEnvDiagnostics();
   return {
     demo_ok: platform.demo_allowed,
-    live_ready: health.overall_live_ready,
-    tenant_live_ready: health.tenant_live_ready,
+    configuration_ready: health.configuration_ready,
+    connection_verified: health.connection_verified,
+    live_certified: health.live_certified,
+    certification_state: health.certification_state,
+    live_ready: health.connection_verified,
+    tenant_live_ready: health.connection_verified,
     platform_live_ready: platform.platform_live_ready,
-    staging_certification: health.overall_live_ready
-      ? ("READY_FOR_META_TRAFFIC" as const)
-      : ("BLOCKED" as const),
+    staging_certification: health.live_certified
+      ? ("LIVE_CERTIFIED" as const)
+      : health.connection_verified
+        ? ("READY_FOR_META_TRAFFIC" as const)
+        : ("BLOCKED" as const),
     blockers: health.blockers,
   };
 }

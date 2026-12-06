@@ -27,12 +27,17 @@ export async function GET() {
     [account.id],
   );
   const readiness = await getDealerWhatsAppReadinessFlags(account.id);
+  const { sanitizeWaDiagnostic } = await import("@/lib/whatsapp/sanitize-diagnostics");
   return NextResponse.json({
     whatsapp: {
       ...status,
       templates_synced_at: await getTemplatesSyncedAt(account.id),
-      last_wa_error: errRow?.last_wa_error ?? null,
-      // Never true without platform + tenant mandatory config (no false LIVE READY)
+      last_wa_error: sanitizeWaDiagnostic(errRow?.last_wa_error),
+      configuration_ready: readiness.configuration_ready,
+      connection_verified: readiness.connection_verified,
+      live_certified: readiness.live_certified,
+      certification_state: readiness.certification_state,
+      // live_ready maps to Connection Verified (not Live Certified)
       live_ready: readiness.live_ready,
       staging_certification: readiness.staging_certification,
       readiness_blockers: readiness.blockers,
