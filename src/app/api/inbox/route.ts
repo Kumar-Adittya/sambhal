@@ -24,8 +24,8 @@ import {
   shouldForceWhatsAppDemo,
 } from "@/lib/whatsapp/cloud-api";
 import {
-  buildTemplateComponents,
   normalizeTemplateBodyParams,
+  planWhatsAppTemplateSend,
 } from "@/lib/whatsapp/templates";
 import { releaseToBot, takeOverConversation } from "@/lib/whatsapp/handover";
 
@@ -486,13 +486,30 @@ export async function PATCH(request: Request) {
     let send;
     try {
       if (mustUseMetaTemplate && approvedTpl) {
-        const bodyParams = normalizeTemplateBodyParams(body.template_variables);
+        const plan = planWhatsAppTemplateSend({
+          components: approvedTpl.components,
+          bodyParams: normalizeTemplateBodyParams(body.template_variables),
+          customerName: conv.customer_name,
+          templateName: approvedTpl.name,
+        });
+        if (!plan.ok) {
+          await sql(
+            `update conversation_messages set delivery_status='failed', error_message=$3
+             where id=$1 and account_id=$2`,
+            [pending!.id, account.id, plan.error || plan.code || "template_unsupported"],
+          );
+          revalidatePath("/portal/inbox");
+          return NextResponse.json(
+            { ok: false, error: plan.error, code: plan.code || "template_unsupported" },
+            { status: 400 },
+          );
+        }
         send = await sendWhatsAppTemplate({
           accountId: account.id,
           toWaId: conv.wa_id,
           templateName: approvedTpl.name,
           languageCode: approvedTpl.language,
-          components: buildTemplateComponents({ bodyParams }),
+          components: plan.components,
           bodyPreview: storedBody,
           forceDemo: false,
         });
@@ -511,13 +528,30 @@ export async function PATCH(request: Request) {
         });
       } else if (usesApprovedTemplate && approvedTpl && body.template_name) {
         // Inside window (or demo): prefer Graph template when agent selected a WA template.
-        const bodyParams = normalizeTemplateBodyParams(body.template_variables);
+        const plan = planWhatsAppTemplateSend({
+          components: approvedTpl.components,
+          bodyParams: normalizeTemplateBodyParams(body.template_variables),
+          customerName: conv.customer_name,
+          templateName: approvedTpl.name,
+        });
+        if (!plan.ok) {
+          await sql(
+            `update conversation_messages set delivery_status='failed', error_message=$3
+             where id=$1 and account_id=$2`,
+            [pending!.id, account.id, plan.error || plan.code || "template_unsupported"],
+          );
+          revalidatePath("/portal/inbox");
+          return NextResponse.json(
+            { ok: false, error: plan.error, code: plan.code || "template_unsupported" },
+            { status: 400 },
+          );
+        }
         send = await sendWhatsAppTemplate({
           accountId: account.id,
           toWaId: conv.wa_id,
           templateName: approvedTpl.name,
           languageCode: approvedTpl.language,
-          components: buildTemplateComponents({ bodyParams }),
+          components: plan.components,
           bodyPreview: storedBody,
           forceDemo,
         });

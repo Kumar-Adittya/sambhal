@@ -350,7 +350,22 @@ export function InboxClient({
     const firstBrochure = brochureCatalog.find((b) => selectedBrochures.includes(b.id));
     const approvedTpl = selectedTemplates
       .map((id) => quickReplies.find((r) => r.id === id))
-      .find((t) => t?.source === "wa_template" && (t.status === "approved" || t.status === "demo"));
+      .find(
+        (t) =>
+          t?.source === "wa_template" &&
+          (t.status === "approved" || t.status === "demo") &&
+          t.inbox_sendable !== false,
+      );
+    const blockedTpl = selectedTemplates
+      .map((id) => quickReplies.find((r) => r.id === id))
+      .find((t) => t?.source === "wa_template" && t.inbox_sendable === false);
+    if (blockedTpl && !approvedTpl) {
+      setLastError(
+        blockedTpl.inbox_send_error ||
+          "Selected Meta template needs carousel/media and cannot be sent from inbox. Use hello_world or plain text.",
+      );
+      return;
+    }
     await act("reply", {
       body: body || undefined,
       attachment_url: attachment?.url

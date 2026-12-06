@@ -14,6 +14,9 @@ export type QuickReply = {
   status?: string;
   language?: string | null;
   variables?: unknown;
+  inbox_sendable?: boolean;
+  inbox_send_error?: string | null;
+  template_kind?: string | null;
 };
 export type BrochureOption = {
   id: string;
@@ -213,7 +216,12 @@ export function TemplatesModal({
                   <span className="block truncate text-sm font-medium text-[var(--foreground)]">
                     {item.title}
                   </span>
-                  <span className="block text-xs text-[var(--muted-foreground)]">{category}</span>
+                  <span className="block text-xs text-[var(--muted-foreground)]">
+                    {category}
+                    {item.source === "wa_template" && item.inbox_sendable === false
+                      ? " · needs media (not sendable from inbox)"
+                      : ""}
+                  </span>
                 </span>
                 {active ? (
                   <ChevronRight className="h-4 w-4 shrink-0 text-[var(--primary)]" />
@@ -240,6 +248,12 @@ export function TemplatesModal({
               <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 text-sm leading-relaxed text-[var(--foreground)] whitespace-pre-wrap">
                 {preview.body}
               </div>
+              {preview.source === "wa_template" && preview.inbox_sendable === false ? (
+                <p className="text-xs text-[var(--destructive)]">
+                  {preview.inbox_send_error ||
+                    "This Meta template needs carousel/media and cannot be sent from inbox. Use hello_world, plain text, or free-form reply inside the 24h window."}
+                </p>
+              ) : null}
             </div>
           ) : (
             <p className="text-sm text-[var(--muted-foreground)]">Select a template to preview.</p>

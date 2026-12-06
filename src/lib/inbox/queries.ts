@@ -425,6 +425,7 @@ export async function searchQuotations(
 
 export async function listInboxTemplates(accountId: string) {
   await ensureSeeded();
+  const { planWhatsAppTemplateSend } = await import("@/lib/whatsapp/templates");
   const [wa, quick] = await Promise.all([
     sql<{
       id: string;
@@ -435,9 +436,10 @@ export async function listInboxTemplates(accountId: string) {
       source: string;
       variables: unknown;
       language: string | null;
+      components: unknown;
     }>(
       `select id, name as title, coalesce(body_preview,'') as body, category, status,
-              'wa_template' as source, variables, language
+              'wa_template' as source, variables, language, components
        from wa_message_templates
        where account_id=$1 and status in ('approved','demo')
        order by name, language`,
@@ -459,7 +461,29 @@ export async function listInboxTemplates(accountId: string) {
       [accountId],
     ),
   ]);
-  return [...wa, ...quick];
+  const waEnriched = wa.map((t) => {
+    const plan = planWhatsAppTemplateSend({
+      components: t.components,
+      bodyParams: [],
+      templateName: t.title,
+    });
+    const { components: _components, ...rest } = t;
+    return {
+      ...rest,
+      inbox_sendable: plan.ok,
+      inbox_send_error: plan.ok ? null : plan.error || plan.code || "unsupported",
+      template_kind: plan.kind,
+    };
+  });
+  return [
+    ...waEnriched,
+    ...quick.map((t) => ({
+      ...t,
+      inbox_sendable: true,
+      inbox_send_error: null as string | null,
+      template_kind: "quick_reply" as const,
+    })),
+  ];
 }
 
 export async function assertBrochuresOwned(accountId: string, ids: string[]) {

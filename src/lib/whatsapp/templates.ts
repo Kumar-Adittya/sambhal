@@ -35,10 +35,18 @@ function bodyPreviewFromComponents(components: unknown): string {
 export function buildTemplateComponents(input: {
   bodyParams?: string[];
   headerText?: string;
+  headerImageLink?: string;
   buttonParams?: Array<{ index: number; text: string; subType?: string }>;
 }): WaTemplateComponent[] {
   const components: WaTemplateComponent[] = [];
-  if (input.headerText?.trim()) {
+  if (input.headerImageLink?.trim()) {
+    components.push({
+      type: "header",
+      parameters: [
+        { type: "image", image: { link: input.headerImageLink.trim() } },
+      ],
+    });
+  } else if (input.headerText?.trim()) {
     components.push({
       type: "header",
       parameters: [{ type: "text", text: input.headerText.trim() }],
@@ -74,6 +82,168 @@ export function normalizeTemplateBodyParams(raw: unknown): string[] {
     if (Array.isArray(list)) return list.map((v) => String(v ?? ""));
   }
   return [];
+}
+
+type MetaComponent = {
+  type?: string;
+  format?: string;
+  text?: string;
+  example?: {
+    body_text?: string[][];
+    header_text?: string[];
+    header_handle?: string[];
+  };
+  cards?: unknown[];
+};
+
+function asComponents(raw: unknown): MetaComponent[] {
+  return Array.isArray(raw) ? (raw as MetaComponent[]) : [];
+}
+
+/** Count {{1}} / {{name}} placeholders in Meta body text. */
+export function countBodyPlaceholders(text: string | null | undefined): number {
+  if (!text) return 0;
+  const positional = [...text.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1]));
+  if (positional.length) return Math.max(...positional);
+  const named = [...text.matchAll(/\{\{\s*([\w.]+)\s*\}\}/g)];
+  return named.length;
+}
+
+export function extractBodyVariableLabels(text: string | null | undefined): string[] {
+  if (!text) return [];
+  const positional = [...text.matchAll(/\{\{(\d+)\}\}/g)].map((m) => m[1]!);
+  if (positional.length) {
+    const max = Math.max(...positional.map(Number));
+    return Array.from({ length: max }, (_, i) => String(i + 1));
+  }
+  return [...text.matchAll(/\{\{\s*([\w.]+)\s*\}\}/g)].map((m) => m[1]!);
+}
+
+/**
+ * Decide Graph `components` for an inbox template send from synced Meta components.
+ * Refuses carousel / media structures the composer cannot satisfy (avoids Meta #132012).
+ */
+export function planWhatsAppTemplateSend(input: {
+  components: unknown;
+  bodyParams?: string[];
+  headerImageLink?: string | null;
+  customerName?: string | null;
+  templateName?: string | null;
+}): {
+  ok: boolean;
+  error?: string;
+  code?: string;
+  components: WaTemplateComponent[];
+  bodyVarCount: number;
+  kind: "static_text" | "body_vars" | "image_header" | "unsupported";
+} {
+  const rows = asComponents(input.components);
+  const body = rows.find((c) => String(c.type || "").toUpperCase() === "BODY");
+  const header = rows.find((c) => String(c.type || "").toUpperCase() === "HEADER");
+  const nameHint = String(input.templateName || "").toLowerCase();
+  const hasCarousel =
+    /carousel|media_carousel/.test(nameHint) ||
+    rows.some((c) => String(c.type || "").toUpperCase() === "CAROUSEL") ||
+    Boolean(body?.cards?.length) ||
+    rows.some((c) => Array.isArray(c.cards) && c.cards.length > 0);
+
+  if (hasCarousel) {
+    return {
+      ok: false,
+      code: "template_requires_carousel_media",
+      error:
+        "This Meta template is a media carousel. Inbox can only send text / simple variable templates (e.g. hello_world, plain text, order confirmation with variables).",
+      components: [],
+      bodyVarCount: 0,
+      kind: "unsupported",
+    };
+  }
+
+  const headerFormat = String(header?.format || "").toUpperCase();
+  if (headerFormat === "VIDEO" || headerFormat === "DOCUMENT") {
+    return {
+      ok: false,
+      code: "template_requires_media_header",
+      error: `This template requires a ${headerFormat.toLowerCase()} header that inbox cannot attach yet. Use a text template instead.`,
+      components: [],
+      bodyVarCount: 0,
+      kind: "unsupported",
+    };
+  }
+
+  const bodyVarCount = countBodyPlaceholders(body?.text);
+  const exampleBody = body?.example?.body_text?.[0] || [];
+  const provided = (input.bodyParams || []).map((v) => String(v ?? "").trim());
+  const bodyParams: string[] = [];
+  for (let i = 0; i < bodyVarCount; i++) {
+    const fromUser = provided[i];
+    const fromExample = exampleBody[i] != null ? String(exampleBody[i]) : "";
+    const fallback =
+      i === 0 && input.customerName?.trim()
+        ? input.customerName.trim()
+        : i === 1
+          ? `ORD-${Date.now().toString().slice(-6)}`
+          : `value_${i + 1}`;
+    bodyParams.push(fromUser || fromExample || fallback);
+  }
+
+  if (headerFormat === "IMAGE") {
+    const link =
+      input.headerImageLink?.trim() ||
+      (Array.isArray(header?.example?.header_handle)
+        ? "" // handles are not public HTTPS links — cannot reuse for send
+        : "");
+    if (!link) {
+      return {
+        ok: false,
+        code: "template_requires_image_header",
+        error:
+          "This template needs an image header URL. Pick a text-only Meta template (hello_world / plain text) or send free-form text inside the 24-hour window.",
+        components: [],
+        bodyVarCount,
+        kind: "unsupported",
+      };
+    }
+    return {
+      ok: true,
+      components: buildTemplateComponents({
+        bodyParams: bodyVarCount ? bodyParams : undefined,
+        headerImageLink: link,
+      }),
+      bodyVarCount,
+      kind: "image_header",
+    };
+  }
+
+  if (headerFormat === "TEXT" && countBodyPlaceholders(header?.text) > 0) {
+    const headerExample = header?.example?.header_text?.[0] || input.customerName || "there";
+    return {
+      ok: true,
+      components: buildTemplateComponents({
+        bodyParams: bodyVarCount ? bodyParams : undefined,
+        headerText: String(headerExample),
+      }),
+      bodyVarCount,
+      kind: bodyVarCount ? "body_vars" : "static_text",
+    };
+  }
+
+  // Static body (hello_world / plain_text): omit components entirely.
+  if (bodyVarCount === 0) {
+    return {
+      ok: true,
+      components: [],
+      bodyVarCount: 0,
+      kind: "static_text",
+    };
+  }
+
+  return {
+    ok: true,
+    components: buildTemplateComponents({ bodyParams }),
+    bodyVarCount,
+    kind: "body_vars",
+  };
 }
 
 export async function syncWaTemplates(accountId: string): Promise<{
@@ -130,15 +300,17 @@ export async function syncWaTemplates(accountId: string): Promise<{
         const category = (row.category || "utility").toLowerCase();
         const components = row.components ?? [];
         const preview = bodyPreviewFromComponents(components);
+        const variableLabels = extractBodyVariableLabels(preview);
         await sql(
           `insert into wa_message_templates
              (account_id, name, language, category, status, body_preview, variables,
               meta_template_id, components, rejected_reason, synced_at, updated_at)
-           values ($1,$2,$3,$4,$5,$6,'[]'::jsonb,$7,$8::jsonb,$9,now(),now())
+           values ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9::jsonb,$10,now(),now())
            on conflict (account_id, name, language) do update set
              category = excluded.category,
              status = excluded.status,
              body_preview = excluded.body_preview,
+             variables = excluded.variables,
              meta_template_id = excluded.meta_template_id,
              components = excluded.components,
              rejected_reason = excluded.rejected_reason,
@@ -151,6 +323,7 @@ export async function syncWaTemplates(accountId: string): Promise<{
             category,
             status,
             preview || null,
+            JSON.stringify(variableLabels),
             row.id || null,
             JSON.stringify(components),
             row.rejected_reason || null,

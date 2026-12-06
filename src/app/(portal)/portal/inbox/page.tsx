@@ -103,6 +103,12 @@ export default async function InboxPage({
     category: t.category || undefined,
     source: t.source,
     status: t.status,
+    language: "language" in t ? (t.language as string | null) : null,
+    variables: "variables" in t ? t.variables : undefined,
+    inbox_sendable: "inbox_sendable" in t ? Boolean(t.inbox_sendable) : true,
+    inbox_send_error:
+      "inbox_send_error" in t ? ((t.inbox_send_error as string | null) ?? null) : null,
+    template_kind: "template_kind" in t ? String(t.template_kind || "") : null,
   }));
 
   const activeId =
