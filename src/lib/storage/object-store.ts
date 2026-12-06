@@ -1,3 +1,4 @@
+import type { ServerSideEncryption } from "@aws-sdk/client-s3";
 /**
  * Production-compatible object storage for attachments and media.
  * Drivers: local (default/dev/test), s3 (AWS / S3-compatible).
@@ -91,7 +92,9 @@ async function putS3(key: string, body: Buffer, contentType: string): Promise<St
       Key: key,
       Body: body,
       ContentType: contentType,
-      ServerSideEncryption: process.env.S3_SSE?.trim() || undefined,
+      ServerSideEncryption: (process.env.S3_SSE?.trim() || undefined) as
+        | ServerSideEncryption
+        | undefined,
     }),
   );
   return { driver: "s3", key, byteSize: body.byteLength, contentType };
