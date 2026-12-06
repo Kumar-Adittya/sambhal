@@ -26,7 +26,7 @@
 | Phase | Name | Status | Requirements summary | Files / migrations | Tests | Results | Outstanding | Blockers | Commit SHA |
 |-------|------|--------|----------------------|--------------------|-------|---------|-------------|----------|------------|
 | 0 | Repository audit & baseline | `complete` | Read-only audit; three MASTER docs; baseline commands | `docs/whatsapp/MASTER_*.md` only | tsc, test:whatsapp, test:communications, lint | See §Baseline (Phase 0) | Build deferred in Phase 0 | None for docs | `2910ab6` |
-| — | Baseline stabilization | `complete` | Fix cert/staging test drift; wallet fixture isolation; lint | Tests/lint/docs only — no WA product phases | See §Baseline (post-stabilization) | All listed checks PASS | — | — | see HEAD after stabilization commit |
+| — | Baseline stabilization | `complete` | Fix cert/staging test drift; wallet fixture isolation; lint | Tests/lint/docs only — no WA product phases | See §Baseline (post-stabilization) | All listed checks PASS | — | — | `3c25572` |
 | 1 | Super Admin Meta platform | `blocked_on_phase0_review` | Meta overview, config, webhook monitor, tenant connections | Admin routes + readiness APIs | Admin health / no secret leak | — | — | Phase 0 review | — |
 | 2 | Tenant self-service UI | `blocked_on_phase0_review` | Connect with Meta UX states; settings route; advanced manual | Portal whatsapp/settings | UI/API smoke | — | — | Phase 0 review | — |
 | 3 | Embedded Signup backend | `blocked_on_phase0_review` | State security; asset discovery; subscribe/register; lifecycle | `embedded-signup.ts`, complete/start routes | New ES tests | — | Client asset trust | Meta ES config / App Review (`blocked_external` for prod enable) | — |
