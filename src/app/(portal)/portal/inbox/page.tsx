@@ -178,14 +178,14 @@ export default async function InboxPage({
     await ensureSeeded();
     const lead = await sqlOne<{
       name: string;
-      phone: string;
+      mobile: string;
       source: string | null;
       budget_min: number | null;
       budget_max: number | null;
       listing_title: string | null;
       locality: string | null;
     }>(
-      `select ld.name, ld.phone, ld.source, ld.budget_min, ld.budget_max,
+      `select ld.name, ld.mobile, ld.source, ld.budget_min, ld.budget_max,
               l.title as listing_title, l.locality
        from leads ld
        left join listings l on l.id = ld.listing_id and l.account_id = ld.account_id
@@ -194,7 +194,7 @@ export default async function InboxPage({
     );
     if (lead) {
       leadName = lead.name || leadName;
-      leadPhone = lead.phone || leadPhone;
+      leadPhone = lead.mobile || leadPhone;
       leadSource = lead.source;
       budgetMin = lead.budget_min != null ? Number(lead.budget_min) : null;
       budgetMax = lead.budget_max != null ? Number(lead.budget_max) : null;
