@@ -18,11 +18,25 @@ export function AdminVoiceCertificationActions() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "failed");
+
       if (action === "run_exotel_health") {
+        if (data.blocked) {
+          setMsg(`Health blocked (${data.reason || "config"}). Refresh for audit.`);
+        } else if (data.ok) {
+          const r = data.result || {};
+          setMsg(
+            `Health OK · http=${r.httpStatus ?? "n/a"} · ${r.classification || "success"} · ${r.timestamp || ""}`,
+          );
+        } else {
+          const r = data.result || {};
+          setMsg(
+            `Health FAILED · ${r.classification || "error"} · http=${r.httpStatus ?? "n/a"} · ${r.error || ""}`,
+          );
+        }
+      } else if (action === "config_audit") {
+        const issues = Array.isArray(data.issues) ? data.issues.length : 0;
         setMsg(
-          data.ok
-            ? `Health OK (http_attempted=${data.httpAttempted}, simulated=${data.simulated})`
-            : `Health FAILED: ${data.error}`,
+          `Config audit · ready=${String(data.ready)} · mode=${data.providerMode ?? "unset"} · issues=${issues}`,
         );
       } else {
         setMsg("Recorded. Refresh page to see evidence.");
@@ -36,6 +50,9 @@ export function AdminVoiceCertificationActions() {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      <Button size="sm" variant="outline" disabled={busy} onClick={() => void run("config_audit")}>
+        Audit config
+      </Button>
       <Button size="sm" disabled={busy} onClick={() => void run("run_exotel_health")}>
         Run Exotel health
       </Button>

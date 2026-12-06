@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { VoiceProvider, VoiceCredentials } from "@/lib/voice/provider";
-import { assertProviderHttpAllowed, assertRealPstnDialAllowed } from "@/lib/voice/provider";
+import { assertProviderHttpAllowed, assertRealPstnDialAllowed } from "@/lib/voice/gates";
 import type { NormalizedCallEvent, VoiceCallStatus } from "@/lib/voice/types";
 import { voiceProviderMode } from "@/lib/voice/env";
 
@@ -55,6 +55,55 @@ export function verifyExotelSignature(
   } catch {
     return false;
   }
+}
+
+export async function probeExotelAccount(creds: VoiceCredentials): Promise<{
+  ok: boolean;
+  httpStatus?: number;
+  error?: string;
+  accountPresent: boolean;
+  classification: "success" | "auth_failure" | "network_failure" | "provider_error" | "config_blocked" | "missing_credentials";
+}> {
+  if (!hasExotelCreds(creds)) {
+    return {
+      ok: false,
+      error: "missing_credentials",
+      accountPresent: false,
+      classification: "missing_credentials",
+    };
+  }
+  const httpGate = assertProviderHttpAllowed();
+  if (!httpGate.allowed) {
+    return {
+      ok: false,
+      error: httpGate.reason,
+      accountPresent: false,
+      classification: "config_blocked",
+    };
+  }
+  const res = await exotelRequest(creds, "GET", ".json");
+  if (!res.ok) {
+    const classification =
+      res.status === 401 || res.status === 403
+        ? "auth_failure"
+        : !res.status
+          ? "network_failure"
+          : "provider_error";
+    return {
+      ok: false,
+      httpStatus: res.status,
+      error: res.error,
+      accountPresent: false,
+      classification,
+    };
+  }
+  const account = (res.json?.Account || res.json) as Record<string, unknown> | undefined;
+  return {
+    ok: true,
+    httpStatus: res.status ?? 200,
+    accountPresent: Boolean(account && (account.Sid || account.sid || res.json)),
+    classification: "success",
+  };
 }
 
 async function exotelRequest(
@@ -306,9 +355,27 @@ export const exotelVoiceProvider: VoiceProvider = {
       };
     }
 
+    // Timestamp / replay protection when provider supplies a timestamp header.
+    const tsHeader =
+      headers.get("x-exotel-timestamp") ||
+      headers.get("x-webhook-timestamp") ||
+      headers.get("x-request-timestamp");
+    if (tsHeader && (mode === "sandbox" || mode === "live")) {
+      const ts = Number(tsHeader);
+      const ms = ts > 1e12 ? ts : ts * 1000;
+      if (!Number.isFinite(ms)) {
+        return { ok: false, events: [], error: "invalid_timestamp", signatureValid };
+      }
+      const skew = Math.abs(Date.now() - ms);
+      const maxSkewMs = 5 * 60 * 1000;
+      if (skew > maxSkewMs) {
+        return { ok: false, events: [], error: "timestamp_replay_rejected", signatureValid };
+      }
+    }
+
     const payload = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
     const providerCallId = String(
-      payload.CallSid || payload.call_sid || payload.Sid || payload.CallSid || "",
+      payload.CallSid || payload.call_sid || payload.Sid || "",
     );
     if (!providerCallId) {
       return { ok: false, events: [], error: "missing_call_sid", signatureValid };
@@ -326,6 +393,7 @@ export const exotelVoiceProvider: VoiceProvider = {
       connectedSeconds: Number(payload.ConversationDuration || payload.TalkTime || 0) || undefined,
       recordingUrl: payload.RecordingUrl ? String(payload.RecordingUrl) : undefined,
       rawType: String(payload.Status || payload.EventType || "status"),
+      occurredAt: tsHeader || undefined,
     };
     return { ok: true, events: [event], signatureValid };
   },

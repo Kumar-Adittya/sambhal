@@ -2,19 +2,23 @@ import { NextResponse } from "next/server";
 import { ensureSeeded, sql } from "@/lib/db";
 import { getApiDealerContext } from "@/lib/session";
 import {
-  checkExotelConnectivity,
   getVoiceCertificationReport,
   recordCertificationEvidence,
+  runPhase2ExotelHealthAndRecord,
 } from "@/lib/voice/certification";
-import { exotelEnvCredentials, hasExotelEnvCredentials } from "@/lib/voice/env";
-import { decryptPortalCredentials } from "@/lib/integrations/portals/crypto";
+import { auditPhase2StagingConfig } from "@/lib/voice/staging-readiness";
 
-export async function GET() {
+export async function GET(request: Request) {
   await ensureSeeded();
   const ctx = await getApiDealerContext();
   if (!ctx.ok) return ctx.response;
   if (ctx.user.role !== "super_admin") {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  }
+
+  const url = new URL(request.url);
+  if (url.searchParams.get("config_audit") === "1") {
+    return NextResponse.json(auditPhase2StagingConfig());
   }
 
   const report = await getVoiceCertificationReport(ctx.account?.id);
@@ -32,52 +36,34 @@ export async function POST(request: Request) {
   const action = String(body?.action || "");
 
   if (action === "suspend_tenant_provider") {
-    const accountId = String(body?.account_id || "");
-    const providerId = String(body?.provider_id || "");
     await sql(
       `update voice_provider_credentials set status = 'suspended', updated_at = now()
        where account_id = $1 and provider_id = $2`,
-      [accountId, providerId],
+      [String(body?.account_id || ""), String(body?.provider_id || "")],
     );
     return NextResponse.json({ ok: true });
   }
 
   if (action === "pause_campaign") {
-    const campaignId = String(body?.campaign_id || "");
-    await sql(
-      `update voice_campaigns set status = 'PAUSED', updated_at = now() where id = $1`,
-      [campaignId],
-    );
+    await sql(`update voice_campaigns set status = 'PAUSED', updated_at = now() where id = $1`, [
+      String(body?.campaign_id || ""),
+    ]);
     return NextResponse.json({ ok: true });
   }
 
+  if (action === "config_audit") {
+    return NextResponse.json(auditPhase2StagingConfig());
+  }
+
   if (action === "run_exotel_health") {
-    let creds = exotelEnvCredentials();
-    const row = await sql<{ secret_encrypted: string | null; public_config: Record<string, unknown> }>(
-      `select secret_encrypted, public_config from voice_provider_credentials
-       where provider_id = 'exotel' and status in ('configured','verified')
-       order by updated_at desc limit 1`,
-    );
-    if (row[0]?.secret_encrypted) {
-      const secrets = decryptPortalCredentials(row[0].secret_encrypted) || {};
-      creds = { ...creds, ...((row[0].public_config || {}) as typeof creds), ...secrets };
-    }
-    const result = await checkExotelConnectivity(creds);
-    await recordCertificationEvidence({
-      evidenceKey: "exotel_provider_health",
-      category: "provider_health",
-      status: result.ok ? "PROVIDER_SANDBOX_VERIFIED" : "BLOCKED",
-      title: result.ok ? "Exotel account health OK" : "Exotel health failed",
-      detail: {
-        ok: result.ok,
-        error: result.error || null,
-        http_attempted: result.httpAttempted,
-        env_creds_present: hasExotelEnvCredentials(),
-        // never store secrets
-      },
-      simulated: result.simulated,
-      providerId: "exotel",
+    const host =
+      request.headers.get("x-forwarded-host") ||
+      request.headers.get("host") ||
+      process.env.VERCEL_URL ||
+      "local";
+    const result = await runPhase2ExotelHealthAndRecord({
       recordedBy: ctx.user.id,
+      host,
     });
     return NextResponse.json(result);
   }
@@ -90,7 +76,7 @@ export async function POST(request: Request) {
       title: "Automated voice certification suite",
       detail: {
         command: "npm run test:voice:cert",
-        note: "Recorded by operator/admin after green local run — does not imply provider sandbox",
+        note: "Does not imply provider sandbox or staging live",
       },
       simulated: true,
       recordedBy: ctx.user.id,

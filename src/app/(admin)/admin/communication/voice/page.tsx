@@ -3,7 +3,6 @@ import { Badge } from "@/components/ui/badge";
 import { ensureSeeded, sql } from "@/lib/db";
 import { requireSuperAdmin } from "@/lib/auth";
 import { getVoiceCertificationReport } from "@/lib/voice/certification";
-import { formatPaise } from "@/lib/communications/money";
 import { formatDateTime } from "@/lib/utils";
 import { AdminVoiceCertificationActions } from "@/components/voice/admin-voice-certification";
 
@@ -14,15 +13,23 @@ export default async function AdminVoiceOpsPage() {
   const report = await getVoiceCertificationReport();
   const failedCalls = await sql<{
     id: string;
-    status: string;
     failure_reason: string | null;
     provider_id: string;
     created_at: string;
   }>(
-    `select id, status, failure_reason, provider_id, created_at
+    `select id, failure_reason, provider_id, created_at
      from voice_calls where status = 'FAILED'
      order by created_at desc limit 20`,
   );
+
+  const phase2Flags = [
+    ["Configuration Ready", report.phase2.configuration_ready],
+    ["Provider Health Verified", report.phase2.provider_health_verified],
+    ["Webhook Verified", report.phase2.webhook_verified],
+    ["Compliance Ready", report.phase2.compliance_ready],
+    ["Staging Live Verified", report.phase2.staging_live_verified],
+    ["Production Ready", report.phase2.production_ready],
+  ] as const;
 
   return (
     <div className="space-y-6 animate-rise">
@@ -30,7 +37,8 @@ export default async function AdminVoiceOpsPage() {
         <div>
           <h1 className="font-display text-3xl">Voice operations & certification</h1>
           <p className="text-[var(--muted-foreground)]">
-            Honest release classification. Mock tests never show Live Certified.
+            Phase 2: connectivity + signed webhooks. Health alone never sets Staging Live or
+            Production Ready.
           </p>
         </div>
         <AdminVoiceCertificationActions />
@@ -38,98 +46,85 @@ export default async function AdminVoiceOpsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            Overall status
+          <CardTitle className="flex flex-wrap items-center gap-2">
+            Overall
             <Badge variant="outline">{report.overall}</Badge>
-            {report.green_live_certified ? (
-              <Badge>Live Certified</Badge>
-            ) : (
-              <Badge variant="outline">Not live-certified</Badge>
-            )}
+            <Badge variant="outline">Not live-certified</Badge>
           </CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-sm">
-          {report.statuses.map((s) => (
-            <div key={s.key} className="rounded border border-[var(--border)] p-3">
+        <CardContent className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {phase2Flags.map(([label, ready]) => (
+            <div key={label} className="rounded border border-[var(--border)] p-3 text-sm">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium">{s.key}</span>
-                <Badge variant={s.active ? "default" : "outline"}>
-                  {s.active ? "yes" : "no"}
-                </Badge>
+                <span className="font-medium">{label}</span>
+                <Badge variant={ready ? "default" : "outline"}>{ready ? "yes" : "no"}</Badge>
               </div>
-              <p className="mt-1 text-[var(--muted-foreground)]">{s.note}</p>
             </div>
           ))}
         </CardContent>
       </Card>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          ["Mode", report.runtime.mode],
-          ["Staging dial auth", String(report.runtime.staging_call_authorized)],
-          ["Live dial auth", String(report.runtime.live_authorized)],
-          ["Wallet dry-run", String(report.runtime.certification_dry_run)],
-          ["Config ready", String(report.readiness.configuration)],
-          ["Provider connectivity evidence", String(report.readiness.provider_connectivity)],
-          ["Webhook sig seen", String(report.readiness.webhook_verification)],
-          ["Failed calls (7d)", report.readiness.failed_calls_7d],
-        ].map(([label, value]) => (
-          <Card key={String(label)}>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm text-[var(--muted-foreground)]">{label}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-lg font-semibold break-all">{value}</CardContent>
-          </Card>
-        ))}
-      </div>
-
       <Card>
         <CardHeader>
-          <CardTitle>Compliance readiness</CardTitle>
+          <CardTitle>Phase 2 config audit</CardTitle>
         </CardHeader>
-        <CardContent className="text-sm space-y-1">
-          <p>DND enforcement: {report.runtime.dnd_enforcement}</p>
-          <p>Ready: {String(report.readiness.compliance.ready)}</p>
-          <p className="text-[var(--muted-foreground)]">{report.readiness.compliance.note}</p>
-          {report.readiness.compliance.blocks_production ? (
-            <p className="text-amber-700">Blocks PRODUCTION_READY until registry/process approved.</p>
-          ) : null}
+        <CardContent className="space-y-2 text-sm">
+          <p>
+            Ready: {String(report.phase2.config_audit.ready)} · Mode:{" "}
+            {report.phase2.config_audit.providerMode ?? "unset"} · Silently mock:{" "}
+            {String(report.phase2.config_audit.silently_mock)}
+          </p>
+          <p>
+            PSTN blocked: {String(report.phase2.phase2_pstn_blocked)} · Dry-run wallet:{" "}
+            {String(report.phase2.wallet_dry_run)}
+          </p>
+          {report.phase2.config_audit.issues.length === 0 ? (
+            <p className="text-[var(--muted-foreground)]">No config issues.</p>
+          ) : (
+            <ul className="list-disc pl-5">
+              {report.phase2.config_audit.issues.map((i) => (
+                <li key={`${i.key}-${i.kind}`}>
+                  <code>{i.key}</code> — {i.kind}: {i.detail}
+                </li>
+              ))}
+            </ul>
+          )}
         </CardContent>
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Last webhook / staging call</CardTitle>
+            <CardTitle>Webhook / health evidence</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-sm">
             <p>
-              Webhook:{" "}
+              Last webhook:{" "}
               {report.readiness.last_webhook
                 ? `${report.readiness.last_webhook.provider_id} · sig=${report.readiness.last_webhook.signature_valid} · ${formatDateTime(report.readiness.last_webhook.created_at)}`
                 : "none"}
             </p>
             <p>
-              Non-mock call:{" "}
-              {report.readiness.last_successful_staging_call
-                ? `${report.readiness.last_successful_staging_call.provider_id} · ${report.readiness.last_successful_staging_call.status} · ${formatDateTime(report.readiness.last_successful_staging_call.created_at)}`
-                : "none (expected until authorized staging dial)"}
+              Last signed Exotel webhook:{" "}
+              {report.readiness.last_signed_exotel_webhook
+                ? formatDateTime(report.readiness.last_signed_exotel_webhook.created_at)
+                : "none (configure Exotel callback; no fabricated events)"}
             </p>
             <p>
-              Dispatch lease:{" "}
-              {report.readiness.dispatch_lease
-                ? JSON.stringify(report.readiness.dispatch_lease.last_result)
-                : "none"}
+              Non-mock call:{" "}
+              {report.readiness.last_successful_staging_call
+                ? formatDateTime(report.readiness.last_successful_staging_call.created_at)
+                : "none (expected in Phase 2)"}
             </p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Certification evidence</CardTitle>
+            <CardTitle>Evidence ledger</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2 text-sm max-h-80 overflow-auto">
+          <CardContent className="max-h-80 space-y-2 overflow-auto text-sm">
             {report.evidence.length === 0 ? (
-              <p className="text-[var(--muted-foreground)]">No evidence rows yet.</p>
+              <p className="text-[var(--muted-foreground)]">No evidence yet.</p>
             ) : (
               report.evidence.map((e) => {
                 const row = e as Record<string, unknown>;
@@ -140,7 +135,7 @@ export default async function AdminVoiceOpsPage() {
                       <Badge variant="outline">{String(row.status)}</Badge>
                     </div>
                     <p className="text-[var(--muted-foreground)]">
-                      {String(row.evidence_key)} · simulated={String(row.simulated)} ·{" "}
+                      {String(row.evidence_key)} · sim={String(row.simulated)} ·{" "}
                       {formatDateTime(String(row.created_at))}
                     </p>
                   </div>
@@ -153,7 +148,7 @@ export default async function AdminVoiceOpsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Failed calls</CardTitle>
+          <CardTitle>Failed calls (7d context)</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 text-sm">
           {failedCalls.length === 0 ? (
@@ -168,11 +163,6 @@ export default async function AdminVoiceOpsPage() {
               </div>
             ))
           )}
-          <p className="text-xs text-[var(--muted-foreground)]">
-            Wallet reconciliation uses voice_usage_records (once per call). Dry-run mode skips
-            deductions: {String(report.readiness.wallet_dry_run)}. Cost display only when charged:{" "}
-            {formatPaise(0)}.
-          </p>
         </CardContent>
       </Card>
     </div>

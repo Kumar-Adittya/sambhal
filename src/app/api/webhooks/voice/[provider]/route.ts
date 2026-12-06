@@ -4,6 +4,7 @@ import { getVoiceProvider } from "@/lib/voice/provider";
 import { processNormalizedWebhookEvents } from "@/lib/voice/engine";
 import { decryptPortalCredentials } from "@/lib/integrations/portals/crypto";
 import { exotelEnvCredentials } from "@/lib/voice/env";
+import { recordWebhookCertificationFromProviderEvent } from "@/lib/voice/certification";
 
 type Ctx = { params: Promise<{ provider: string }> };
 
@@ -104,6 +105,16 @@ export async function POST(request: Request, context: Ctx) {
     const mapped = await resolveAccountFromCall(providerId, handled.events[0].providerCallId);
     accountId = mapped?.account_id || null;
   }
+
+  // Phase 2: record signed Exotel webhook evidence from real provider traffic only.
+  // May succeed signature-wise before call mapping (no PSTN in this phase).
+  await recordWebhookCertificationFromProviderEvent({
+    providerId,
+    signatureValid: handled.signatureValid,
+    providerEventId,
+    mappedAccount: Boolean(accountId),
+    error: accountId ? null : "unmapped_call",
+  }).catch(() => undefined);
 
   if (!accountId) {
     return NextResponse.json({ ok: false, error: "unmapped_call" }, { status: 404 });
