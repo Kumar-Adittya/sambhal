@@ -446,6 +446,123 @@ export type WaTemplateComponent = {
 };
 
 /**
+ * Register the Cloud API phone number (required before first send on some test/sandbox numbers).
+ * Idempotent — Meta returns success if already registered.
+ */
+export async function registerWhatsAppCloudNumber(accountId: string): Promise<{
+  ok: boolean;
+  message: string;
+  already_registered?: boolean;
+}> {
+  await ensureSeeded();
+  const creds = await getWaCredentialsServerOnly(accountId);
+  if (!creds?.access_token || !creds.phone_number_id) {
+    return { ok: false, message: "missing_live_credentials" };
+  }
+  const version = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0";
+  const pin = (process.env.WHATSAPP_CLOUD_REGISTER_PIN || "123456").replace(/\D/g, "").slice(0, 6) || "123456";
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/${version}/${creds.phone_number_id}/register`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${creds.access_token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ messaging_product: "whatsapp", pin }),
+        signal: AbortSignal.timeout(20_000),
+      },
+    );
+    const json = (await res.json()) as {
+      success?: boolean;
+      error?: { message?: string; code?: number; error_subcode?: number };
+    };
+    if (!res.ok) {
+      const msg = json.error?.message || `HTTP ${res.status}`;
+      // Already registered / no-op style errors — treat as ok for send retry.
+      if (
+        /already registered/i.test(msg) ||
+        json.error?.code === 100 ||
+        json.error?.error_subcode === 33
+      ) {
+        return { ok: true, message: msg, already_registered: true };
+      }
+      return { ok: false, message: msg };
+    }
+    return { ok: true, message: json.success === false ? "register_uncertain" : "registered" };
+  } catch (e) {
+    return {
+      ok: false,
+      message: e instanceof Error ? e.message : "register_failed",
+    };
+  }
+}
+
+/**
+ * Live-certification helper: ensure Cloud number is registered, then send an approved template.
+ * Records outbound_template evidence via sendWhatsAppTemplate on success.
+ */
+export async function sendLiveCertificationTemplate(input: {
+  accountId: string;
+  toWaId: string;
+  templateName?: string;
+  languageCode?: string;
+}): Promise<{
+  ok: boolean;
+  register?: Awaited<ReturnType<typeof registerWhatsAppCloudNumber>>;
+  send: WaSendResult;
+  to_wa_id: string;
+  template_name: string;
+  language_code: string;
+}> {
+  const normalized = input.toWaId.replace(/\D/g, "");
+  const templateName = (input.templateName || "hello_world").trim() || "hello_world";
+  const languageCode = (input.languageCode || "en_US").trim() || "en_US";
+  const register = await registerWhatsAppCloudNumber(input.accountId);
+  const send = await sendWhatsAppTemplate({
+    accountId: input.accountId,
+    toWaId: normalized,
+    templateName,
+    languageCode,
+    bodyPreview: `Live cert: ${templateName}`,
+    forceDemo: false,
+  });
+  // If first send hit "Account not registered", retry register once more then resend.
+  if (
+    !send.ok &&
+    "error" in send &&
+    /133010|not registered/i.test(String(send.error || ""))
+  ) {
+    const registerRetry = await registerWhatsAppCloudNumber(input.accountId);
+    const sendRetry = await sendWhatsAppTemplate({
+      accountId: input.accountId,
+      toWaId: normalized,
+      templateName,
+      languageCode,
+      bodyPreview: `Live cert: ${templateName}`,
+      forceDemo: false,
+    });
+    return {
+      ok: sendRetry.ok,
+      register: registerRetry,
+      send: sendRetry,
+      to_wa_id: normalized,
+      template_name: templateName,
+      language_code: languageCode,
+    };
+  }
+  return {
+    ok: send.ok,
+    register,
+    send,
+    to_wa_id: normalized,
+    template_name: templateName,
+    language_code: languageCode,
+  };
+}
+
+/**
  * Send an approved WhatsApp message template via Graph API (`type: "template"`).
  * Demo: simulates acceptance without calling Meta.
  */

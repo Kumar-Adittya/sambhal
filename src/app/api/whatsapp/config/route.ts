@@ -6,6 +6,7 @@ import { requireFeature } from "@/lib/billing/feature-governance";
 import {
   getWaCredentialPublicStatus,
   saveWaCloudConfig,
+  sendLiveCertificationTemplate,
   testWaConnection,
 } from "@/lib/whatsapp/cloud-api";
 
@@ -59,6 +60,38 @@ export async function POST(request: Request) {
     revalidatePath("/portal/settings");
     revalidatePath("/portal/whatsapp");
     return NextResponse.json(result);
+  }
+
+  // Live cert path: register Cloud number if needed, send approved template, return readiness.
+  if (body.action === "live_cert_send") {
+    const to = String(body.to || body.to_wa_id || "").replace(/\D/g, "");
+    if (to.length < 10) {
+      return NextResponse.json({ ok: false, error: "to_required" }, { status: 400 });
+    }
+    const result = await sendLiveCertificationTemplate({
+      accountId: account.id,
+      toWaId: to,
+      templateName: body.template_name != null ? String(body.template_name) : undefined,
+      languageCode: body.template_language != null ? String(body.template_language) : undefined,
+    });
+    const { getDealerWhatsAppReadinessFlags } = await import(
+      "@/lib/whatsapp/staging-readiness"
+    );
+    const readiness = await getDealerWhatsAppReadinessFlags(account.id);
+    revalidatePath("/portal/whatsapp");
+    revalidatePath("/portal/inbox");
+    return NextResponse.json({
+      ok: result.ok,
+      register: result.register,
+      send: result.send,
+      to_wa_id: result.to_wa_id,
+      template_name: result.template_name,
+      language_code: result.language_code,
+      certification_state: readiness.certification_state,
+      connection_verified: readiness.connection_verified,
+      live_certified: readiness.live_certified,
+      readiness_blockers: readiness.blockers,
+    });
   }
 
   // Prefer platform verify token when dealer leaves field blank (shared Meta app callback).
