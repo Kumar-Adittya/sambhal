@@ -1,0 +1,75 @@
+# Pull-request / push CI — mocked providers only. No live Meta/MSG91/SES/Exotel/Razorpay.
+# Live provider verification requires a separate, manually authorized workflow.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Lint · typecheck · tests · migrate · build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      # Force local disposable DB paths — never use remote DATABASE_URL in PR CI.
+      CI: "true"
+      NODE_ENV: test
+      ALLOW_DEMO_SEED: "1"
+      COMMUNICATIONS_PROVIDER_MODE: mock
+      VOICE_PROVIDER_MODE: mock
+      VOICE_CERTIFICATION_DRY_RUN: "true"
+      OBJECT_STORAGE_DRIVER: local
+      BOOTSTRAP_ADMIN_EMAIL: ci-admin@test.local
+      BOOTSTRAP_ADMIN_PASSWORD: CiAdminPass1!Extra
+      BOOTSTRAP_PILOT_EMAIL: ci-pilot@test.local
+      BOOTSTRAP_PILOT_PASSWORD: CiPilotPass1!Extra
+      PORTAL_CREDENTIALS_KEY: ci-portal-credentials-key-32chars
+      COMM_DISPATCH_SECRET: ci-comm-dispatch-secret-32chars
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript check
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: WhatsApp tests
+        run: npm run test:whatsapp
+
+      - name: Communications tests
+        run: npm run test:communications
+
+      - name: WhatsApp load harness (mock)
+        run: npm run test:whatsapp-load
+        env:
+          LOAD_WEBHOOKS: "50"
+          LOAD_WALLET: "25"
+
+      - name: Migration validation (030–035, disposable)
+        run: npm run validate:migrations
+
+      - name: Safe production build
+        run: npm run build:safe
