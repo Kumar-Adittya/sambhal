@@ -10,9 +10,11 @@ import {
 } from "@/lib/whatsapp/cloud-api";
 import { adminTenantConnectionAction } from "@/lib/whatsapp/platform-meta";
 import {
+  dualWriteDefaultConnection,
   ensureWaMultiConnectionBackfill,
   getDefaultWaConnectionId,
   multiConnectionSchemaReady,
+  reconcileDefaultConnectionFromLegacy,
 } from "@/lib/whatsapp/multi-connection";
 
 describe("whatsapp multi-connection schema (phase 4)", () => {
@@ -331,6 +333,120 @@ describe("whatsapp multi-connection schema (phase 4)", () => {
         [state, accountId, otherConn],
       );
     });
+  });
+
+  it("fail-closed dual-write throws when multi-connection schema is missing", async () => {
+    const brokenDb = {
+      sql: async () => {
+        throw new Error("relation wa_connections does not exist");
+      },
+      sqlOne: async () => {
+        throw new Error("relation wa_connections does not exist");
+      },
+    };
+    await assert.rejects(
+      () =>
+        dualWriteDefaultConnection(
+          {
+            accountId,
+            phoneNumberId: "pnid_missing_schema",
+            wabaId: "waba_missing_schema",
+            mode: "live",
+            writeCredentials: true,
+            accessTokenEncrypted: "x",
+          },
+          brokenDb as never,
+        ),
+      /wa_multi_connection_schema_missing/,
+    );
+  });
+
+  it("concurrent credential saves leave legacy and dual-write consistent", async () => {
+    await saveWaCloudConfig({
+      accountId,
+      accessToken: "p42_base_token",
+      phoneNumberId: "pnid_p42_concurrent",
+      wabaId: "waba_p42_concurrent",
+      mode: "live",
+    });
+    const connId = await getDefaultWaConnectionId(accountId);
+    assert.ok(connId);
+    await sql(
+      `update wa_connections set connection_status='connected', updated_at=now() where id=$1`,
+      [connId],
+    );
+    await sql(
+      `update account_wa set connection_status='connected', updated_at=now() where account_id=$1`,
+      [accountId],
+    );
+
+    await Promise.all([
+      saveWaCloudConfig({
+        accountId,
+        accessToken: "p42_concurrent_alpha",
+        phoneNumberId: "pnid_p42_concurrent",
+        wabaId: "waba_p42_concurrent",
+        mode: "live",
+      }),
+      saveWaCloudConfig({
+        accountId,
+        accessToken: "p42_concurrent_beta",
+        phoneNumberId: "pnid_p42_concurrent",
+        wabaId: "waba_p42_concurrent",
+        mode: "live",
+      }),
+    ]);
+
+    const legacy = await getWaCredentialsServerOnly(accountId);
+    assert.ok(
+      legacy?.access_token === "p42_concurrent_alpha" ||
+        legacy?.access_token === "p42_concurrent_beta",
+    );
+
+    const cred = await sqlOne<{ token_hint: string | null }>(
+      `select token_hint from wa_connection_credentials where connection_id=$1`,
+      [connId],
+    );
+    assert.ok(cred?.token_hint);
+    assert.equal(cred?.token_hint, `****${legacy!.access_token!.slice(-4)}`);
+
+    const conn = await sqlOne<{ connection_status: string }>(
+      `select connection_status from wa_connections where id=$1`,
+      [connId],
+    );
+    assert.equal(conn?.connection_status, "connected");
+
+    // Reconcile from DB must not stomp status and must mirror current legacy token hint.
+    await reconcileDefaultConnectionFromLegacy(accountId);
+    const after = await sqlOne<{ connection_status: string }>(
+      `select connection_status from wa_connections where id=$1`,
+      [connId],
+    );
+    assert.equal(after?.connection_status, "connected");
+  });
+
+  it("033 oauth composite FK creation is idempotent", async () => {
+    // Re-running the guarded DO block must not throw.
+    await sql(`
+      do $$
+      begin
+        if not exists (
+          select 1 from pg_constraint
+          where conname = 'whatsapp_oauth_states_connection_account_fkey'
+        ) then
+          alter table whatsapp_oauth_states
+            add constraint whatsapp_oauth_states_connection_account_fkey
+            foreign key (connection_id, account_id)
+            references wa_connections (id, account_id)
+            on delete cascade;
+        end if;
+      end $$;
+    `);
+    const row = await sqlOne<{ c: number }>(
+      `select count(*)::int as c from pg_constraint
+       where conname = 'whatsapp_oauth_states_connection_account_fkey'`,
+    );
+    assert.equal(row?.c, 1);
   });
 
   it("repairs orphan phone/credential rows via ensureWaMultiConnectionBackfill", async () => {

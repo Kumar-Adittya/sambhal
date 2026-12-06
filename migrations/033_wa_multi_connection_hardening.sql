@@ -19,11 +19,20 @@ where s.connection_id is not null
     where c.id = s.connection_id and c.account_id = s.account_id
   );
 
-alter table whatsapp_oauth_states
-  add constraint whatsapp_oauth_states_connection_account_fkey
-  foreign key (connection_id, account_id)
-  references wa_connections (id, account_id)
-  on delete cascade;
+-- Idempotent: safe if constraint already exists (re-run / repair).
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'whatsapp_oauth_states_connection_account_fkey'
+  ) then
+    alter table whatsapp_oauth_states
+      add constraint whatsapp_oauth_states_connection_account_fkey
+      foreign key (connection_id, account_id)
+      references wa_connections (id, account_id)
+      on delete cascade;
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------------
 -- Repair: phones from wa_credentials when account_wa phone missing / orphan path

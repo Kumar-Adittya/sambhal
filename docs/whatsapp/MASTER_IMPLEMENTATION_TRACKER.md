@@ -121,6 +121,7 @@
 | 2026-12-06 | Phase 3 follow-up maintenance: close review M1/M2 + L1–L3 (discovery error propagation, account rate buckets, Graph display preference, asset_ambiguous, negative tests). No schema change. Phase 4 still NOT AUTHORIZED. Push/deploy still NOT AUTHORIZED. |
 | 2026-12-06 | Phase 4 Multi-Connection DB authorized and implemented (additive schema + backfill + dual-write). Readers remain legacy until Phase 5. Phase 5–14 NOT AUTHORIZED. Push/deploy NOT AUTHORIZED. |
 | 2026-12-06 | Phase 4.1 consistency hardening: transactional dual-write, status preservation, tenant-bound OAuth FK, orphan backfill repair, recovery docs, structured logging. Phase 5–14 NOT AUTHORIZED. Push/deploy NOT AUTHORIZED. |
+| 2026-12-06 | Phase 4.2 dual-write reliability: idempotent 033 FK, fail-closed schema check, concurrency-safe TX retry (no stale legacy rewrite). Phase 5–14 NOT AUTHORIZED. Push/deploy NOT AUTHORIZED. |
 
 ---
 
@@ -253,7 +254,7 @@ Before any environment that runs Phase 1 hardening code against Postgres:
 **Phase 1 status:** CLOSED (ACCEPT on `896ad48` / `2bc3b76`).  
 **Phase 2 status:** CLOSED (ACCEPT on `510bd1e` / `ea3cd09`).  
 **Phase 3 status:** IMPLEMENTED (local on `8f66199` + follow-up `7112ddc`) — ES security + review findings closed.  
-**Phase 4 status:** IMPLEMENTED (`9a96f00`) + **4.1 hardening** (`93d60a2`).  
+**Phase 4 status:** IMPLEMENTED (`9a96f00`) + **4.1** (`93d60a2`) + **4.2 reliability** (pending SHA).  
 **Agent stop:** Phase 5–14 NOT AUTHORIZED · Push NOT AUTHORIZED · Deployment NOT PERFORMED.
 
 ---
@@ -278,12 +279,14 @@ Before any environment that runs Phase 1 hardening code against Postgres:
 
 | Finding | Fix |
 |---------|-----|
-| M1 non-transactional dual-write | `withTransaction` around legacy + dual-write; reconcile retry + `logWarn` |
+| M1 non-transactional dual-write | `withTransaction` around legacy + dual-write; **4.2** atomic TX retry (no out-of-band stale rewrite) |
 | M2 status clobber on save | Routine saves omit `connectionStatus` (preserve existing) |
-| M3 oauth cross-tenant `connection_id` | Composite FK `(connection_id, account_id)` in `033` |
+| M3 oauth cross-tenant `connection_id` | Composite FK in `033`; **4.2** idempotent `pg_constraint` guard |
 | M4 webhook ledger | **Deferred to Phase 9** — table is skeleton only (no unique dedup, not wired) |
 | M5 missing recovery docs | See §Recovery below |
 | L1/L2 orphan backfill | `033` + `ensureWaMultiConnectionBackfill` repairs phones/creds |
+| 4.1 M2 schema null dual-write | **4.2** fail-closed throw `wa_multi_connection_schema_missing` |
+| 4.1 M3 catch stomps concurrent save | **4.2** catch = full TX retry only; reconcile reads DB truth |
 
 ### Recovery / rollback / backfill procedures
 

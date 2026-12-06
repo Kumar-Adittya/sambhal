@@ -146,7 +146,7 @@ export async function dualWriteDefaultConnection(
   },
   db: DbExec = defaultDb,
 ) {
-  // Caller may already be inside a transaction; avoid nested ensureSeeded side effects.
+  // Fail-closed: missing multi-connection schema must abort the surrounding transaction.
   try {
     await db.sqlOne(`select 1 from wa_connections limit 1`);
   } catch (e) {
@@ -154,7 +154,7 @@ export async function dualWriteDefaultConnection(
       account_id: input.accountId,
       error: e instanceof Error ? e.message : "schema_check_failed",
     });
-    return null;
+    throw new Error("wa_multi_connection_schema_missing");
   }
 
   const connectionId = await ensureDefaultConnectionRow(
@@ -168,7 +168,9 @@ export async function dualWriteDefaultConnection(
     },
     db,
   );
-  if (!connectionId) return null;
+  if (!connectionId) {
+    throw new Error("wa_multi_connection_default_missing");
+  }
 
   const mode = input.mode || "live";
   const phoneId = input.clearPhoneAndWaba
@@ -618,7 +620,9 @@ export async function ensureWaMultiConnectionBackfill(accountId?: string) {
 }
 
 /**
- * Reconcile default connection from current legacy rows (status-preserving).
+ * Reconcile default connection from current legacy DB rows only.
+ * Does not accept caller-supplied ciphertext (concurrency-safe).
+ * Omits connectionStatus so routine reconcile cannot clobber lifecycle state.
  */
 export async function reconcileDefaultConnectionFromLegacy(accountId: string) {
   await ensureWaMultiConnectionBackfill(accountId);
@@ -627,10 +631,10 @@ export async function reconcileDefaultConnectionFromLegacy(accountId: string) {
     waba_id: string | null;
     display_number: string | null;
     mode: string | null;
-    connection_status: string | null;
     token_expires_at: string | null;
+    updated_at: string | null;
   }>(
-    `select phone_number_id, waba_id, display_number, mode, connection_status, token_expires_at
+    `select phone_number_id, waba_id, display_number, mode, token_expires_at, updated_at
      from account_wa where account_id = $1`,
     [accountId],
   );
@@ -641,7 +645,12 @@ export async function reconcileDefaultConnectionFromLegacy(accountId: string) {
     app_secret_encrypted: string | null;
     phone_number_id: string | null;
     waba_id: string | null;
+    updated_at: string | null;
   }>(`select * from wa_credentials where account_id = $1`, [accountId]);
+
+  if (!aw && !cred) {
+    return null;
+  }
 
   return dualWriteDefaultConnection({
     accountId,
@@ -649,13 +658,13 @@ export async function reconcileDefaultConnectionFromLegacy(accountId: string) {
     phoneNumberId: aw?.phone_number_id || cred?.phone_number_id || null,
     displayNumber: aw?.display_number || null,
     mode: (aw?.mode as "demo" | "live") || "demo",
-    connectionStatus: aw?.connection_status || undefined,
+    // Intentionally omit connectionStatus — preserve existing dual-write lifecycle.
     tokenExpiresAt: aw?.token_expires_at || null,
     accessTokenEncrypted: cred?.access_token_encrypted ?? null,
     tokenHint: cred?.token_hint ?? null,
     webhookVerifyTokenEncrypted: cred?.webhook_verify_token_encrypted ?? null,
     appSecretEncrypted: cred?.app_secret_encrypted ?? null,
-    writeCredentials: true,
+    writeCredentials: Boolean(cred),
     auditAction: "connection.reconcile",
   });
 }
