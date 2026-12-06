@@ -2,7 +2,7 @@
 
 **Updated:** 2026-12-06  
 **Baseline code HEAD (pre-Phase-0-docs):** `3159b59`  
-**Phase 0 docs commit:** _(filled after docs commit)_  
+**Phase 0 docs commit:** `2910ab6`  
 
 ---
 
@@ -23,7 +23,7 @@
 
 | Phase | Name | Status | Requirements summary | Files / migrations | Tests | Results | Outstanding | Blockers | Commit SHA |
 |-------|------|--------|----------------------|--------------------|-------|---------|-------------|----------|------------|
-| 0 | Repository audit & baseline | `complete` | Read-only audit; three MASTER docs; baseline commands | `docs/whatsapp/MASTER_*.md` only | tsc, test:whatsapp, test:communications, lint | See §Baseline | Build deferred | None for docs | _(docs commit)_ |
+| 0 | Repository audit & baseline | `complete` | Read-only audit; three MASTER docs; baseline commands | `docs/whatsapp/MASTER_*.md` only | tsc, test:whatsapp, test:communications, lint | See §Baseline | Build deferred | None for docs | `2910ab6` |
 | 1 | Super Admin Meta platform | `blocked_on_phase0_review` | Meta overview, config, webhook monitor, tenant connections | Admin routes + readiness APIs | Admin health / no secret leak | — | — | Phase 0 review | — |
 | 2 | Tenant self-service UI | `blocked_on_phase0_review` | Connect with Meta UX states; settings route; advanced manual | Portal whatsapp/settings | UI/API smoke | — | — | Phase 0 review | — |
 | 3 | Embedded Signup backend | `blocked_on_phase0_review` | State security; asset discovery; subscribe/register; lifecycle | `embedded-signup.ts`, complete/start routes | New ES tests | — | Client asset trust | Meta ES config / App Review (`blocked_external` for prod enable) | — |
