@@ -83,6 +83,9 @@ export default async function AdminPage({
           <Link href="/admin/entitlements" className="text-[var(--primary)] underline">
             Entitlements
           </Link>
+          <Link href="/admin/whatsapp" className="text-[var(--primary)] underline">
+            WhatsApp health
+          </Link>
           <Link href="/admin/billing" className="text-[var(--primary)] underline">
             Billing console →
           </Link>

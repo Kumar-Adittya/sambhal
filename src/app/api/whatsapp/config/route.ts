@@ -18,16 +18,24 @@ export async function GET() {
   if (!gate.allowed) return NextResponse.json(gate, { status: 402 });
   const status = await getWaCredentialPublicStatus(account.id);
   const { getTemplatesSyncedAt } = await import("@/lib/whatsapp/templates");
+  const { getDealerWhatsAppReadinessFlags } = await import(
+    "@/lib/whatsapp/staging-readiness"
+  );
   const { sqlOne } = await import("@/lib/db");
   const errRow = await sqlOne<{ last_wa_error: string | null }>(
     `select last_wa_error from account_wa where account_id=$1`,
     [account.id],
   );
+  const readiness = await getDealerWhatsAppReadinessFlags(account.id);
   return NextResponse.json({
     whatsapp: {
       ...status,
       templates_synced_at: await getTemplatesSyncedAt(account.id),
       last_wa_error: errRow?.last_wa_error ?? null,
+      // Never true without platform + tenant mandatory config (no false LIVE READY)
+      live_ready: readiness.live_ready,
+      staging_certification: readiness.staging_certification,
+      readiness_blockers: readiness.blockers,
     },
   });
 }
