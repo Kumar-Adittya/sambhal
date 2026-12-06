@@ -109,6 +109,24 @@ export async function getWaCredentialsServerOnly(accountId: string): Promise<WaC
   };
 }
 
+/**
+ * Demo tenants may still connect Live Cloud API. When mode is live + connected with
+ * credentials, inbox/outbound must hit Meta — not force demo_simulated.
+ */
+export async function shouldForceWhatsAppDemo(
+  accountId: string,
+  accountIsDemo: boolean,
+): Promise<boolean> {
+  if (!accountIsDemo) return false;
+  const wa = await sqlOne<{ mode: string | null; connection_status: string }>(
+    `select mode, connection_status from account_wa where account_id=$1`,
+    [accountId],
+  );
+  if (wa?.mode !== "live" || wa.connection_status !== "connected") return true;
+  const creds = await getWaCredentialsServerOnly(accountId);
+  return !(creds?.access_token && creds.phone_number_id);
+}
+
 export async function saveWaCloudConfig(input: {
   accountId: string;
   accessToken?: string;
@@ -315,6 +333,15 @@ function normalizeWaId(waId: string) {
   return digits.length > 10 ? digits.slice(-10) : digits;
 }
 
+/** Graph `to` expects country code; inbox often stores last-10 Indian mobiles. */
+function toGraphRecipientId(waId: string) {
+  const digits = waId.replace(/\D/g, "");
+  if (!digits) return digits;
+  if (digits.length === 10 && /^[6-9]/.test(digits)) return `91${digits}`;
+  if (digits.length === 12 && digits.startsWith("91")) return digits;
+  return digits;
+}
+
 export async function isWaOptedOut(accountId: string, waId: string) {
   const normalized = normalizeWaId(waId);
   const full = waId.replace(/\D/g, "");
@@ -343,7 +370,7 @@ export async function sendWhatsAppText(input: {
   forceDemo?: boolean;
 }): Promise<WaSendResult> {
   await ensureSeeded();
-  const normalized = input.toWaId.replace(/\D/g, "");
+  const normalized = toGraphRecipientId(input.toWaId);
   if (await isWaOptedOut(input.accountId, normalized)) {
     return {
       ok: false,
@@ -592,7 +619,7 @@ export async function sendLiveCertificationTemplate(input: {
   template_name: string;
   language_code: string;
 }> {
-  const normalized = input.toWaId.replace(/\D/g, "");
+  const normalized = toGraphRecipientId(input.toWaId);
   const templateName = (input.templateName || "hello_world").trim() || "hello_world";
   const languageCode = (input.languageCode || "en_US").trim() || "en_US";
   const subscribe = await subscribeWabaWebhookApps(input.accountId);
@@ -656,7 +683,7 @@ export async function sendWhatsAppTemplate(input: {
   forceDemo?: boolean;
 }): Promise<WaSendResult> {
   await ensureSeeded();
-  const normalized = input.toWaId.replace(/\D/g, "");
+  const normalized = toGraphRecipientId(input.toWaId);
   if (await isWaOptedOut(input.accountId, normalized)) {
     return {
       ok: false,
@@ -816,7 +843,7 @@ export async function sendWhatsAppMedia(input: {
   forceDemo?: boolean;
 }): Promise<WaSendResult> {
   await ensureSeeded();
-  const normalized = input.toWaId.replace(/\D/g, "");
+  const normalized = toGraphRecipientId(input.toWaId);
   if (await isWaOptedOut(input.accountId, normalized)) {
     return {
       ok: false,

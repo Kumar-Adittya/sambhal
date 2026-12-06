@@ -17,7 +17,12 @@ import {
 } from "@/lib/inbox/queries";
 import { getApiDealerContext } from "@/lib/session";
 import { assignConversation, listEligibleAgents } from "@/lib/whatsapp/agent-routing";
-import { sendWhatsAppMedia, sendWhatsAppText, sendWhatsAppTemplate } from "@/lib/whatsapp/cloud-api";
+import {
+  sendWhatsAppMedia,
+  sendWhatsAppText,
+  sendWhatsAppTemplate,
+  shouldForceWhatsAppDemo,
+} from "@/lib/whatsapp/cloud-api";
 import {
   buildTemplateComponents,
   normalizeTemplateBodyParams,
@@ -134,6 +139,9 @@ export async function PATCH(request: Request) {
   if (!body.conversation_id) {
     return NextResponse.json({ error: "conversation_id required" }, { status: 400 });
   }
+
+  // Demo tenants with Live Cloud API connected must send to Meta (not demo_simulated).
+  const forceDemo = await shouldForceWhatsAppDemo(account.id, account.is_demo);
 
   const conv = await sqlOne<{
     id: string;
@@ -326,7 +334,7 @@ export async function PATCH(request: Request) {
       conversationId: body.conversation_id,
       waId: conv.wa_id,
       leadId: conv.lead_id,
-      forceDemo: account.is_demo,
+      forceDemo,
     });
     if (!gate.ok) {
       return NextResponse.json({ ok: false, error: gate.error, code: gate.code }, { status: 403 });
@@ -341,14 +349,14 @@ export async function PATCH(request: Request) {
         attachmentUrl: dataUrl || msg.attachment_url,
         attachmentType: msg.attachment_type,
         caption: msg.body,
-        forceDemo: account.is_demo,
+        forceDemo,
       });
     } else {
       send = await sendWhatsAppText({
         accountId: account.id,
         toWaId: conv.wa_id,
         body: msg.body,
-        forceDemo: account.is_demo,
+        forceDemo,
       });
     }
     await sql(
@@ -418,7 +426,7 @@ export async function PATCH(request: Request) {
       waId: conv.wa_id,
       leadId: conv.lead_id,
       usesApprovedTemplate,
-      forceDemo: account.is_demo,
+      forceDemo,
     });
     if (!gate.ok) {
       return NextResponse.json({ ok: false, error: gate.error, code: gate.code }, { status: 403 });
@@ -426,14 +434,14 @@ export async function PATCH(request: Request) {
 
     // Live outside 24h: Meta requires a real template message — never free-form text.
     const mustUseMetaTemplate =
-      !gate.withinCareWindow && !account.is_demo && usesApprovedTemplate;
+      !gate.withinCareWindow && !forceDemo && usesApprovedTemplate;
     if (mustUseMetaTemplate && !approvedTpl) {
       return NextResponse.json(
         { error: "approved_template_required_outside_care_window" },
         { status: 400 },
       );
     }
-    if (!gate.withinCareWindow && !account.is_demo && fileAttachment && !mustUseMetaTemplate) {
+    if (!gate.withinCareWindow && !forceDemo && fileAttachment && !mustUseMetaTemplate) {
       return NextResponse.json(
         {
           error:
@@ -499,7 +507,7 @@ export async function PATCH(request: Request) {
           attachmentType: mime,
           caption: textBody || null,
           fileName: attachmentFileNameFromUrl(attachmentUrl, "attachment"),
-          forceDemo: account.is_demo,
+          forceDemo,
         });
       } else if (usesApprovedTemplate && approvedTpl && body.template_name) {
         // Inside window (or demo): prefer Graph template when agent selected a WA template.
@@ -511,21 +519,21 @@ export async function PATCH(request: Request) {
           languageCode: approvedTpl.language,
           components: buildTemplateComponents({ bodyParams }),
           bodyPreview: storedBody,
-          forceDemo: account.is_demo,
+          forceDemo,
         });
       } else if (textBody) {
         send = await sendWhatsAppText({
           accountId: account.id,
           toWaId: conv.wa_id,
           body: textBody,
-          forceDemo: account.is_demo,
+          forceDemo,
         });
       } else {
         send = await sendWhatsAppText({
           accountId: account.id,
           toWaId: conv.wa_id,
           body: textBody || attachmentUrl,
-          forceDemo: account.is_demo,
+          forceDemo,
         });
       }
     } catch (e) {

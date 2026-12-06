@@ -3,6 +3,7 @@ import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import {
   getWaCredentialsServerOnly,
   normalizeWaId,
+  shouldForceWhatsAppDemo,
   verifyMetaWebhookChallenge,
 } from "@/lib/whatsapp/cloud-api";
 import { applyProviderEvent } from "@/lib/communications/events";
@@ -461,8 +462,8 @@ export async function POST(request: Request) {
                 conversationId: conv.id,
                 leadId: lead?.id || conv.lead_id,
                 customerText: textBody,
-                toWaId: waKey,
-                forceDemo: account.is_demo,
+                toWaId: from || waKey,
+                forceDemo: await shouldForceWhatsAppDemo(accountId, account.is_demo),
               });
             }
           }

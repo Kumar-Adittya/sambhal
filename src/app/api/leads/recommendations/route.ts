@@ -5,7 +5,7 @@ import {
   propertyShareMessage,
   recommendPropertiesForLead,
 } from "@/lib/leads/property-recommendations";
-import { sendWhatsAppText } from "@/lib/whatsapp/cloud-api";
+import { sendWhatsAppText, shouldForceWhatsAppDemo } from "@/lib/whatsapp/cloud-api";
 import { leadHasWhatsAppConsent } from "@/lib/automations/welcome";
 
 export async function GET(request: Request) {
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
     accountId: account.id,
     toWaId: lead.mobile,
     body: message,
-    forceDemo: account.is_demo,
+    forceDemo: await shouldForceWhatsAppDemo(account.id, account.is_demo),
   });
 
   return NextResponse.json({
