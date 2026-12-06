@@ -15,8 +15,8 @@ Exact statuses used below: **PASS**, **FAIL**, **BLOCKED**, **NOT_CONFIGURED**, 
 | Branch | `main` |
 | Previous feature commit (baseline) | `556e564` |
 | Previous docs/tracker commit | `055593f` |
-| HEAD at report time | `62475d4` (`chore: prepare staging activation pack…`) |
-| Remote tracking | `main` ahead of `origin/main` by 1 commit (**not pushed**) |
+| HEAD at report time | `06e486b` (staging pack `62475d4` + report SHA note) |
+| Remote tracking | `main` ahead of `origin/main` by 2 commits (**not pushed**) |
 | Remote push | **NOT_AUTHORIZED** (explicitly forbidden this milestone) |
 | `railway.toml` | Preserved untracked / unmodified |
 
