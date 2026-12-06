@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 /** Normalize Indian and E.164-ish mobile numbers for dial + dedupe. */
 export function normalizeVoicePhone(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -26,4 +28,9 @@ export function maskPhone(phone: string | null | undefined, canViewFull: boolean
 
 export function isValidDialablePhone(phone: string | null | undefined): boolean {
   return Boolean(normalizeVoicePhone(phone));
+}
+
+/** One-way fingerprint for audit/frequency without logging full MSISDN. */
+export function phoneFingerprint(phoneNormalized: string): string {
+  return createHash("sha256").update(`voice:${phoneNormalized}`).digest("hex").slice(0, 32);
 }

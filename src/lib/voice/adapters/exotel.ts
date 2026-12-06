@@ -1,19 +1,16 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { VoiceProvider, VoiceCredentials } from "@/lib/voice/provider";
+import { assertProviderHttpAllowed, assertRealPstnDialAllowed } from "@/lib/voice/provider";
 import type { NormalizedCallEvent, VoiceCallStatus } from "@/lib/voice/types";
 import { voiceProviderMode } from "@/lib/voice/env";
 
 /**
- * Exotel adapter.
- * Live HTTP calls require configured credentials and VOICE_PROVIDER_MODE=live
- * with VOICE_LIVE_AUTHORIZED=true (enforced by assertVoiceDialAllowed upstream).
- * Without credentials this adapter refuses live dials and does not invent success.
- *
- * API shapes follow Exotel public Call API conventions (sid/token basic auth,
- * Connect / Calls/connect). Confirm against current Exotel docs before go-live.
+ * Exotel adapter — staging/sandbox HTTP allowed in VOICE_PROVIDER_MODE=sandbox.
+ * Real PSTN dials require VOICE_STAGING_CALL_AUTHORIZED (sandbox) or
+ * VOICE_LIVE_AUTHORIZED (live). Never fabricates success without HTTP.
  */
 
-function hasCreds(creds: VoiceCredentials) {
+export function hasExotelCreds(creds: VoiceCredentials) {
   return Boolean(creds.apiKey?.trim() && creds.apiToken?.trim() && creds.sid?.trim());
 }
 
@@ -27,64 +24,24 @@ function authHeader(creds: VoiceCredentials) {
   return `Basic ${token}`;
 }
 
-function mapExotelStatus(raw: string): VoiceCallStatus {
-  const s = raw.toLowerCase();
+export function mapExotelStatus(raw: string): VoiceCallStatus {
+  const s = raw.toLowerCase().replace(/_/g, "-");
   if (s === "queued") return "QUEUED";
   if (s === "ringing") return "RINGING";
-  if (s === "in-progress" || s === "answered") return "ANSWERED";
+  if (s === "in-progress" || s === "answered" || s === "inprogress") return "ANSWERED";
   if (s === "busy") return "BUSY";
-  if (s === "no-answer" || s === "no_answer") return "NO_ANSWER";
+  if (s === "no-answer" || s === "noanswer") return "NO_ANSWER";
   if (s === "failed" || s === "canceled" || s === "cancelled") return "FAILED";
   if (s === "completed") return "COMPLETED";
+  if (s === "initiated" || s === "from-leg-initiated") return "INITIATED";
   return "INITIATED";
 }
 
-async function exotelPost(
-  creds: VoiceCredentials,
-  path: string,
-  body: URLSearchParams,
-): Promise<{ ok: boolean; json?: Record<string, unknown>; error?: string; status?: number }> {
-  if (!hasCreds(creds)) {
-    return { ok: false, error: "Exotel credentials not configured (apiKey, apiToken, sid)." };
-  }
-  if (voiceProviderMode() !== "live") {
-    return {
-      ok: false,
-      error:
-        "Exotel live HTTP disabled while VOICE_PROVIDER_MODE is not live. Use mock provider for sandbox dials.",
-    };
-  }
-  try {
-    const res = await fetch(`${baseUrl(creds)}${path}`, {
-      method: "POST",
-      headers: {
-        Authorization: authHeader(creds),
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body,
-    });
-    const text = await res.text();
-    let json: Record<string, unknown> = {};
-    try {
-      json = text ? (JSON.parse(text) as Record<string, unknown>) : {};
-    } catch {
-      json = { raw: text };
-    }
-    if (!res.ok) {
-      return {
-        ok: false,
-        status: res.status,
-        error: `Exotel HTTP ${res.status}`,
-        json,
-      };
-    }
-    return { ok: true, json, status: res.status };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "exotel_network_error" };
-  }
-}
-
-function verifySignature(headers: Headers, body: unknown, secret?: string): boolean {
+export function verifyExotelSignature(
+  headers: Headers,
+  body: unknown,
+  secret?: string,
+): boolean {
   if (!secret?.trim()) return false;
   const sig = headers.get("x-exotel-signature") || headers.get("x-voice-signature") || "";
   if (!sig) return false;
@@ -100,41 +57,115 @@ function verifySignature(headers: Headers, body: unknown, secret?: string): bool
   }
 }
 
+async function exotelRequest(
+  creds: VoiceCredentials,
+  method: "GET" | "POST",
+  path: string,
+  body?: URLSearchParams,
+): Promise<{ ok: boolean; json?: Record<string, unknown>; error?: string; status?: number }> {
+  if (!hasExotelCreds(creds)) {
+    return { ok: false, error: "Exotel credentials not configured (apiKey, apiToken, sid)." };
+  }
+  const httpGate = assertProviderHttpAllowed();
+  if (!httpGate.allowed) {
+    return { ok: false, error: httpGate.reason };
+  }
+  try {
+    const res = await fetch(`${baseUrl(creds)}${path}`, {
+      method,
+      headers: {
+        Authorization: authHeader(creds),
+        ...(method === "POST"
+          ? { "Content-Type": "application/x-www-form-urlencoded" }
+          : {}),
+      },
+      body: method === "POST" ? body : undefined,
+    });
+    const text = await res.text();
+    let json: Record<string, unknown> = {};
+    try {
+      json = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+    } catch {
+      json = { raw: text.slice(0, 200) };
+    }
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        error: `Exotel HTTP ${res.status}`,
+        json,
+      };
+    }
+    return { ok: true, json, status: res.status };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "exotel_network_error" };
+  }
+}
+
+function parseCallSid(json?: Record<string, unknown>): string | undefined {
+  const call = (json?.Call || json) as Record<string, unknown> | undefined;
+  if (call?.Sid) return String(call.Sid);
+  if (json?.Sid) return String(json.Sid);
+  return undefined;
+}
+
 export const exotelVoiceProvider: VoiceProvider = {
   id: "exotel",
 
   async validateCredentials(creds) {
-    if (!hasCreds(creds)) {
+    if (!hasExotelCreds(creds)) {
       return { ok: false, error: "Missing apiKey, apiToken, or sid" };
     }
-    if (voiceProviderMode() !== "live") {
+    const httpGate = assertProviderHttpAllowed();
+    if (!httpGate.allowed) {
+      // Credential shape OK; connectivity deferred until sandbox/live HTTP enabled
       return { ok: true };
     }
-    const res = await fetch(`${baseUrl(creds)}.json`, {
-      headers: { Authorization: authHeader(creds) },
-    }).catch((err: Error) => ({ ok: false as const, status: 0, error: err.message }));
-    if (!("ok" in res) || !res.ok) {
-      return { ok: false, error: "Exotel credential validation failed" };
+    const res = await exotelRequest(creds, "GET", ".json");
+    if (!res.ok) {
+      return { ok: false, error: res.error || "Exotel credential validation failed" };
     }
     return { ok: true };
   },
 
   async getAccountBalance(creds) {
-    if (!hasCreds(creds)) return { ok: false, error: "not_configured" };
-    if (voiceProviderMode() !== "live") {
-      return { ok: false, error: "Balance available only in live mode with Exotel API" };
+    if (!hasExotelCreds(creds)) return { ok: false, error: "not_configured" };
+    const httpGate = assertProviderHttpAllowed();
+    if (!httpGate.allowed) return { ok: false, error: httpGate.reason };
+    // Account payload may include balance fields depending on Exotel plan; do not invent.
+    const res = await exotelRequest(creds, "GET", ".json");
+    if (!res.ok) return { ok: false, error: res.error };
+    const account = (res.json?.Account || res.json) as Record<string, unknown> | undefined;
+    const raw = account?.Balance ?? account?.balance;
+    if (raw === undefined || raw === null) {
+      return { ok: false, error: "Exotel account response did not include Balance" };
     }
-    return { ok: false, error: "Exotel balance endpoint not verified in this environment" };
+    const balance = Number(raw);
+    if (!Number.isFinite(balance)) {
+      return { ok: false, error: "Exotel Balance not numeric" };
+    }
+    return { ok: true, balance };
   },
 
   async initiateCall(creds, input) {
-    if (!hasCreds(creds)) {
+    if (!hasExotelCreds(creds)) {
       return {
         ok: false,
         simulated: false,
         status: "blocked",
         provider: "exotel",
         error: "Exotel credentials required",
+        permanent: true,
+      };
+    }
+    const pstn = assertRealPstnDialAllowed();
+    if (!pstn.allowed) {
+      return {
+        ok: false,
+        simulated: false,
+        status: "blocked",
+        provider: "exotel",
+        error: pstn.reason,
         permanent: true,
       };
     }
@@ -145,7 +176,7 @@ export const exotelVoiceProvider: VoiceProvider = {
       params.set("CallerId", input.from || creds.callerId || "");
     }
     if (input.audioUrl) params.set("Url", input.audioUrl);
-    const res = await exotelPost(creds, "/Calls/connect.json", params);
+    const res = await exotelRequest(creds, "POST", "/Calls/connect.json", params);
     if (!res.ok) {
       return {
         ok: false,
@@ -156,8 +187,7 @@ export const exotelVoiceProvider: VoiceProvider = {
         permanent: res.status === 401 || res.status === 403,
       };
     }
-    const call = (res.json?.Call || res.json) as Record<string, unknown> | undefined;
-    const sid = call?.Sid ? String(call.Sid) : undefined;
+    const sid = parseCallSid(res.json);
     if (!sid) {
       return {
         ok: false,
@@ -177,7 +207,7 @@ export const exotelVoiceProvider: VoiceProvider = {
   },
 
   async initiateClickToCall(creds, input) {
-    if (!hasCreds(creds)) {
+    if (!hasExotelCreds(creds)) {
       return {
         ok: false,
         simulated: false,
@@ -187,11 +217,22 @@ export const exotelVoiceProvider: VoiceProvider = {
         permanent: true,
       };
     }
+    const pstn = assertRealPstnDialAllowed();
+    if (!pstn.allowed) {
+      return {
+        ok: false,
+        simulated: false,
+        status: "blocked",
+        provider: "exotel",
+        error: pstn.reason,
+        permanent: true,
+      };
+    }
     const params = new URLSearchParams();
     params.set("From", input.agentNumber);
     params.set("To", input.customerNumber);
     params.set("CallerId", input.callerId || creds.callerId || input.agentNumber);
-    const res = await exotelPost(creds, "/Calls/connect.json", params);
+    const res = await exotelRequest(creds, "POST", "/Calls/connect.json", params);
     if (!res.ok) {
       return {
         ok: false,
@@ -201,8 +242,7 @@ export const exotelVoiceProvider: VoiceProvider = {
         error: res.error,
       };
     }
-    const call = (res.json?.Call || res.json) as Record<string, unknown> | undefined;
-    const sid = call?.Sid ? String(call.Sid) : undefined;
+    const sid = parseCallSid(res.json);
     if (!sid) {
       return {
         ok: false,
@@ -222,39 +262,53 @@ export const exotelVoiceProvider: VoiceProvider = {
   },
 
   async getCallStatus(creds, providerCallId) {
-    if (!hasCreds(creds) || voiceProviderMode() !== "live") {
-      return { ok: false, error: "live_exotel_required" };
-    }
-    try {
-      const res = await fetch(`${baseUrl(creds)}/Calls/${providerCallId}.json`, {
-        headers: { Authorization: authHeader(creds) },
-      });
-      if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
-      const json = (await res.json()) as { Call?: { Status?: string } };
-      return { ok: true, status: json.Call?.Status || "unknown" };
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : "network_error" };
-    }
+    if (!hasExotelCreds(creds)) return { ok: false, error: "not_configured" };
+    const httpGate = assertProviderHttpAllowed();
+    if (!httpGate.allowed) return { ok: false, error: httpGate.reason };
+    const res = await exotelRequest(creds, "GET", `/Calls/${encodeURIComponent(providerCallId)}.json`);
+    if (!res.ok) return { ok: false, error: res.error };
+    const call = (res.json?.Call || res.json) as { Status?: string } | undefined;
+    return { ok: true, status: call?.Status || "unknown" };
   },
 
   async terminateCall() {
     return { ok: false, error: "Exotel call terminate not enabled in this adapter revision" };
   },
 
-  async getRecording() {
-    return { ok: false, error: "Recording retrieval requires verified Exotel account + URL" };
+  async getRecording(creds, providerCallId) {
+    if (!hasExotelCreds(creds)) return { ok: false, error: "not_configured" };
+    const httpGate = assertProviderHttpAllowed();
+    if (!httpGate.allowed) return { ok: false, error: httpGate.reason };
+    const res = await exotelRequest(creds, "GET", `/Calls/${encodeURIComponent(providerCallId)}.json`);
+    if (!res.ok) return { ok: false, error: res.error };
+    const call = (res.json?.Call || res.json) as Record<string, unknown> | undefined;
+    const url = call?.RecordingUrl ? String(call.RecordingUrl) : undefined;
+    if (!url) return { ok: false, error: "No RecordingUrl on Exotel call resource" };
+    return { ok: true, url };
   },
 
   async handleWebhook(headers, body, webhookSecret) {
-    const signatureValid = webhookSecret
-      ? verifySignature(headers, body, webhookSecret)
-      : voiceProviderMode() !== "live";
-    if (webhookSecret && !signatureValid) {
-      return { ok: false, events: [], error: "invalid_signature", signatureValid: false };
+    const mode = voiceProviderMode();
+    // Staging/live with a configured secret must validate. Mock may omit secret.
+    let signatureValid = true;
+    if (webhookSecret?.trim()) {
+      signatureValid = verifyExotelSignature(headers, body, webhookSecret);
+      if (!signatureValid) {
+        return { ok: false, events: [], error: "invalid_signature", signatureValid: false };
+      }
+    } else if (mode === "live" || mode === "sandbox") {
+      // Fail closed when operator expected signed webhooks in non-mock modes.
+      return {
+        ok: false,
+        events: [],
+        error: "webhook_secret_required",
+        signatureValid: false,
+      };
     }
+
     const payload = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
     const providerCallId = String(
-      payload.CallSid || payload.CallSid || payload.call_sid || payload.Sid || "",
+      payload.CallSid || payload.call_sid || payload.Sid || payload.CallSid || "",
     );
     if (!providerCallId) {
       return { ok: false, events: [], error: "missing_call_sid", signatureValid };
@@ -263,12 +317,15 @@ export const exotelVoiceProvider: VoiceProvider = {
     const event: NormalizedCallEvent = {
       providerCallId,
       providerEventId: String(
-        payload.EventId || `${providerCallId}_${status}_${payload.DateUpdated || Date.now()}`,
+        payload.EventId ||
+          payload.event_id ||
+          `${providerCallId}_${status}_${payload.DateUpdated || payload.date_updated || "na"}`,
       ),
       status,
       durationSeconds: Number(payload.ConversationDuration || payload.Duration || 0) || 0,
+      connectedSeconds: Number(payload.ConversationDuration || payload.TalkTime || 0) || undefined,
       recordingUrl: payload.RecordingUrl ? String(payload.RecordingUrl) : undefined,
-      rawType: String(payload.Status || "status"),
+      rawType: String(payload.Status || payload.EventType || "status"),
     };
     return { ok: true, events: [event], signatureValid };
   },

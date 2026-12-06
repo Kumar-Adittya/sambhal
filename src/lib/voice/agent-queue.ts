@@ -15,6 +15,7 @@ import { decryptPortalCredentials } from "@/lib/integrations/portals/crypto";
 import { getActivePrice } from "@/lib/communications/pricing";
 import { reserveWallet, releaseWallet } from "@/lib/communications/wallet";
 import { syncCallActivityToCrm } from "@/lib/voice/crm-sync";
+import { voiceCertificationDryRun } from "@/lib/voice/env";
 import type { VoiceDisposition } from "@/lib/voice/types";
 
 const CLAIM_TTL_MINUTES = 15;
@@ -191,6 +192,8 @@ export async function initiateAgentClickToCall(input: {
     accountId: input.accountId,
     phone: recipient.phone_normalized,
     leadId: recipient.lead_id,
+    campaignId: recipient.campaign_id,
+    recipientId: recipient.id,
     timezone: recipient.timezone,
     callingHours: recipient.calling_hours as { start?: string; end?: string; days?: number[] },
   });
@@ -206,9 +209,10 @@ export async function initiateAgentClickToCall(input: {
   const price = await getActivePrice("call");
   const base = price ? price.providerPaise + price.markupPaise : 0;
   const cost = price ? base + Math.round((base * price.taxBps) / 10000) : 0;
-  const idempotencyKey = `ctc_${recipient.id}_${input.userId}_${Date.now()}`;
+  const dryRun = voiceCertificationDryRun();
+  const idempotencyKey = `ctc_${recipient.id}_${input.userId}`;
 
-  if (cost > 0) {
+  if (cost > 0 && !dryRun) {
     const reserved = await reserveWallet({
       accountId: input.accountId,
       amountPaise: cost,
@@ -229,6 +233,7 @@ export async function initiateAgentClickToCall(input: {
     agentUserId: input.userId,
     toMasked: maskPhone(recipient.phone_normalized, false),
     fromMasked: maskPhone(input.agentNumber, false),
+    phoneNormalized: recipient.phone_normalized,
   });
   if (!call) throw new Error("call_create_failed");
 
@@ -240,7 +245,7 @@ export async function initiateAgentClickToCall(input: {
   });
 
   if (!result.ok) {
-    if (cost > 0) {
+    if (cost > 0 && !dryRun) {
       await releaseWallet({
         accountId: input.accountId,
         amountPaise: cost,

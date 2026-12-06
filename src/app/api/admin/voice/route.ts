@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
-import { ensureSeeded, sql, sqlOne } from "@/lib/db";
+import { ensureSeeded, sql } from "@/lib/db";
 import { getApiDealerContext } from "@/lib/session";
-import { voiceLiveAuthorized, voiceProviderMode } from "@/lib/voice/env";
+import {
+  checkExotelConnectivity,
+  getVoiceCertificationReport,
+  recordCertificationEvidence,
+} from "@/lib/voice/certification";
+import { exotelEnvCredentials, hasExotelEnvCredentials } from "@/lib/voice/env";
+import { decryptPortalCredentials } from "@/lib/integrations/portals/crypto";
 
 export async function GET() {
   await ensureSeeded();
@@ -11,44 +17,8 @@ export async function GET() {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 
-  const [campaigns, failedCalls, webhooks, usage, leases] = await Promise.all([
-    sqlOne<{ total: number; running: number; failed: number }>(
-      `select count(*)::int as total,
-              count(*) filter (where status = 'RUNNING')::int as running,
-              count(*) filter (where status = 'FAILED')::int as failed
-       from voice_campaigns`,
-    ),
-    sql(
-      `select id, account_id, campaign_id, status, failure_reason, provider_id, created_at
-       from voice_calls
-       where status = 'FAILED'
-       order by created_at desc
-       limit 50`,
-    ),
-    sql(
-      `select provider_id, signature_valid, processed, error, created_at
-       from voice_webhook_events
-       order by created_at desc
-       limit 50`,
-    ),
-    sqlOne<{ total_paise: number; rows: number }>(
-      `select coalesce(sum(total_paise),0)::bigint as total_paise, count(*)::int as rows
-       from voice_usage_records`,
-    ),
-    sqlOne<{ holder_id: string | null; expires_at: string | null; last_result: unknown }>(
-      `select holder_id, expires_at, last_result from worker_leases where lease_name = 'voice_dispatch'`,
-    ),
-  ]);
-
-  return NextResponse.json({
-    mode: voiceProviderMode(),
-    live_authorized: voiceLiveAuthorized(),
-    campaigns: campaigns || { total: 0, running: 0, failed: 0 },
-    failed_calls: failedCalls,
-    webhooks,
-    usage: usage || { total_paise: 0, rows: 0 },
-    queue: leases || null,
-  });
+  const report = await getVoiceCertificationReport(ctx.account?.id);
+  return NextResponse.json(report);
 }
 
 export async function POST(request: Request) {
@@ -78,6 +48,67 @@ export async function POST(request: Request) {
       `update voice_campaigns set status = 'PAUSED', updated_at = now() where id = $1`,
       [campaignId],
     );
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "run_exotel_health") {
+    let creds = exotelEnvCredentials();
+    const row = await sql<{ secret_encrypted: string | null; public_config: Record<string, unknown> }>(
+      `select secret_encrypted, public_config from voice_provider_credentials
+       where provider_id = 'exotel' and status in ('configured','verified')
+       order by updated_at desc limit 1`,
+    );
+    if (row[0]?.secret_encrypted) {
+      const secrets = decryptPortalCredentials(row[0].secret_encrypted) || {};
+      creds = { ...creds, ...((row[0].public_config || {}) as typeof creds), ...secrets };
+    }
+    const result = await checkExotelConnectivity(creds);
+    await recordCertificationEvidence({
+      evidenceKey: "exotel_provider_health",
+      category: "provider_health",
+      status: result.ok ? "PROVIDER_SANDBOX_VERIFIED" : "BLOCKED",
+      title: result.ok ? "Exotel account health OK" : "Exotel health failed",
+      detail: {
+        ok: result.ok,
+        error: result.error || null,
+        http_attempted: result.httpAttempted,
+        env_creds_present: hasExotelEnvCredentials(),
+        // never store secrets
+      },
+      simulated: result.simulated,
+      providerId: "exotel",
+      recordedBy: ctx.user.id,
+    });
+    return NextResponse.json(result);
+  }
+
+  if (action === "record_automated_suite") {
+    await recordCertificationEvidence({
+      evidenceKey: "automated_voice_suite",
+      category: "automated_test",
+      status: "AUTOMATED_TESTED",
+      title: "Automated voice certification suite",
+      detail: {
+        command: "npm run test:voice:cert",
+        note: "Recorded by operator/admin after green local run — does not imply provider sandbox",
+      },
+      simulated: true,
+      recordedBy: ctx.user.id,
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "record_operator_note") {
+    await recordCertificationEvidence({
+      evidenceKey: `operator_note_${Date.now()}`,
+      category: "operator_note",
+      status: String(body?.status || "BLOCKED"),
+      title: String(body?.title || "Operator note"),
+      detail: { note: String(body?.note || "").slice(0, 2000) },
+      simulated: Boolean(body?.simulated ?? true),
+      providerId: body?.provider_id ? String(body.provider_id) : null,
+      recordedBy: ctx.user.id,
+    });
     return NextResponse.json({ ok: true });
   }
 

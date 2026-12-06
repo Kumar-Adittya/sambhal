@@ -3,6 +3,7 @@ import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { getVoiceProvider } from "@/lib/voice/provider";
 import { processNormalizedWebhookEvents } from "@/lib/voice/engine";
 import { decryptPortalCredentials } from "@/lib/integrations/portals/crypto";
+import { exotelEnvCredentials } from "@/lib/voice/env";
 
 type Ctx = { params: Promise<{ provider: string }> };
 
@@ -59,6 +60,9 @@ export async function POST(request: Request, context: Ctx) {
         : null;
       webhookSecret = secrets?.webhookSecret;
     }
+  }
+  if (!webhookSecret && providerId === "exotel") {
+    webhookSecret = exotelEnvCredentials().webhookSecret;
   }
 
   const headers = request.headers;

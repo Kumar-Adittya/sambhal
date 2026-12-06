@@ -3,12 +3,13 @@ import { acquireWorkerLease, releaseWorkerLease } from "@/lib/jobs/worker-lease"
 import { getActivePrice } from "@/lib/communications/pricing";
 import { reserveWallet, releaseWallet } from "@/lib/communications/wallet";
 import { assertRecipientEligible } from "@/lib/voice/compliance";
-import { maskPhone } from "@/lib/voice/phone";
+import { maskPhone, phoneFingerprint } from "@/lib/voice/phone";
 import {
   assertVoiceDialAllowed,
   getVoiceProvider,
   type VoiceCredentials,
 } from "@/lib/voice/provider";
+import { voiceCertificationDryRun } from "@/lib/voice/env";
 import { decryptPortalCredentials } from "@/lib/integrations/portals/crypto";
 import type { NormalizedCallEvent, VoiceCallStatus } from "@/lib/voice/types";
 import { syncCallActivityToCrm } from "@/lib/voice/crm-sync";
@@ -17,6 +18,10 @@ async function loadProviderCreds(
   accountId: string,
   providerId: string,
 ): Promise<VoiceCredentials> {
+  const { exotelEnvCredentials } = await import("@/lib/voice/env");
+  const envFallback =
+    providerId === "exotel" ? (exotelEnvCredentials() as VoiceCredentials) : {};
+
   const row = await sqlOne<{ secret_encrypted: string | null; public_config: Record<string, unknown> }>(
     `select secret_encrypted, public_config from voice_provider_credentials
      where provider_id = $1 and status in ('configured','verified')
@@ -26,13 +31,13 @@ async function loadProviderCreds(
     [providerId, accountId],
   );
   if (!row?.secret_encrypted) {
-    return { ...(row?.public_config as VoiceCredentials) };
+    return { ...envFallback, ...(row?.public_config as VoiceCredentials) };
   }
   try {
     const secrets = decryptPortalCredentials(row.secret_encrypted) || {};
-    return { ...((row.public_config || {}) as VoiceCredentials), ...secrets };
+    return { ...envFallback, ...((row.public_config || {}) as VoiceCredentials), ...secrets };
   } catch {
-    return { ...(row.public_config as VoiceCredentials) };
+    return { ...envFallback, ...(row.public_config as VoiceCredentials) };
   }
 }
 
@@ -53,6 +58,7 @@ export async function createVoiceCallRecord(input: {
   agentUserId?: string | null;
   toMasked: string;
   fromMasked?: string | null;
+  phoneNormalized?: string | null;
 }) {
   await ensureSeeded();
   const existing = await sqlOne<{ id: string; status: string; provider_call_id: string | null }>(
@@ -62,11 +68,13 @@ export async function createVoiceCallRecord(input: {
   );
   if (existing) return existing;
 
+  const fp = input.phoneNormalized ? phoneFingerprint(input.phoneNormalized) : null;
+
   return sqlOne<{ id: string; status: string; provider_call_id: string | null }>(
     `insert into voice_calls (
       account_id, campaign_id, recipient_id, lead_id, provider_id, idempotency_key,
-      direction, status, agent_user_id, to_masked, from_masked
-    ) values ($1,$2,$3,$4,$5,$6,$7,'PENDING',$8,$9,$10)
+      direction, status, agent_user_id, to_masked, from_masked, phone_fingerprint
+    ) values ($1,$2,$3,$4,$5,$6,$7,'PENDING',$8,$9,$10,$11)
     returning id, status, provider_call_id`,
     [
       input.accountId,
@@ -79,8 +87,45 @@ export async function createVoiceCallRecord(input: {
       input.agentUserId || null,
       input.toMasked,
       input.fromMasked || null,
+      fp,
     ],
   );
+}
+
+/** Charge usage exactly once per call (idempotent by call_id). */
+export async function settleVoiceUsageOnce(input: {
+  accountId: string;
+  callId: string;
+  campaignId?: string | null;
+  providerId: string;
+  costPaise: number;
+  providerPaise: number;
+  platformPaise: number;
+  taxPaise: number;
+}) {
+  await ensureSeeded();
+  const existing = await sqlOne<{ id: string }>(
+    `select id from voice_usage_records where call_id = $1 limit 1`,
+    [input.callId],
+  );
+  if (existing) return { ok: true as const, duplicate: true };
+  await sql(
+    `insert into voice_usage_records
+      (account_id, call_id, campaign_id, provider_id, units, unit_label,
+       provider_paise, platform_paise, tax_paise, total_paise)
+     values ($1,$2,$3,$4,1,'attempt',$5,$6,$7,$8)`,
+    [
+      input.accountId,
+      input.callId,
+      input.campaignId || null,
+      input.providerId,
+      input.providerPaise,
+      input.platformPaise,
+      input.taxPaise,
+      input.costPaise,
+    ],
+  );
+  return { ok: true as const, duplicate: false };
 }
 
 export async function applyCallStatus(
@@ -226,6 +271,8 @@ async function dialRecipient(row: {
     accountId: row.account_id,
     phone: row.phone_normalized,
     leadId: row.lead_id,
+    campaignId: row.campaign_id,
+    recipientId: row.id,
     timezone: row.timezone,
     callingHours: row.calling_hours as { start?: string; end?: string; days?: number[] },
   });
@@ -242,10 +289,21 @@ async function dialRecipient(row: {
   const provider = getVoiceProvider(providerId);
   const price = await getActivePrice("call");
   const cost = unitCostPaise(price);
-  const idempotencyKey = `voice_auto_${row.campaign_id}_${row.id}_${Date.now()}`;
+  const dryRun = voiceCertificationDryRun();
+  const idempotencyKey = `voice_auto_${row.campaign_id}_${row.id}`;
+
+  // Duplicate dispatch prevention: existing idempotent call for this recipient attempt key
+  const prior = await sqlOne<{ id: string; status: string }>(
+    `select id, status from voice_calls
+     where account_id = $1 and idempotency_key = $2`,
+    [row.account_id, idempotencyKey],
+  );
+  if (prior && !["FAILED", "CANCELLED"].includes(prior.status)) {
+    return { ok: false, error: "duplicate_dispatch" };
+  }
 
   let reserved = false;
-  if (cost > 0) {
+  if (cost > 0 && !dryRun) {
     const reserve = await reserveWallet({
       accountId: row.account_id,
       amountPaise: cost,
@@ -268,6 +326,7 @@ async function dialRecipient(row: {
     idempotencyKey,
     direction: "outbound",
     toMasked: maskPhone(row.phone_normalized, false),
+    phoneNormalized: row.phone_normalized,
   });
   if (!call) return { ok: false, error: "call_create_failed" };
 
@@ -311,21 +370,20 @@ async function dialRecipient(row: {
       durationSeconds: finalStatus === "COMPLETED" ? 45 : 0,
       connectedSeconds: finalStatus === "COMPLETED" ? 40 : 0,
     });
-    await sql(
-      `insert into voice_usage_records
-        (account_id, call_id, campaign_id, provider_id, units, unit_label, provider_paise, platform_paise, tax_paise, total_paise)
-       values ($1,$2,$3,$4,1,'attempt',$5,$6,$7,$8)`,
-      [
-        row.account_id,
-        call.id,
-        row.campaign_id,
+    if (!dryRun && cost > 0) {
+      await settleVoiceUsageOnce({
+        accountId: row.account_id,
+        callId: call.id,
+        campaignId: row.campaign_id,
         providerId,
-        price?.providerPaise || 0,
-        price?.markupPaise || 0,
-        price ? Math.round(((price.providerPaise + price.markupPaise) * price.taxBps) / 10000) : 0,
-        cost,
-      ],
-    );
+        costPaise: cost,
+        providerPaise: price?.providerPaise || 0,
+        platformPaise: price?.markupPaise || 0,
+        taxPaise: price
+          ? Math.round(((price.providerPaise + price.markupPaise) * price.taxBps) / 10000)
+          : 0,
+      });
+    }
   }
 
   return { ok: true, callId: call.id, simulated: result.simulated };
