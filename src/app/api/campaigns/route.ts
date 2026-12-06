@@ -74,11 +74,14 @@ async function createMessageCampaign(
   body: Record<string, unknown>,
 ) {
   const channel = String(body.channel || "") as CampaignChannel;
-  const sendNow = Boolean(body.send_now);
   let audienceRaw = Array.isArray(body.audience) ? (body.audience as AudienceRow[]) : [];
   const messageBody = String(body.message_body || "").trim();
   const messageSubject = body.message_subject != null ? String(body.message_subject).trim() : "";
   const scheduledAt = body.scheduled_at ? String(body.scheduled_at) : null;
+  // Due schedules (including "schedule for now") process immediately — do not wait for cron.
+  const scheduleDue =
+    Boolean(scheduledAt) && !Number.isNaN(Date.parse(scheduledAt!)) && Date.parse(scheduledAt!) <= Date.now();
+  const sendNow = Boolean(body.send_now) || scheduleDue;
   const requestedSource = String(body.audience_source || "import");
   const segmentId = body.segment_id ? String(body.segment_id) : "";
   let segmentMeta: { id: string; name: string } | null = null;
@@ -423,6 +426,65 @@ export async function PATCH(request: Request) {
     );
     revalidatePath("/portal/campaigns");
     return NextResponse.json({ campaign });
+  }
+
+  if (body.action === "run_now") {
+    const existing = await sqlOne<{
+      id: string;
+      channel: string | null;
+      status: string;
+    }>(
+      `select id, channel, status from marketing_campaigns
+       where account_id=$1 and id=$2
+         and status in ('scheduled','sending','paused','sent')
+         and coalesce(channel,'') in ('whatsapp','email','sms')`,
+      [account.id, body.id],
+    );
+    if (!existing) {
+      return NextResponse.json({ error: "Campaign cannot be run now" }, { status: 400 });
+    }
+    await sql(
+      `update marketing_campaigns set
+         status='sending',
+         scheduled_at=least(coalesce(scheduled_at, now()), now()),
+         started_at=coalesce(started_at, now()),
+         completed_at=null
+       where account_id=$1 and id=$2`,
+      [account.id, existing.id],
+    );
+    // Re-queue rows that never left the gate (consent / not yet attempted).
+    await sql(
+      `update campaign_audience set status='queued', skip_reason=null
+       where account_id=$1 and campaign_id=$2
+         and status in ('skipped','failed','queued')
+         and coalesce(skip_reason,'') in ('', 'no_channel_consent', 'meta_template_not_mapped', 'meta_template_not_found')`,
+      [account.id, existing.id],
+    );
+    let stats: Record<string, unknown> = {};
+    if (existing.channel === "whatsapp") {
+      const result = await processWhatsAppCampaignQueue({
+        accountId: account.id,
+        campaignId: existing.id,
+        limit: 50,
+      });
+      stats = {
+        sent: result.sent,
+        accepted: result.sent + result.demo,
+        failed: result.failed,
+        skipped: result.skipped,
+        demo: result.demo,
+        blocked: result.blocked,
+        processed: result.processed,
+      };
+    } else {
+      stats = await dispatchQueuedCampaign(account.id, existing.id);
+    }
+    const campaign = await sqlOne(
+      `select * from marketing_campaigns where account_id=$1 and id=$2`,
+      [account.id, existing.id],
+    );
+    revalidatePath("/portal/campaigns");
+    return NextResponse.json({ campaign, stats });
   }
 
   if (body.action === "pause" || body.action === "resume") {

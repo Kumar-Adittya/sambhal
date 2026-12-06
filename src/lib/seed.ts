@@ -272,8 +272,10 @@ export async function seedDemoData() {
       const [lead] = await sql<{ id: string }>(
         `insert into leads
          (account_id, name, mobile, whatsapp_number, email, interested_type, preferred_location, budget_min, budget_max, intent,
-          message, listing_id, source, campaign_id, status, priority, score, score_label, score_explanation, follow_up_at, consent, created_at)
-         values ($1,$2,$3,$3,$4,$5,$6,$7,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17, now() + interval '1 day', true, now() - ($18 || ' hours')::interval)
+          message, listing_id, source, campaign_id, status, priority, score, score_label, score_explanation, follow_up_at,
+          consent, whatsapp_consent, sms_consent, email_consent, created_at)
+         values ($1,$2,$3,$3,$4,$5,$6,$7,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17, now() + interval '1 day',
+          true, true, true, true, now() - ($18 || ' hours')::interval)
          returning id`,
         [
           accountId,
@@ -432,7 +434,7 @@ export async function seedDemoData() {
          channel, template_id, status, scheduled_at, message_body, audience_source, audience_count, skip_no_consent
        ) values (
          $1,$2,'whatsapp','message',$3,$4,$5,0,
-         'whatsapp',$6,'scheduled', now() + interval '1 day',
+         'whatsapp',$6,'scheduled', now() - interval '1 minute',
          'Hi {{name}}, this is {{business}}. Fresh listings in {{city}} match your brief — reply YES for options today.',
          'system_leads', 3, true
        )

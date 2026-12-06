@@ -42,6 +42,9 @@ export async function processWhatsAppCampaignQueue(input: {
       channel_disabled: true as const,
     };
   }
+  // Local/demo dealers: ensure internal WA campaign templates resolve without Meta sync.
+  const { ensureDemoWaTemplatesForAccount } = await import("@/lib/whatsapp/demo-templates");
+  await ensureDemoWaTemplatesForAccount(input.accountId);
   const limit = stagingMaxBatch(Math.min(50, Math.max(1, input.limit ?? 10)));
   const rate = input.ratePerMinute ?? DEFAULT_RATE_PER_MINUTE;
 

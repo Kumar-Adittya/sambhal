@@ -486,6 +486,16 @@ export default async function CampaignsPage({
                               {c.scheduled_at ? formatDateTime(c.scheduled_at) : "—"}
                             </td>
                             <td className="space-y-1">
+                              {["scheduled", "sending", "paused", "sent"].includes(c.status) &&
+                                ["whatsapp", "email", "sms"].includes(c.channel || "") && (
+                                  <StatusAction
+                                    action="/api/campaigns"
+                                    method="PATCH"
+                                    body={{ id: c.id, action: "run_now" }}
+                                    label="Run now"
+                                    variant="outline"
+                                  />
+                                )}
                               {["scheduled", "sending"].includes(c.status) && (
                                 <StatusAction
                                   action="/api/campaigns"
