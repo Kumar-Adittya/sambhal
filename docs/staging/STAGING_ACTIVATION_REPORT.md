@@ -15,7 +15,8 @@ Exact statuses used below: **PASS**, **FAIL**, **BLOCKED**, **NOT_CONFIGURED**, 
 | Branch | `main` |
 | Previous feature commit (baseline) | `556e564` |
 | Previous docs/tracker commit | `055593f` |
-| HEAD at report time | *(see `git rev-parse HEAD` after local staging-prep commit)* |
+| HEAD at report time | `62475d4` (`chore: prepare staging activation pack…`) |
+| Remote tracking | `main` ahead of `origin/main` by 1 commit (**not pushed**) |
 | Remote push | **NOT_AUTHORIZED** (explicitly forbidden this milestone) |
 | `railway.toml` | Preserved untracked / unmodified |
 
