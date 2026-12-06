@@ -57,7 +57,7 @@ export default async function CallCampaignDetailPage({
           <p className="text-[var(--muted-foreground)]">{String(campaign.description || "")}</p>
         </div>
         <div className="space-y-2 text-right">
-          <Badge variant="outline">{String(campaign.status)}</Badge>
+          <Badge tone="outline">{String(campaign.status)}</Badge>
           <CampaignActions campaignId={id} status={String(campaign.status)} />
         </div>
       </div>

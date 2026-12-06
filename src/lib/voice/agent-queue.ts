@@ -130,7 +130,10 @@ export async function claimNextRecipient(input: {
   return full ? enrichRecipient(full, input.userId) : null;
 }
 
-function enrichRecipient(row: Record<string, unknown>, userId: string) {
+function enrichRecipient(
+  row: Record<string, unknown>,
+  userId: string,
+): Record<string, unknown> & { phone_display: string; claimed_by_user_id: string } {
   const canView = true; // permission refined at API layer
   return {
     ...row,

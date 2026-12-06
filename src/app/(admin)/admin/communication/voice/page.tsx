@@ -48,8 +48,8 @@ export default async function AdminVoiceOpsPage() {
         <CardHeader>
           <CardTitle className="flex flex-wrap items-center gap-2">
             Overall
-            <Badge variant="outline">{report.overall}</Badge>
-            <Badge variant="outline">Not live-certified</Badge>
+            <Badge tone="outline">{report.overall}</Badge>
+            <Badge tone="outline">Not live-certified</Badge>
           </CardTitle>
         </CardHeader>
         <CardContent className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -57,7 +57,7 @@ export default async function AdminVoiceOpsPage() {
             <div key={label} className="rounded border border-[var(--border)] p-3 text-sm">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium">{label}</span>
-                <Badge variant={ready ? "default" : "outline"}>{ready ? "yes" : "no"}</Badge>
+                <Badge tone={ready ? "default" : "outline"}>{ready ? "yes" : "no"}</Badge>
               </div>
             </div>
           ))}
@@ -132,7 +132,7 @@ export default async function AdminVoiceOpsPage() {
                   <div key={String(row.evidence_key)} className="border-b border-[var(--border)] py-2">
                     <div className="flex justify-between gap-2">
                       <span className="font-medium">{String(row.title)}</span>
-                      <Badge variant="outline">{String(row.status)}</Badge>
+                      <Badge tone="outline">{String(row.status)}</Badge>
                     </div>
                     <p className="text-[var(--muted-foreground)]">
                       {String(row.evidence_key)} · sim={String(row.simulated)} ·{" "}

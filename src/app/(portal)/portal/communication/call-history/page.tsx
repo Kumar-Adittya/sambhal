@@ -53,7 +53,7 @@ export default async function CallHistoryPage() {
                       {c.disposition ? ` · ${String(c.disposition)}` : ""}
                     </p>
                   </div>
-                  <Badge variant="outline">{String(c.status)}</Badge>
+                  <Badge tone="outline">{String(c.status)}</Badge>
                 </div>
               );
             })
