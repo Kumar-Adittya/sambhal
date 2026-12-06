@@ -31,6 +31,9 @@ import {
   Smartphone,
   CreditCard,
   Layers,
+  Phone,
+  History,
+  Mic2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PortalRole } from "@/lib/auth";
@@ -111,6 +114,41 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     ],
   },
   {
+    label: "Communication",
+    items: [
+      {
+        href: "/portal/communication/call-campaigns",
+        label: "Call Campaigns",
+        icon: Phone,
+        feature: "call_campaigns",
+      },
+      {
+        href: "/portal/communication/call-queue",
+        label: "Agent queue",
+        icon: PhoneCall,
+        feature: "agent_calling",
+      },
+      {
+        href: "/portal/communication/call-history",
+        label: "Call History",
+        icon: History,
+        feature: "call_campaigns",
+      },
+      {
+        href: "/portal/communication/call-reports",
+        label: "Call Reports",
+        icon: BarChart3,
+        feature: "call_analytics",
+      },
+      {
+        href: "/portal/communication/voice-settings",
+        label: "Voice Settings",
+        icon: Mic2,
+        feature: "call_campaigns",
+      },
+    ],
+  },
+  {
     label: "Insights",
     items: [
       { href: "/portal/reports", label: "Reports", icon: BarChart3 },
@@ -145,6 +183,12 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
         href: "/admin/communications-wallet",
         label: "Comm credits",
         icon: CreditCard,
+        roles: ["super_admin"],
+      },
+      {
+        href: "/admin/communication/voice",
+        label: "Voice ops",
+        icon: Phone,
         roles: ["super_admin"],
       },
       {

@@ -17,6 +17,7 @@ export type ActivePrice = {
 export function priceCategory(channel: string) {
   if (channel === "email") return "transactional";
   if (channel === "whatsapp") return "template";
+  if (channel === "call") return "outbound";
   return "promotional";
 }
 

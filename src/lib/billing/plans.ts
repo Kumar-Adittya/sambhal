@@ -10,6 +10,12 @@ export type PlanFeatureMap = {
   whatsapp_inbox: boolean;
   whatsapp_campaigns: boolean;
   whatsapp_bot: boolean;
+  call_campaigns: boolean;
+  agent_calling: boolean;
+  automated_voice_campaigns: boolean;
+  ivr_builder: boolean;
+  call_recordings: boolean;
+  call_analytics: boolean;
   automations: boolean;
   portal_integrations: boolean;
   lead_assignment: boolean;
@@ -41,6 +47,12 @@ export const DEFAULT_PLAN_FEATURES: Record<PlanCode, PlanFeatureMap> = {
     whatsapp_inbox: false,
     whatsapp_campaigns: false,
     whatsapp_bot: false,
+    call_campaigns: false,
+    agent_calling: false,
+    automated_voice_campaigns: false,
+    ivr_builder: false,
+    call_recordings: false,
+    call_analytics: false,
     automations: false,
     portal_integrations: false,
     lead_assignment: false,
@@ -70,6 +82,12 @@ export const DEFAULT_PLAN_FEATURES: Record<PlanCode, PlanFeatureMap> = {
     whatsapp_inbox: true,
     whatsapp_campaigns: true,
     whatsapp_bot: true,
+    call_campaigns: true,
+    agent_calling: true,
+    automated_voice_campaigns: false,
+    ivr_builder: false,
+    call_recordings: true,
+    call_analytics: true,
     automations: true,
     portal_integrations: false,
     lead_assignment: true,
@@ -99,6 +117,12 @@ export const DEFAULT_PLAN_FEATURES: Record<PlanCode, PlanFeatureMap> = {
     whatsapp_inbox: true,
     whatsapp_campaigns: true,
     whatsapp_bot: true,
+    call_campaigns: true,
+    agent_calling: true,
+    automated_voice_campaigns: true,
+    ivr_builder: true,
+    call_recordings: true,
+    call_analytics: true,
     automations: true,
     portal_integrations: true,
     lead_assignment: true,
@@ -128,6 +152,12 @@ export const DEFAULT_PLAN_FEATURES: Record<PlanCode, PlanFeatureMap> = {
     whatsapp_inbox: true,
     whatsapp_campaigns: true,
     whatsapp_bot: true,
+    call_campaigns: true,
+    agent_calling: true,
+    automated_voice_campaigns: true,
+    ivr_builder: true,
+    call_recordings: true,
+    call_analytics: true,
     automations: true,
     portal_integrations: true,
     lead_assignment: true,

@@ -6,11 +6,29 @@ import { sqlOne } from "@/lib/db";
  */
 export async function hasPromotionalChannelConsent(input: {
   accountId: string;
-  channel: "sms" | "email" | "whatsapp";
+  channel: "sms" | "email" | "whatsapp" | "call";
   leadId?: string | null;
   phone?: string | null;
   email?: string | null;
 }) {
+  if (input.channel === "call") {
+    if (!input.phone) return false;
+    if (input.leadId) {
+      const lead = await sqlOne<{ phone_consent: boolean | null }>(
+        `select phone_consent from leads where account_id = $1 and id = $2`,
+        [input.accountId, input.leadId],
+      );
+      if (lead?.phone_consent === true) return true;
+      if (lead?.phone_consent === false) return false;
+    }
+    const pref = await sqlOne<{ phone_opt_in: boolean }>(
+      `select phone_opt_in from communication_preferences
+       where account_id = $1 and mobile = $2`,
+      [input.accountId, input.phone],
+    );
+    return pref?.phone_opt_in === true;
+  }
+
   if (input.channel === "sms") {
     if (!input.phone) return false;
     if (input.leadId) {

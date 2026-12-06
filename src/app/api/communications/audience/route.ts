@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     segment_id?: string;
   } | null;
   const channel = String(body?.channel || "");
-  if (channel !== "sms" && channel !== "email" && channel !== "whatsapp") {
+  if (channel !== "sms" && channel !== "email" && channel !== "whatsapp" && channel !== "call") {
     return NextResponse.json({ error: "channel required" }, { status: 400 });
   }
 

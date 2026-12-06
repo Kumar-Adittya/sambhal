@@ -12,6 +12,7 @@ const FIELDS: Record<string, { column: string; kind: "text" | "number" | "bool" 
   sms_consent: { column: "l.sms_consent", kind: "bool" },
   email_consent: { column: "l.email_consent", kind: "bool" },
   whatsapp_consent: { column: "l.whatsapp_consent", kind: "bool" },
+  phone_consent: { column: "l.phone_consent", kind: "bool" },
 };
 
 const OPS = new Set(["eq", "ilike", "gte", "lte", "is_true", "is_false"]);
@@ -70,6 +71,13 @@ function eligibleSql(channelParam: string) {
         where p.account_id = l.account_id and p.whatsapp_opt_in is true and p.mobile = l.mobile
       )
     ))
+    or (${channelParam} = 'call' and (
+      l.phone_consent is true
+      or exists (
+        select 1 from communication_preferences p
+        where p.account_id = l.account_id and p.phone_opt_in is true and p.mobile = l.mobile
+      )
+    ))
   )
   and not exists (
     select 1 from suppression_list s
@@ -111,7 +119,7 @@ export type AudienceContact = {
 
 export async function previewAudience(
   accountId: string,
-  channel: "sms" | "email" | "whatsapp",
+  channel: "sms" | "email" | "whatsapp" | "call",
   filter: AudienceFilter,
 ) {
   await ensureSeeded();
@@ -151,6 +159,7 @@ export async function previewAudience(
     notes: [
       "SMS and email require channel consent. A general lead consent flag is not promotional permission.",
       "WhatsApp promotional eligibility requires explicit WhatsApp opt-in.",
+      "Call campaigns require phone_consent or phone_opt_in; DND/suppression is enforced at dial time.",
       "BHK uses the listing linked to the lead. There is no separate contact tag table.",
     ],
   };
@@ -158,7 +167,7 @@ export async function previewAudience(
 
 export async function listAudienceContacts(
   accountId: string,
-  channel: "sms" | "email" | "whatsapp",
+  channel: "sms" | "email" | "whatsapp" | "call",
   filter: AudienceFilter,
   limit = AUDIENCE_CONTACT_LIMIT,
 ) {
