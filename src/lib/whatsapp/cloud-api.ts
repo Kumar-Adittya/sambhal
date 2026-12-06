@@ -268,6 +268,26 @@ export async function testWaConnection(accountId: string): Promise<{
        where account_id=$1`,
       [accountId, display],
     );
+    try {
+      const { recordCertificationEvidence } = await import(
+        "@/lib/whatsapp/certification-evidence"
+      );
+      await recordCertificationEvidence({
+        accountId,
+        wabaId: creds.waba_id,
+        phoneNumberId: creds.phone_number_id,
+        eventType: "meta_probe",
+        source: "meta_graph",
+        status: "ok",
+        claimLive: true,
+        simulated: false,
+        forceDemo: false,
+        detail: { display_phone_number_present: Boolean(display) },
+        recordedBy: "test_wa_connection",
+      });
+    } catch {
+      /* evidence must not break connection test */
+    }
     return {
       ok: true,
       mode: "live",

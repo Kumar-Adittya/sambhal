@@ -15,6 +15,7 @@ import {
   getTenantEvidenceSummary,
   listCertificationEvidence,
   multiTenantCertificationReady,
+  resolveCertificationEnvironment,
   stagingCertificationEnvironment,
   type CertificationEvidenceRow,
   type TenantEvidenceSummary,
@@ -330,7 +331,8 @@ export async function getTenantWhatsAppHealth(accountId: string): Promise<Tenant
   const configuration_ready =
     mode === "live" && phoneConfigured && wabaConfigured && tokenOk && platform.configuration_ready;
 
-  const evidenceEnv = stagingCertificationEnvironment();
+  // Match the environment used when recording evidence (production host → production ledger).
+  const evidenceEnv = resolveCertificationEnvironment();
   const evidence = await getTenantEvidenceSummary(accountId, evidenceEnv);
 
   // Operational Graph connection (helpful, not sufficient alone for Connection Verified)
@@ -505,7 +507,7 @@ export async function getWhatsAppAdminHealthReport(): Promise<WhatsAppAdminHealt
     process.env.COMMUNICATIONS_PROVIDER_MODE === "live";
 
   const evidence_history = await listCertificationEvidence({
-    environment: stagingCertificationEnvironment(),
+    environment: resolveCertificationEnvironment(),
     limit: 40,
   });
   const multi_tenant = await multiTenantCertificationReady();
