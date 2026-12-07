@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { Globe, Search } from "lucide-react";
 import { Suspense } from "react";
-import { PortalSidebar } from "@/components/portal/sidebar";
+import { cookies } from "next/headers";
+import { PortalNavDrawer, PortalSidebar } from "@/components/portal/sidebar";
+import { SIDEBAR_COOKIE } from "@/components/portal/nav-config";
 import { AccountSwitcher } from "@/components/portal/account-switcher";
 import { LogoutButton } from "@/components/portal/logout-button";
 import { NavProgress } from "@/components/portal/nav-progress";
@@ -27,6 +29,10 @@ export default async function PortalLayout({ children }: { children: React.React
       )
     : [];
   const entitlements = await getTenantEntitlements(account.id);
+  // Sidebar preference is a plain UI cookie; reading it here means the first paint already
+  // matches what the user chose (no flash and no hydration mismatch).
+  const sidebarCollapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === "collapsed";
+  const businessName = profile?.business_name || account.slug;
   const featureFlags: Record<string, boolean | number> = {};
   for (const [k, v] of Object.entries(entitlements.features || {})) {
     featureFlags[k] = v as boolean | number;
@@ -37,16 +43,22 @@ export default async function PortalLayout({ children }: { children: React.React
       <Suspense fallback={null}>
         <NavProgress />
       </Suspense>
-      <div className="sticky top-0 hidden h-screen md:block">
-        <PortalSidebar
-          businessName={profile?.business_name || account.slug}
-          role={user.role}
-          features={featureFlags}
-        />
+      <div className="sticky top-0 hidden h-screen shrink-0 md:block">
+        <Suspense fallback={null}>
+          <PortalSidebar
+            businessName={businessName}
+            role={user.role}
+            features={featureFlags}
+            initialCollapsed={sidebarCollapsed}
+          />
+        </Suspense>
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border bg-background/90 px-4 backdrop-blur md:px-6">
           <div className="flex min-w-0 items-center gap-2 text-sm">
+            <Suspense fallback={null}>
+              <PortalNavDrawer businessName={businessName} role={user.role} features={featureFlags} />
+            </Suspense>
             <Link href="/portal" prefetch className="font-semibold tracking-tight text-foreground md:hidden">
               Sambhaal
             </Link>

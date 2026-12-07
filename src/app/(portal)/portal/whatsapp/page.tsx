@@ -12,6 +12,7 @@ import { formatDateTime } from "@/lib/utils";
 import { WhatsAppOnboardingForm } from "./wa-onboarding-form";
 import { WaConnectionsPanel } from "./connections-panel";
 import Link from "next/link";
+import { SettingsShortcut } from "@/components/settings/settings-shortcut";
 
 export default async function WhatsAppSetupPage() {
   const { account } = await getDealerContext();
@@ -60,15 +61,21 @@ export default async function WhatsAppSetupPage() {
 
   return (
     <div className="space-y-6 animate-rise">
+      <div className="flex flex-wrap items-start justify-between gap-4">
       <div>
         <p className="text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]">
-          Settings · Integrations · WhatsApp
+          <Link href="/portal/settings?section=whatsapp" className="hover:text-foreground hover:underline">
+            Settings
+          </Link>{" "}
+          · Integrations · WhatsApp
         </p>
         <h1 className="font-display text-3xl text-[var(--foreground)]">WhatsApp Business</h1>
         <p className="text-[var(--muted-foreground)]">
           Connect with Meta for self-service setup. Manual Cloud API credentials stay under Advanced
           / Support for existing dealers.
         </p>
+      </div>
+      <SettingsShortcut section="whatsapp" label="All WhatsApp settings" />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">

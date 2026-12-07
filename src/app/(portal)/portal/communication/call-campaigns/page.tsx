@@ -5,6 +5,7 @@ import { getDealerContext } from "@/lib/session";
 import { canUseFeature } from "@/lib/billing/tenant-entitlements";
 import { getCampaignDashboard, listVoiceCampaigns } from "@/lib/voice/campaigns";
 import { formatDateTime } from "@/lib/utils";
+import { SettingsShortcut } from "@/components/settings/settings-shortcut";
 
 export default async function CallCampaignsPage() {
   const { account } = await getDealerContext();
@@ -36,12 +37,15 @@ export default async function CallCampaignsPage() {
             default — live dials require operator authorization.
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <SettingsShortcut section="voice" label="Voice settings" />
         <Link
           href="/portal/communication/call-campaigns/new"
           className="rounded-md bg-[var(--primary)] px-4 py-2 text-sm text-[var(--primary-foreground)]"
         >
           Create campaign
         </Link>
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

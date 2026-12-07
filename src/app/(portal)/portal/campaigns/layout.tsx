@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { SettingsShortcut } from "@/components/settings/settings-shortcut";
 import { getDealerContext } from "@/lib/session";
 import { canUseFeature } from "@/lib/billing/tenant-entitlements";
 import {
@@ -20,9 +21,14 @@ export default async function CommunicationsLayout({ children }: { children: Rea
     <div className="xl:-my-6 xl:-mr-6 xl:flex xl:min-h-[calc(100dvh-3.5rem)]">
       <div className="min-w-0 flex-1 xl:py-6 xl:pr-6">
         <div className="mb-5 xl:hidden">
-          <Suspense fallback={<div className="h-10" />}>
-            <CommunicationsSectionPicker features={features} />
-          </Suspense>
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <Suspense fallback={<div className="h-10" />}>
+                <CommunicationsSectionPicker features={features} />
+              </Suspense>
+            </div>
+            <SettingsShortcut section="campaigns" label="Settings" className="h-10" />
+          </div>
         </div>
         {children}
       </div>
@@ -31,6 +37,9 @@ export default async function CommunicationsLayout({ children }: { children: Rea
           <Suspense fallback={null}>
             <CommunicationsSideNav features={features} />
           </Suspense>
+          <div className="border-t border-sidebar-border px-3 py-4">
+            <SettingsShortcut section="campaigns" label="Campaign settings" className="w-full" />
+          </div>
         </div>
       </aside>
     </div>

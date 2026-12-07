@@ -378,3 +378,53 @@ main:has(.route-loader-page) .route-loader-overlay {
     bottom: 5.75rem;
   }
 }
+
+/* Portal sidebar: expanded (248px) or icon rail (68px). Collapsed state comes from the
+   server-read cookie (data-collapsed); below lg the sidebar is always the rail. */
+.portal-sidebar {
+  width: 68px;
+  transition: width 200ms ease;
+}
+@media (min-width: 1024px) {
+  .portal-sidebar[data-collapsed="false"] {
+    width: 248px;
+  }
+}
+@media (max-width: 1023px) {
+  .portal-sidebar .nav-label,
+  .portal-sidebar .nav-heading {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .portal-sidebar .nav-divider { display: block; }
+  .portal-sidebar .nav-link,
+  .portal-sidebar .nav-brand { justify-content: center; }
+  .portal-sidebar .nav-link { height: 2.25rem; }
+  .portal-sidebar .nav-group { margin-top: 0.75rem; }
+}
+.portal-sidebar[data-collapsed="true"] .nav-label,
+.portal-sidebar[data-collapsed="true"] .nav-heading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.portal-sidebar[data-collapsed="true"] .nav-divider { display: block; }
+.portal-sidebar[data-collapsed="true"] .nav-link,
+.portal-sidebar[data-collapsed="true"] .nav-brand,
+.portal-sidebar[data-collapsed="true"] .nav-footer button { justify-content: center; }
+.portal-sidebar[data-collapsed="true"] .nav-link { height: 2.25rem; }
+.portal-sidebar[data-collapsed="true"] .nav-group { margin-top: 0.75rem; }
+@media (max-width: 1023px) {
+  .portal-sidebar .nav-brand { margin: 0.75rem 0.5rem 0.25rem; padding: 0.5rem 0; }
+}
+.portal-sidebar[data-collapsed="true"] .nav-brand { margin: 0.75rem 0.5rem 0.25rem; padding: 0.5rem 0; }
+@media (prefers-reduced-motion: reduce) {
+  .portal-sidebar { transition: none; }
+}
