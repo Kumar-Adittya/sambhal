@@ -24,6 +24,7 @@ import {
   sourceLabel,
 } from "@/lib/ui-format";
 import { cn } from "@/lib/utils";
+import { SettingsShortcut } from "@/components/settings/settings-shortcut";
 
 const PORTAL_SOURCES = new Set<string>(PORTAL_CODES);
 
@@ -109,6 +110,7 @@ export default async function LeadsPage({
             )}
           </p>
         </div>
+        <SettingsShortcut section="crm" label="CRM settings" />
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

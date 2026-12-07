@@ -10,6 +10,7 @@ import { getListings } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
 import { formatInr } from "@/lib/utils";
 import { CsvImportPanel } from "./csv-import";
+import { SettingsShortcut } from "@/components/settings/settings-shortcut";
 
 export default async function PropertiesPage({
   searchParams,
@@ -49,6 +50,7 @@ export default async function PropertiesPage({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <SettingsShortcut section="property" label="Property settings" className="h-9" />
           <Button asChild variant="secondary">
             <Link href="/portal/brands">Brands</Link>
           </Button>

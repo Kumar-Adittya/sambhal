@@ -9,6 +9,7 @@ import { getDealerContext } from "@/lib/session";
 import { plural } from "@/lib/ui-format";
 import { cn, isFictionalPhone } from "@/lib/utils";
 import { VisitActions } from "./visit-actions";
+import { SettingsShortcut } from "@/components/settings/settings-shortcut";
 
 // Same clock as formatDateTime elsewhere in the app (dealer time, IST).
 const TZ = "Asia/Kolkata";
@@ -147,6 +148,7 @@ export default async function VisitsPage({
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 className="text-2xl font-semibold leading-8 tracking-tight">
           Site visits
@@ -158,6 +160,8 @@ export default async function VisitsPage({
             ? ` ${plural(overdue.length, "visit needs", "visits need")} an outcome.`
             : ""}
         </p>
+      </div>
+      <SettingsShortcut section="property" label="Visit settings" />
       </div>
 
       <div className="kpi-grid">

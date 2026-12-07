@@ -18,6 +18,7 @@ import { listPublicPlans, getPlanFeatures } from "@/lib/billing/plans";
 import { formatDateTime } from "@/lib/utils";
 import { BillingActions } from "./billing-actions";
 import { SubscriptionRequestForm } from "./subscription-request-form";
+import { SettingsShortcut } from "@/components/settings/settings-shortcut";
 
 function UsageBar({ label, used, max }: { label: string; used: number; max: number }) {
   const pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
@@ -61,12 +62,15 @@ export default async function PortalBillingPage() {
 
   return (
     <div className="space-y-6 animate-rise">
+      <div className="flex flex-wrap items-start justify-between gap-4">
       <div>
         <h1 className="font-display text-3xl">Billing</h1>
           <p className="text-[var(--muted-foreground)]">
           Plan comparison, manual subscription requests, usage, and invoices. Requests never
           auto-activate features.
         </p>
+      </div>
+      <SettingsShortcut section="billing" label="Billing settings" />
       </div>
 
       <Card>
