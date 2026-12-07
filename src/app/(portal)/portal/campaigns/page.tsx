@@ -57,14 +57,6 @@ export default async function CampaignsPage({
     ["whatsapp", "email", "sms"].includes(c.channel || ""),
   );
 
-  const tabs = [
-    { id: "overview", label: "Overview" },
-    { id: "campaigns", label: "Campaigns" },
-    { id: "audiences", label: "Audiences" },
-    { id: "credits", label: "Credits" },
-    { id: "templates", label: "Templates" },
-  ] as const;
-
   return (
     <div className="space-y-6 animate-rise">
       <div className="flex items-start justify-between gap-3">
@@ -110,26 +102,6 @@ export default async function CampaignsPage({
             </CardContent>
           </Card>
         ))}
-      </div>
-
-      <div className="flex flex-wrap gap-2 border-b border-[var(--border)] pb-3">
-        {tabs.map((t) => {
-          const href = `/portal/campaigns?tab=${t.id}`;
-          const active = tab === t.id;
-          return (
-            <a
-              key={t.id}
-              href={href}
-              className={`rounded-md px-3 py-1.5 text-sm transition ${
-                active
-                  ? "bg-[var(--primary)] text-white"
-                  : "border border-[var(--border)] bg-card text-[var(--foreground)] hover:bg-[var(--muted)]"
-              }`}
-            >
-              {t.label}
-            </a>
-          );
-        })}
       </div>
 
       {tab === "overview" && (
