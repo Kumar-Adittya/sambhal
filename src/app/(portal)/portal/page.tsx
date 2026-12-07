@@ -10,7 +10,6 @@ import {
   MessageSquare,
   Phone,
   PhoneCall,
-  Sparkles,
   UserPlus,
 } from "lucide-react";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { ActivityChart, type ActivityPoint } from "@/components/portal/dashboard/activity-chart";
 import { InventoryCard } from "@/components/portal/dashboard/inventory-card";
 import { RangePicker } from "@/components/portal/dashboard/range-picker";
+import { SmartBriefMascot } from "@/components/portal/dashboard/smart-brief-mascot";
 import { getDealerContext } from "@/lib/session";
 import { getCallbacks, getDashboardKpis, getLeads, getListings, getVisits } from "@/lib/queries";
 import { getDashboardActivity } from "@/lib/dashboard-queries";
@@ -263,13 +263,8 @@ export default async function DashboardPage({
           className="overflow-hidden rounded-lg border border-border bg-card shadow-xs"
         >
           <div className="flex flex-col gap-4 p-4 sm:p-5 md:flex-row md:items-center md:gap-8">
-            <div className="flex min-w-0 flex-1 items-start gap-3.5">
-              <div
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-md border bg-brand-soft text-brand-soft-foreground"
-                style={{ borderColor: "color-mix(in oklab, var(--primary) 18%, var(--border))" }}
-              >
-                <Sparkles className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden />
-              </div>
+            <div className="flex min-w-0 flex-1 items-start gap-4">
+              <SmartBriefMascot size={48} />
               <div className="min-w-0">
                 <p className="text-xs font-medium leading-4 text-brand-soft-foreground">Smart brief</p>
                 <p className="mt-1 text-[15px] font-semibold leading-5 tracking-[-0.01em] text-foreground">
@@ -300,7 +295,7 @@ export default async function DashboardPage({
                 </p>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:pl-[54px] md:pl-0">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:pl-16 md:pl-0">
               <Button asChild variant="outline" size="sm">
                 <Link href="/portal/inbox">
                   <MessageSquare strokeWidth={1.75} aria-hidden />
