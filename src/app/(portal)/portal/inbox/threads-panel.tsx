@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Search } from "lucide-react";
-import { formatDateTime } from "@/lib/utils";
+import { Flag, Search, UserRound } from "lucide-react";
 import { buildQuery } from "@/lib/list-query";
+import { cn } from "@/lib/utils";
+import { listStamp } from "./inbox-format";
 
 export type ThreadRow = {
   id: string;
@@ -30,10 +31,11 @@ function initials(name: string | null, waId: string) {
 
 function statusTone(status: string | null | undefined) {
   const s = (status || "open").toLowerCase();
-  if (s === "pending") return "bg-[var(--warning-soft)] text-[var(--warning)]";
-  if (s === "assigned") return "bg-[var(--brand-soft)] text-[var(--brand-soft-foreground)]";
-  if (s === "resolved") return "bg-[var(--muted)] text-[var(--muted-foreground)]";
-  return "bg-[var(--success-soft)] text-[var(--success)]";
+  if (s === "pending") return "bg-warning-soft text-warning";
+  if (s === "assigned") return "bg-brand-soft text-brand-soft-foreground";
+  if (s === "resolved") return "bg-muted text-muted-foreground";
+  if (s === "bot") return "bg-muted text-foreground";
+  return "bg-success-soft text-success";
 }
 
 export function ThreadsPanel({
@@ -100,10 +102,10 @@ export function ThreadsPanel({
     unread: counts?.unread ?? 0,
   };
   const tabs = [
-    { key: "all", label: `All ${safeCounts.all}` },
-    { key: "mine", label: `Assigned to me ${safeCounts.mine}` },
-    { key: "unassigned", label: `Unassigned ${safeCounts.unassigned}` },
-    { key: "unread", label: `Unread ${safeCounts.unread}` },
+    { key: "all", label: "All", title: "All conversations", count: safeCounts.all },
+    { key: "mine", label: "Mine", title: "Assigned to me", count: safeCounts.mine },
+    { key: "unassigned", label: "Unassigned", title: "Unassigned", count: safeCounts.unassigned },
+    { key: "unread", label: "Unread", title: "Unread", count: safeCounts.unread },
   ] as const;
 
   const hasMore = nextOffset != null;
@@ -144,128 +146,181 @@ export function ThreadsPanel({
   }, [nextOffset, total, rows.length]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--muted)]/40">
-      <div className="border-b border-[var(--border)] bg-[var(--card)] px-4 py-3">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--foreground)]">Conversations</h2>
-            <p className="text-xs text-[var(--muted-foreground)]">{total} in this view</p>
-          </div>
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-card">
+      <div className="shrink-0 space-y-3 border-b border-border px-4 pb-3 pt-4">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-sm font-semibold text-foreground">Conversations</h2>
+          <p className="text-xs tabular-nums text-muted-foreground">{total} in this view</p>
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {tabs.map((tab) => {
-            const active = filter === tab.key;
-            return (
-              <a
-                key={tab.key}
-                href={`/portal/inbox${buildQuery(searchParams, { filter: tab.key, c: undefined })}`}
-                className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                  active
-                    ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
-                    : "border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:bg-[var(--muted)]"
-                }`}
-              >
-                {tab.label}
-              </a>
-            );
-          })}
-        </div>
-
-        <label className="relative mt-3 block">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted-foreground)]" />
+        <label className="relative block">
+          <span className="sr-only">Search conversations</span>
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden
+          />
           <input
+            type="search"
             value={localQ}
             onChange={(e) => setLocalQ(e.target.value)}
-            placeholder="Search conversations…"
-            className="h-8 w-full rounded-md border border-[var(--border)] bg-[var(--background)] pl-8 pr-3 text-xs outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--ring)]/25"
+            placeholder="Search name, phone or message"
+            className="h-9 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-[var(--inbox-focus)]"
           />
         </label>
+
+        <nav
+          aria-label="Conversation filters"
+          className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          <div className="inline-flex min-w-full gap-0.5 rounded-md bg-muted p-0.5">
+            {tabs.map((tab) => {
+              const active = filter === tab.key;
+              return (
+                <a
+                  key={tab.key}
+                  href={`/portal/inbox${buildQuery(searchParams, { filter: tab.key, c: undefined })}`}
+                  aria-current={active ? "page" : undefined}
+                  title={tab.title}
+                  className={cn(
+                    "inline-flex h-7 flex-1 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[calc(var(--radius)-6px)] px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    active
+                      ? "bg-card text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {tab.label}
+                  {tab.title !== tab.label ? <span className="sr-only"> ({tab.title})</span> : null}
+                  <span
+                    className={cn(
+                      "tabular-nums",
+                      active ? "text-primary" : "text-muted-foreground",
+                    )}
+                  >
+                    {tab.count}
+                  </span>
+                </a>
+              );
+            })}
+          </div>
+        </nav>
       </div>
 
       <div className="relative min-h-0 flex-1">
-        <div className="h-full space-y-0 overflow-y-auto pb-16">
+        <ul className={cn("h-full space-y-0.5 overflow-y-auto p-2", hasMore && "pb-16")}>
           {rows.map((conv) => {
             const active = conv.id === activeId;
             const inbox = conv.inbox_status || (conv.status === "human" ? "open" : conv.status);
+            const unread = conv.unread_count > 0;
+            const name = conv.customer_name || conv.wa_id;
             return (
-              <a
-                key={conv.id}
-                href={`/portal/inbox${buildQuery(searchParams, { c: conv.id })}`}
-                className={`block border-b border-[var(--border)] px-4 py-3 transition-colors ${
-                  active
-                    ? "bg-[var(--brand-soft)]"
-                    : "bg-[var(--card)] hover:bg-[var(--muted)]/60"
-                }`}
-              >
-                <div className="flex gap-3">
-                  <div
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+              <li key={conv.id}>
+                <a
+                  href={`/portal/inbox${buildQuery(searchParams, { c: conv.id })}`}
+                  aria-current={active ? "true" : undefined}
+                  className={cn(
+                    "group relative flex items-center gap-3 rounded-md px-3 py-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    active ? "bg-brand-soft" : "hover:bg-muted",
+                  )}
+                >
+                  {active ? (
+                    <span
+                      className="absolute inset-y-2.5 left-0 w-[3px] rounded-full bg-primary"
+                      aria-hidden
+                    />
+                  ) : null}
+                  <span
+                    className={cn(
+                      "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold",
                       active
-                        ? "bg-[var(--primary)] text-[var(--primary-foreground)]"
-                        : "bg-[var(--brand-soft)] text-[var(--brand-soft-foreground)]"
-                    }`}
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted text-foreground group-hover:bg-card",
+                    )}
+                    aria-hidden
                   >
                     {initials(conv.customer_name, conv.wa_id)}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="truncate text-sm font-semibold text-[var(--foreground)]">
-                        {conv.customer_name || conv.wa_id}
-                      </p>
-                      <div className="flex shrink-0 flex-col items-end gap-1">
-                        <span className="text-[10px] text-[var(--muted-foreground)]">
-                          {formatDateTime(conv.last_message_at)}
-                        </span>
-                        {conv.unread_count > 0 ? (
-                          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--primary)] px-1.5 text-[10px] font-semibold text-[var(--primary-foreground)]">
-                            {conv.unread_count}
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-                    {conv.preview_body ? (
-                      <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--muted-foreground)]">
-                        {conv.preview_body}
-                      </p>
-                    ) : null}
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  </span>
+
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-3">
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${statusTone(inbox)}`}
+                        className={cn(
+                          "truncate text-sm text-foreground",
+                          unread ? "font-semibold" : "font-medium",
+                        )}
+                      >
+                        {name}
+                      </span>
+                      <span
+                        className={cn(
+                          "shrink-0 text-[11px] tabular-nums",
+                          unread ? "font-medium text-primary" : "text-muted-foreground",
+                        )}
+                        suppressHydrationWarning
+                      >
+                        {listStamp(conv.last_message_at)}
+                      </span>
+                    </span>
+
+                    <span className="mt-0.5 flex items-center justify-between gap-3">
+                      <span
+                        className={cn(
+                          "truncate text-[13px]",
+                          unread ? "text-foreground" : "text-muted-foreground",
+                        )}
+                      >
+                        {conv.preview_body || "No messages yet"}
+                      </span>
+                      {unread ? (
+                        <span
+                          className="inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-semibold tabular-nums text-primary-foreground"
+                          aria-label={`${conv.unread_count} unread`}
+                        >
+                          {conv.unread_count}
+                        </span>
+                      ) : null}
+                    </span>
+
+                    <span className="mt-1.5 flex items-center gap-1.5 overflow-hidden">
+                      <span
+                        className={cn(
+                          "inline-flex h-5 shrink-0 items-center rounded-sm px-1.5 text-[11px] font-medium capitalize",
+                          statusTone(inbox),
+                        )}
                       >
                         {inbox}
                       </span>
                       {conv.follow_up_required ? (
-                        <span className="rounded-full bg-[var(--hot-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--hot)]">
+                        <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-sm bg-hot-soft px-1.5 text-[11px] font-medium text-hot">
+                          <Flag className="h-3 w-3" fill="currentColor" aria-hidden />
                           Follow-up
                         </span>
                       ) : null}
-                      {conv.assignee_name ? (
-                        <span className="truncate text-[10px] text-[var(--muted-foreground)]">
-                          {conv.assignee_name}
-                        </span>
-                      ) : (
-                        <span className="text-[10px] text-[var(--muted-foreground)]">Unassigned</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </a>
+                      <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
+                        <UserRound className="h-3 w-3 shrink-0" aria-hidden />
+                        <span className="truncate">{conv.assignee_name || "Unassigned"}</span>
+                      </span>
+                    </span>
+                  </span>
+                </a>
+              </li>
             );
           })}
           {rows.length === 0 ? (
-            <p className="p-6 text-center text-sm text-[var(--muted-foreground)]">
-              No conversations in this view.
-            </p>
+            <li className="px-6 py-12 text-center">
+              <p className="text-sm font-medium text-foreground">No conversations here</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Try another filter or clear the search.
+              </p>
+            </li>
           ) : null}
-        </div>
+        </ul>
 
         {hasMore ? (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[var(--card)] via-[var(--card)]/95 to-transparent px-3 pb-3 pt-10">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-card via-card to-transparent px-3 pb-3 pt-8">
             <button
               type="button"
               disabled={loadingMore}
-              className="pointer-events-auto w-full rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm font-medium text-[var(--foreground)] shadow-sm hover:bg-[var(--muted)] disabled:opacity-60"
+              className="pointer-events-auto inline-flex h-8 w-full items-center justify-center rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground shadow-xs transition-colors hover:bg-muted disabled:opacity-60"
               onClick={() => void loadMore()}
             >
               {loadingMore

@@ -3,9 +3,16 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertCircle,
   BookOpen,
   Bot,
+  Check,
   CheckCheck,
+  ChevronLeft,
+  Clock,
+  IdCard,
+  ListPlus,
+  RotateCcw,
   FileText,
   Flag,
   MessageCircle,
@@ -23,7 +30,8 @@ import {
   isImageAttachmentType,
   isPdfAttachmentType,
 } from "@/lib/inbox/attachments";
-import { formatDateTime, formatInr } from "@/lib/utils";
+import { formatInr } from "@/lib/utils";
+import { bubbleTime, dayKey, dayLabel } from "./inbox-format";
 import {
   BrochuresModal,
   QuotationsModal,
@@ -64,11 +72,36 @@ function siteOrigin() {
 
 function statusTone(status: string | null | undefined) {
   const s = (status || "open").toLowerCase();
-  if (s === "pending") return "bg-[var(--warning-soft)] text-[var(--warning)]";
-  if (s === "assigned") return "bg-[var(--brand-soft)] text-[var(--brand-soft-foreground)]";
-  if (s === "resolved") return "bg-[var(--muted)] text-[var(--muted-foreground)]";
-  if (s === "bot" || s === "human") return "bg-[var(--brand-soft)] text-[var(--brand-soft-foreground)]";
-  return "bg-[var(--success-soft)] text-[var(--success)]";
+  if (s === "pending") return "bg-warning-soft text-warning";
+  if (s === "assigned") return "bg-brand-soft text-brand-soft-foreground";
+  if (s === "resolved") return "bg-muted text-muted-foreground";
+  if (s === "bot" || s === "human") return "bg-brand-soft text-brand-soft-foreground";
+  return "bg-success-soft text-success";
+}
+
+function deliveryMeta(status: string | null | undefined) {
+  if (!status) return null;
+  const s = status.toLowerCase();
+  if (s === "read")
+    return { Icon: CheckCheck, label: "Read", tone: "text-primary", showText: false };
+  if (s === "delivered")
+    return { Icon: CheckCheck, label: "Delivered", tone: "", showText: false };
+  if (s === "sent") return { Icon: Check, label: "Sent", tone: "", showText: false };
+  if (s === "failed")
+    return { Icon: AlertCircle, label: "Failed", tone: "text-destructive", showText: true };
+  if (s === "pending" || s === "queued" || s === "accepted")
+    return { Icon: Clock, label: s.charAt(0).toUpperCase() + s.slice(1), tone: "", showText: false };
+  if (s === "demo_simulated")
+    return { Icon: Clock, label: "Demo (simulated)", tone: "", showText: true };
+  return { Icon: Clock, label: status.replace(/_/g, " "), tone: "", showText: true };
+}
+
+function ToolCount({ n }: { n: number }) {
+  return (
+    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold tabular-nums text-primary-foreground">
+      {n}
+    </span>
+  );
 }
 
 function initials(name: string | null | undefined, phone: string | null | undefined) {
@@ -111,6 +144,7 @@ export function InboxClient({
   budgetMin,
   budgetMax,
   agents = [],
+  mobileBackHref,
 }: {
   conversationId: string;
   messages: Message[];
@@ -134,6 +168,7 @@ export function InboxClient({
   budgetMin?: number | null;
   budgetMax?: number | null;
   agents?: { id: string; name: string }[];
+  mobileBackHref?: string;
 }) {
   const router = useRouter();
   const [messages, setMessages] = useState(initialMessages);
@@ -235,9 +270,6 @@ export function InboxClient({
     : "open";
   const phoneLabel = formatPhoneDisplay(waId);
   const propertyLine = [propertyTitle, propertyLocality].filter(Boolean).join(", ") || null;
-  const subtitle = [phoneLabel, propertyLine || propertyLocality || propertyTitle]
-    .filter(Boolean)
-    .join(" · ");
 
   function mergeIntoDraft(extra: string) {
     setText((prev) => [prev.trim(), extra.trim()].filter(Boolean).join("\n\n"));
@@ -389,470 +421,576 @@ export function InboxClient({
     });
   }
 
+  const iconBtn =
+    "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
+  const toolBtn =
+    "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:h-3.5 [&_svg]:w-3.5";
+  const toolIdle = "text-muted-foreground hover:bg-muted hover:text-foreground";
+  const toolOn = "bg-brand-soft text-brand-soft-foreground";
+  const menuItem =
+    "flex w-full items-center px-3 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-muted disabled:opacity-50";
+  const canSend = Boolean(text.trim() || composedExtras || attachment);
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="shrink-0 border-b border-[var(--border)] bg-[var(--muted)]/30 px-3 py-2 md:px-4">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="flex min-w-0 items-start gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-soft)] text-xs font-semibold text-[var(--brand-soft-foreground)]">
-              {initials(customerName, waId)}
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate text-sm font-semibold text-[var(--foreground)]">
-                  {customerName || waId || "Conversation"}
-                </h2>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${statusTone(displayStatus)}`}
-                >
-                  {displayStatus}
-                </span>
-              </div>
-              {subtitle ? (
-                <p className="mt-0.5 truncate text-[11px] text-[var(--muted-foreground)]">{subtitle}</p>
-              ) : null}
-              <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                {status !== "human" ? (
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => act("takeover")}
-                    className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-[11px] font-medium text-[var(--foreground)] hover:bg-[var(--muted)]"
-                  >
-                    <UserRound className="h-3.5 w-3.5" />
-                    Take over
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => act("release")}
-                    className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-[11px] font-medium text-[var(--foreground)] hover:bg-[var(--muted)]"
-                  >
-                    <Bot className="h-3.5 w-3.5" />
-                    Release to bot
-                  </button>
-                )}
-                <span className="hidden h-3.5 w-px bg-[var(--border)] sm:inline-block" aria-hidden />
-                <span className="inline-flex items-center gap-1 text-[11px] text-[var(--foreground)]">
-                  <UserRound className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-                  {assigneeName || "Unassigned"}
-                </span>
-              </div>
-            </div>
+      {/* Conversation header */}
+      <div className="flex min-h-16 shrink-0 items-center gap-3 border-b border-border bg-card px-3 py-2.5 md:px-5">
+        {mobileBackHref ? (
+          <a href={mobileBackHref} aria-label="Back to conversations" className={`${iconBtn} -ml-1 lg:hidden`}>
+            <ChevronLeft className="h-4 w-4" />
+          </a>
+        ) : null}
+        <span
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[13px] font-semibold text-brand-soft-foreground"
+          aria-hidden
+        >
+          {initials(customerName, waId)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <h2 className="truncate text-[15px] font-semibold leading-5 text-foreground">
+              {customerName || waId || "Conversation"}
+            </h2>
+            <span
+              className={`inline-flex h-5 shrink-0 items-center rounded-sm px-1.5 text-[11px] font-medium capitalize ${statusTone(displayStatus)}`}
+            >
+              {displayStatus}
+            </span>
           </div>
+          <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground">
+            {phoneLabel ? <span className="shrink-0 tabular-nums">{phoneLabel}</span> : null}
+            {phoneLabel ? <span aria-hidden className="shrink-0">·</span> : null}
+            <span className="inline-flex min-w-0 shrink-0 items-center gap-1 text-foreground">
+              <UserRound className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="truncate">{assigneeName || "Unassigned"}</span>
+            </span>
+            {propertyLine ? (
+              <span className="hidden min-w-0 items-center gap-1.5 md:inline-flex" title={propertyLine}>
+                <span aria-hidden className="shrink-0">·</span>
+                <span className="truncate">{propertyLine}</span>
+              </span>
+            ) : null}
+          </div>
+        </div>
 
-          <div className="flex flex-col items-end gap-2">
-            <div className="flex items-center gap-0.5">
-              <button
-                type="button"
-                disabled={pending}
-                title={followUpRequired ? "Clear follow-up" : "Mark follow-up"}
-                aria-label={followUpRequired ? "Clear follow-up" : "Mark follow-up"}
-                onClick={() => act("follow_up", { follow_up_required: !followUpRequired })}
-                className={`rounded-md p-2 ${
-                  followUpRequired
-                    ? "bg-[var(--hot-soft)] text-[var(--hot)]"
-                    : "text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
-                }`}
-              >
-                <Flag className="h-4 w-4" fill={followUpRequired ? "currentColor" : "none"} />
-              </button>
-              <button
-                type="button"
-                disabled={pending}
-                title="Mark read"
-                aria-label="Mark read"
-                onClick={() => act("mark_read")}
-                className="rounded-md p-2 text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
-              >
-                <CheckCheck className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                title="Lead details"
-                aria-label="Lead details"
-                onClick={() => {
-                  setMoreOpen(false);
-                  setLeadOpen(true);
-                }}
-                className="rounded-md p-2 text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
-              >
-                <UserRound className="h-4 w-4" />
-              </button>
-              <div className="relative">
+        <div className="flex shrink-0 items-center gap-1">
+          {status !== "human" ? (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => act("takeover")}
+              title="Take over from bot"
+              aria-label="Take over"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2 text-[13px] font-medium text-foreground shadow-xs transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 xl:px-2.5"
+            >
+              <UserRound className="h-3.5 w-3.5" aria-hidden />
+              <span className="hidden xl:inline">Take over</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => act("release")}
+              title="Release to bot"
+              aria-label="Release to bot"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2 text-[13px] font-medium text-foreground shadow-xs transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 xl:px-2.5"
+            >
+              <Bot className="h-3.5 w-3.5" aria-hidden />
+              <span className="hidden xl:inline">Release to bot</span>
+            </button>
+          )}
+          <select
+            value={displayStatus}
+            disabled={pending}
+            onChange={(e) => act("status", { inbox_status: e.target.value })}
+            className="ml-1 hidden h-8 w-[7.25rem] rounded-md border border-input bg-card pl-2.5 pr-7 text-[13px] capitalize text-foreground shadow-xs outline-none focus:border-primary focus:ring-2 focus:ring-[var(--inbox-focus)] disabled:opacity-50 sm:block"
+            aria-label="Conversation status"
+          >
+            {INBOX_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+          <span className="mx-1 hidden h-5 w-px bg-border xl:block" aria-hidden />
+          <button
+            type="button"
+            disabled={pending}
+            title={followUpRequired ? "Clear follow-up" : "Mark follow-up"}
+            aria-label={followUpRequired ? "Clear follow-up" : "Mark follow-up"}
+            aria-pressed={Boolean(followUpRequired)}
+            onClick={() => act("follow_up", { follow_up_required: !followUpRequired })}
+            className={`${iconBtn} hidden xl:inline-flex ${followUpRequired ? "bg-hot-soft text-hot hover:bg-hot-soft hover:text-hot" : ""}`}
+          >
+            <Flag className="h-4 w-4" fill={followUpRequired ? "currentColor" : "none"} />
+          </button>
+          <button
+            type="button"
+            disabled={pending}
+            title="Mark read"
+            aria-label="Mark read"
+            onClick={() => act("mark_read")}
+            className={`${iconBtn} hidden xl:inline-flex`}
+          >
+            <CheckCheck className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            title="Lead details"
+            aria-label="Lead details"
+            onClick={() => {
+              setMoreOpen(false);
+              setLeadOpen(true);
+            }}
+            className={`${iconBtn} hidden xl:inline-flex`}
+          >
+            <IdCard className="h-4 w-4" />
+          </button>
+          <div className="relative">
+            <button
+              type="button"
+              title="More actions"
+              aria-label="More actions"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((v) => !v)}
+              className={`${iconBtn} ${moreOpen ? "bg-muted text-foreground" : ""}`}
+            >
+              <MoreVertical className="h-4 w-4" />
+            </button>
+            {moreOpen ? (
+              <div className="absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-md border border-border bg-popover py-1 shadow-overlay">
                 <button
                   type="button"
-                  title="More actions"
-                  aria-label="More actions"
-                  aria-expanded={moreOpen}
-                  onClick={() => setMoreOpen((v) => !v)}
-                  className="rounded-md p-2 text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
+                  className={menuItem}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    setLeadOpen(true);
+                  }}
                 >
-                  <MoreVertical className="h-4 w-4" />
+                  Open lead details
                 </button>
-                {moreOpen ? (
-                  <div className="absolute right-0 z-20 mt-1 w-52 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--card)] py-1 shadow-lg">
-                    <button
-                      type="button"
-                      className="block w-full px-3 py-2 text-left text-xs hover:bg-[var(--muted)]"
-                      onClick={() => {
-                        setMoreOpen(false);
-                        setLeadOpen(true);
-                      }}
-                    >
-                      Open lead details
-                    </button>
-                    {leadId ? (
-                      <a
-                        href={`/portal/leads/${leadId}`}
-                        className="block w-full px-3 py-2 text-left text-xs hover:bg-[var(--muted)]"
-                        onClick={() => setMoreOpen(false)}
-                      >
-                        Open linked lead
-                      </a>
-                    ) : null}
-                    <div className="border-t border-[var(--border)] px-3 py-2">
-                      <p className="mb-1 text-[10px] font-medium text-[var(--muted-foreground)]">
-                        Assign agent
-                      </p>
-                      <select
-                        disabled={pending}
-                        value={assignedToUserId || ""}
-                        className="h-7 w-full rounded border border-[var(--border)] bg-[var(--background)] px-1 text-[11px]"
-                        onChange={(e) => {
-                          const value = e.target.value || null;
-                          void act("assign", { assigned_to_user_id: value });
-                          setMoreOpen(false);
-                        }}
-                      >
-                        <option value="">Unassigned</option>
-                        {agents.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <button
-                      type="button"
-                      className="block w-full px-3 py-2 text-left text-xs hover:bg-[var(--muted)]"
-                      disabled={pending}
-                      onClick={() => {
-                        setMoreOpen(false);
-                        void act("follow_up", { follow_up_required: !followUpRequired });
-                      }}
-                    >
-                      {followUpRequired ? "Clear follow-up" : "Mark follow-up"}
-                    </button>
-                    <button
-                      type="button"
-                      className="block w-full px-3 py-2 text-left text-xs hover:bg-[var(--muted)]"
-                      disabled={pending}
-                      onClick={() => {
-                        setMoreOpen(false);
-                        void act("mark_read");
-                      }}
-                    >
-                      Mark read
-                    </button>
-                  </div>
+                {leadId ? (
+                  <a
+                    href={`/portal/leads/${leadId}`}
+                    className={menuItem}
+                    onClick={() => setMoreOpen(false)}
+                  >
+                    Open linked lead
+                  </a>
                 ) : null}
+                <div className="my-1 border-t border-border" />
+                <div className="px-3 py-1.5">
+                  <p className="mb-1 text-[11px] font-medium text-muted-foreground">Assign agent</p>
+                  <select
+                    disabled={pending}
+                    value={assignedToUserId || ""}
+                    className="h-8 w-full rounded-md border border-input bg-background px-2 text-[13px] text-foreground outline-none focus:border-primary"
+                    onChange={(e) => {
+                      const value = e.target.value || null;
+                      void act("assign", { assigned_to_user_id: value });
+                      setMoreOpen(false);
+                    }}
+                  >
+                    <option value="">Unassigned</option>
+                    {agents.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="px-3 py-1.5 sm:hidden">
+                  <p className="mb-1 text-[11px] font-medium text-muted-foreground">Status</p>
+                  <select
+                    value={displayStatus}
+                    disabled={pending}
+                    onChange={(e) => {
+                      void act("status", { inbox_status: e.target.value });
+                      setMoreOpen(false);
+                    }}
+                    className="h-8 w-full rounded-md border border-input bg-background px-2 text-[13px] capitalize text-foreground outline-none focus:border-primary"
+                    aria-label="Conversation status"
+                  >
+                    {INBOX_STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="my-1 border-t border-border" />
+                <button
+                  type="button"
+                  className={menuItem}
+                  disabled={pending}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    void act("follow_up", { follow_up_required: !followUpRequired });
+                  }}
+                >
+                  {followUpRequired ? "Clear follow-up" : "Mark follow-up"}
+                </button>
+                <button
+                  type="button"
+                  className={menuItem}
+                  disabled={pending}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    void act("mark_read");
+                  }}
+                >
+                  Mark read
+                </button>
               </div>
-            </div>
-            <select
-              value={displayStatus}
-              disabled={pending}
-              onChange={(e) => act("status", { inbox_status: e.target.value })}
-              className="h-8 min-w-[7.5rem] rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-xs capitalize text-[var(--foreground)]"
-              aria-label="Conversation status"
-            >
-              {INBOX_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+            ) : null}
           </div>
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto bg-[var(--muted)]/35 px-4 py-3 md:px-5">
-        {hasMoreMessages ? (
-          <div className="flex justify-center">
-            <button
-              type="button"
-              disabled={loadingOlder}
-              onClick={() => void loadOlderMessages()}
-              className="rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-[11px] font-medium text-[var(--muted-foreground)] hover:bg-[var(--muted)] disabled:opacity-60"
-            >
-              {loadingOlder ? "Loading…" : "Load older messages"}
-            </button>
-          </div>
-        ) : null}
-        {messages.length === 0 && (
-          <p className="text-sm text-[var(--muted-foreground)]">No messages in this thread.</p>
-        )}
-        {messages.map((m) => (
-          <div
-            key={m.id}
-            className={`max-w-[78%] rounded-2xl px-3 py-2 text-sm shadow-xs ${
-              m.direction === "outbound"
-                ? "ml-auto rounded-br-md bg-[var(--brand-soft)] text-[var(--foreground)]"
-                : m.direction === "note"
-                  ? "mx-auto w-full max-w-none rounded-xl border border-dashed border-[var(--warning)]/40 bg-[var(--warning-soft)] text-[var(--muted-foreground)]"
-                  : "rounded-bl-md border border-[var(--border)] bg-[var(--card)]"
-            }`}
-          >
-            {m.direction === "note" && (
-              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--warning)]">
-                Internal note
-                {m.author_name ? ` · ${m.author_name}` : ""}
-              </p>
-            )}
-            {m.attachment_url && isImageAttachmentType(m.attachment_type) ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={m.attachment_url}
-                alt="Attachment"
-                className="mb-2 max-h-48 w-auto max-w-full rounded-lg border border-[var(--border)] object-contain"
-              />
-            ) : null}
-            {m.attachment_url &&
-            (isPdfAttachmentType(m.attachment_type) ||
-              m.attachment_type === "brochure" ||
-              (!isImageAttachmentType(m.attachment_type) && m.attachment_type)) ? (
-              <a
-                href={m.attachment_url}
-                target="_blank"
-                rel="noreferrer"
-                className="mb-2 inline-flex max-w-full items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 py-1.5 text-xs font-medium text-[var(--primary)] hover:underline"
+      {/* Messages */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
+        <div className="mx-auto flex max-w-4xl flex-col">
+          {hasMoreMessages ? (
+            <div className="mb-3 flex justify-center">
+              <button
+                type="button"
+                disabled={loadingOlder}
+                onClick={() => void loadOlderMessages()}
+                className="inline-flex h-7 items-center rounded-md border border-border bg-card px-3 text-xs font-medium text-muted-foreground shadow-xs transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60"
               >
-                <FileText className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">
-                  {m.attachment_type === "brochure"
-                    ? "Brochure"
-                    : isPdfAttachmentType(m.attachment_type)
-                      ? "PDF attachment"
-                      : "Attachment"}
-                </span>
-              </a>
-            ) : null}
-            {m.body && !(m.body.startsWith("Attachment:") && m.attachment_url) ? (
-              <p className="whitespace-pre-wrap leading-relaxed">{m.body}</p>
-            ) : null}
-            <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">
-              {formatDateTime(m.created_at)}
-              {m.is_automated ? " · bot" : ""}
-              {m.delivery_status ? ` · ${m.delivery_status}` : ""}
-            </p>
-            {m.delivery_status === "failed" && (
-              <Button
-                size="sm"
-                variant="secondary"
-                className="mt-2"
-                disabled={pending}
-                onClick={() => act("retry", { message_id: m.id })}
-              >
-                Retry send
-              </Button>
-            )}
-            {m.error_message && (
-              <p className="mt-1 text-[10px] text-[var(--destructive)]">{m.error_message}</p>
-            )}
-          </div>
-        ))}
-      </div>
-
-      <div className="sticky bottom-0 z-10 shrink-0 border-t border-[var(--border)] bg-[var(--card)] px-3 py-2.5 md:px-4">
-        <div className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 shadow-sm">
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => setModal("templates")}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium ${
-                selectedTemplates.length
-                  ? "border-[var(--primary)] bg-[var(--brand-soft)] text-[var(--primary)]"
-                  : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)]"
-              }`}
-            >
-              <MessageCircle className="h-3.5 w-3.5" />
-              Templates
-              {selectedTemplates.length > 0 ? ` · ${selectedTemplates.length}` : ""}
-            </button>
-            <button
-              type="button"
-              onClick={() => setModal("brochures")}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium ${
-                selectedBrochures.length
-                  ? "border-[var(--primary)] bg-[var(--brand-soft)] text-[var(--primary)]"
-                  : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)]"
-              }`}
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              Brochures
-              {selectedBrochures.length > 0 ? ` · ${selectedBrochures.length}` : ""}
-            </button>
-            <button
-              type="button"
-              onClick={() => setModal("quotations")}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium ${
-                selectedQuotations.length
-                  ? "border-[var(--primary)] bg-[var(--brand-soft)] text-[var(--primary)]"
-                  : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)]"
-              }`}
-            >
-              <FileText className="h-3.5 w-3.5" />
-              Quotes
-              {selectedQuotations.length > 0 ? ` · ${selectedQuotations.length}` : ""}
-            </button>
-            <button
-              type="button"
-              onClick={() => setNoteOpen((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium ${
-                noteOpen || note.trim()
-                  ? "border-[var(--warning)] bg-[var(--warning-soft)] text-[var(--warning)]"
-                  : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)]"
-              }`}
-            >
-              <NotebookPen className="h-3.5 w-3.5" />
-              Internal note
-            </button>
-          </div>
-
-          {noteOpen ? (
-            <div className="flex items-center gap-2">
-              <input
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="Internal note (team only)…"
-                className="h-8 min-w-0 flex-1 rounded-md border border-dashed border-[var(--warning)]/50 bg-[var(--warning-soft)]/40 px-2.5 text-xs outline-none focus:border-[var(--warning)]"
-              />
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={pending || !note.trim()}
-                onClick={() => act("note", { body: note.trim() })}
-              >
-                + Add note
-              </Button>
+                {loadingOlder ? "Loading…" : "Load older messages"}
+              </button>
             </div>
           ) : null}
+          {messages.length === 0 && (
+            <p className="py-12 text-center text-sm text-muted-foreground">No messages in this thread.</p>
+          )}
+          {messages.map((m, i) => {
+            const prev = i > 0 ? messages[i - 1] : null;
+            const newDay = !prev || dayKey(prev.created_at) !== dayKey(m.created_at);
+            const grouped = Boolean(prev) && !newDay && prev!.direction === m.direction;
+            const outbound = m.direction === "outbound";
+            const isNote = m.direction === "note";
+            const delivery = outbound ? deliveryMeta(m.delivery_status) : null;
+            return (
+              <div key={m.id}>
+                {newDay ? (
+                  <div className={`flex items-center gap-3 ${i === 0 ? "mb-3" : "my-4"}`}>
+                    <span className="h-px flex-1 bg-border" aria-hidden />
+                    <span className="text-[11px] font-medium text-muted-foreground" suppressHydrationWarning>
+                      {dayLabel(m.created_at)}
+                    </span>
+                    <span className="h-px flex-1 bg-border" aria-hidden />
+                  </div>
+                ) : null}
+                <div
+                  className={`flex ${newDay ? "" : grouped ? "mt-1" : "mt-3"} ${
+                    outbound ? "justify-end" : isNote ? "justify-center" : "justify-start"
+                  }`}
+                >
+                  {isNote ? (
+                    <div className="w-full max-w-[34rem] rounded-md border border-dashed border-[var(--inbox-note)] bg-warning-soft px-3 py-2">
+                      <div className="flex items-center gap-1.5 text-[11px] font-medium text-warning">
+                        <NotebookPen className="h-3 w-3" aria-hidden />
+                        <span>Internal note{m.author_name ? ` · ${m.author_name}` : ""}</span>
+                        <span className="ml-auto font-normal text-muted-foreground" suppressHydrationWarning>
+                          {bubbleTime(m.created_at)}
+                        </span>
+                      </div>
+                      {m.body ? (
+                        <p className="mt-1 whitespace-pre-wrap text-[13px] leading-relaxed text-foreground">
+                          {m.body}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <div
+                      className={`min-w-[5.5rem] max-w-[min(80%,34rem)] rounded-lg px-3 py-2 text-sm text-foreground ${
+                        outbound
+                          ? `bg-brand-soft ${grouped ? "" : "rounded-br-sm"}`
+                          : `border border-border bg-card shadow-xs ${grouped ? "" : "rounded-bl-sm"}`
+                      }`}
+                    >
+                      {m.attachment_url && isImageAttachmentType(m.attachment_type) ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={m.attachment_url}
+                          alt="Attachment"
+                          className="mb-2 max-h-48 w-auto max-w-full rounded-md border border-border object-contain"
+                        />
+                      ) : null}
+                      {m.attachment_url &&
+                      (isPdfAttachmentType(m.attachment_type) ||
+                        m.attachment_type === "brochure" ||
+                        (!isImageAttachmentType(m.attachment_type) && m.attachment_type)) ? (
+                        <a
+                          href={m.attachment_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mb-2 flex max-w-full items-center gap-2 rounded-md border border-border bg-card px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                        >
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm bg-brand-soft text-brand-soft-foreground">
+                            <FileText className="h-3.5 w-3.5" aria-hidden />
+                          </span>
+                          <span className="truncate">
+                            {m.attachment_type === "brochure"
+                              ? "Brochure"
+                              : isPdfAttachmentType(m.attachment_type)
+                                ? "PDF attachment"
+                                : "Attachment"}
+                          </span>
+                        </a>
+                      ) : null}
+                      {m.body && !(m.body.startsWith("Attachment:") && m.attachment_url) ? (
+                        <p className="whitespace-pre-wrap break-words leading-relaxed">{m.body}</p>
+                      ) : null}
+                      <div className="mt-1 flex items-center justify-end gap-1.5 text-[11px] leading-4 text-muted-foreground">
+                        {m.is_automated ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Bot className="h-3 w-3" aria-hidden />
+                            Bot
+                          </span>
+                        ) : null}
+                        {m.is_automated ? <span aria-hidden>·</span> : null}
+                        <time dateTime={m.created_at} suppressHydrationWarning>
+                          {bubbleTime(m.created_at)}
+                        </time>
+                        {delivery ? (
+                          <span
+                            className={`inline-flex items-center gap-0.5 ${delivery.tone}`}
+                            title={delivery.label}
+                          >
+                            <delivery.Icon className="h-3.5 w-3.5" aria-hidden />
+                            {delivery.showText ? (
+                              <span>{delivery.label}</span>
+                            ) : (
+                              <span className="sr-only">{delivery.label}</span>
+                            )}
+                          </span>
+                        ) : !outbound && m.delivery_status ? (
+                          <span className="sr-only">{m.delivery_status}</span>
+                        ) : null}
+                      </div>
+                      {m.delivery_status === "failed" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="mt-2 h-7 px-2.5 text-xs"
+                          disabled={pending}
+                          onClick={() => act("retry", { message_id: m.id })}
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Retry send
+                        </Button>
+                      )}
+                      {m.error_message && (
+                        <p className="mt-1 text-[11px] text-destructive">{m.error_message}</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
 
-          {composedExtras ? (
-            <div className="rounded-md border border-dashed border-[var(--border)] bg-[var(--muted)]/40 px-2.5 py-1.5">
-              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[11px] font-medium text-[var(--foreground)]">
-                  Draft preview · {draftCount} selected
-                </p>
+      {/* Composer */}
+      <div className="shrink-0 px-3 pb-3 pt-1 md:px-6 md:pb-4">
+        <div className="mx-auto max-w-4xl">
+          {lastError && (
+            <div
+              role="alert"
+              className="mb-2 flex items-start gap-2 rounded-md bg-destructive-soft px-3 py-2 text-xs text-destructive"
+            >
+              <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span>{lastError}</span>
+            </div>
+          )}
+          <div className="overflow-hidden rounded-lg border border-border bg-card shadow-xs transition-[border-color,box-shadow] focus-within:border-primary focus-within:ring-2 focus-within:ring-[var(--inbox-focus)]">
+            <div className="flex items-center gap-1 overflow-x-auto border-b border-border px-2 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <button
+                type="button"
+                onClick={() => setModal("templates")}
+                className={`${toolBtn} ${selectedTemplates.length ? toolOn : toolIdle}`}
+              >
+                <MessageCircle />
+                Templates
+                {selectedTemplates.length > 0 ? <ToolCount n={selectedTemplates.length} /> : null}
+              </button>
+              <button
+                type="button"
+                onClick={() => setModal("brochures")}
+                className={`${toolBtn} ${selectedBrochures.length ? toolOn : toolIdle}`}
+              >
+                <BookOpen />
+                Brochures
+                {selectedBrochures.length > 0 ? <ToolCount n={selectedBrochures.length} /> : null}
+              </button>
+              <button
+                type="button"
+                onClick={() => setModal("quotations")}
+                className={`${toolBtn} ${selectedQuotations.length ? toolOn : toolIdle}`}
+              >
+                <FileText />
+                Quotes
+                {selectedQuotations.length > 0 ? <ToolCount n={selectedQuotations.length} /> : null}
+              </button>
+              <span className="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden />
+              <button
+                type="button"
+                onClick={() => setNoteOpen((v) => !v)}
+                aria-pressed={noteOpen}
+                className={`${toolBtn} ${
+                  noteOpen || note.trim() ? "bg-warning-soft text-warning" : toolIdle
+                }`}
+              >
+                <NotebookPen />
+                Internal note
+              </button>
+            </div>
+
+            {noteOpen ? (
+              <div className="flex items-center gap-2 border-b border-border bg-warning-soft py-1.5 pl-3 pr-2">
+                <NotebookPen className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden />
+                <input
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Internal note (team only)…"
+                  aria-label="Internal note"
+                  className="h-8 min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 px-2.5 text-xs"
+                  disabled={pending || !note.trim()}
+                  onClick={() => act("note", { body: note.trim() })}
+                >
+                  Add note
+                </Button>
+              </div>
+            ) : null}
+
+            {composedExtras ? (
+              <div className="border-b border-border bg-muted px-3 py-2">
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-foreground">
+                    Draft preview · {draftCount} selected
+                  </p>
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-primary underline-offset-2 hover:underline"
+                    onClick={() => {
+                      setSelectedTemplates([]);
+                      setSelectedBrochures([]);
+                      setSelectedQuotations([]);
+                    }}
+                  >
+                    Clear
+                  </button>
+                </div>
+                <pre className="max-h-16 overflow-y-auto whitespace-pre-wrap font-sans text-xs leading-relaxed text-muted-foreground">
+                  {composedExtras}
+                </pre>
+              </div>
+            ) : null}
+
+            {attachment ? (
+              <div className="flex items-center gap-2.5 border-b border-border px-3 py-2">
+                {isImageAttachmentType(attachment.type) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={attachment.url}
+                    alt=""
+                    className="h-9 w-9 shrink-0 rounded-sm border border-border object-cover"
+                  />
+                ) : (
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-brand-soft text-brand-soft-foreground">
+                    <FileText className="h-4 w-4" aria-hidden />
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-medium text-foreground">{attachment.name}</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {(attachment.size / 1024).toFixed(0)} KB · ready to send
+                  </p>
+                </div>
                 <button
                   type="button"
-                  className="text-[11px] text-[var(--primary)] underline-offset-2 hover:underline"
+                  aria-label="Remove attachment"
+                  className={iconBtn}
+                  onClick={() => setAttachment(null)}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : null}
+
+            <textarea
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              rows={3}
+              placeholder="Write a reply…"
+              aria-label="Reply message"
+              className="block max-h-48 min-h-[76px] w-full resize-none border-0 bg-transparent px-3 py-2.5 text-sm leading-relaxed text-foreground outline-none placeholder:text-muted-foreground"
+            />
+
+            <div className="flex items-center justify-between gap-2 px-2 pb-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept={INBOX_ATTACHMENT_ACCEPT}
+                  className="hidden"
+                  onChange={(e) => void onPickAttachment(e.target.files?.[0] || null)}
+                />
+                <button
+                  type="button"
+                  disabled={pending || uploading}
+                  aria-label="Attach PDF or image"
+                  title="Attach PDF or image"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+                >
+                  <Paperclip className="h-4 w-4" aria-hidden />
+                  {uploading ? "Uploading…" : "Attach"}
+                </button>
+                <span className="hidden truncate text-xs text-muted-foreground sm:inline">
+                  PDF or images
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!composedExtras}
                   onClick={() => {
+                    if (!composedExtras) return;
+                    mergeIntoDraft(composedExtras);
                     setSelectedTemplates([]);
                     setSelectedBrochures([]);
                     setSelectedQuotations([]);
                   }}
                 >
-                  Clear
-                </button>
+                  <ListPlus />
+                  <span className="hidden sm:inline">Add to preview</span>
+                  <span className="sm:hidden">Preview</span>
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={pending || uploading || !canSend}
+                  onClick={() => void sendComposed()}
+                  className="min-w-[5.5rem]"
+                >
+                  <Send />
+                  Send
+                </Button>
               </div>
-              <pre className="max-h-14 overflow-y-auto whitespace-pre-wrap font-sans text-[11px] text-[var(--muted-foreground)]">
-                {composedExtras}
-              </pre>
-            </div>
-          ) : null}
-
-          {attachment ? (
-            <div className="flex items-center gap-2 rounded-md border border-dashed border-[var(--border)] bg-[var(--muted)]/30 px-2 py-1.5">
-              {isImageAttachmentType(attachment.type) ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={attachment.url}
-                  alt=""
-                  className="h-10 w-10 shrink-0 rounded object-cover"
-                />
-              ) : (
-                <FileText className="h-5 w-5 shrink-0 text-[var(--primary)]" />
-              )}
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-medium text-[var(--foreground)]">
-                  {attachment.name}
-                </p>
-                <p className="text-[10px] text-[var(--muted-foreground)]">
-                  {(attachment.size / 1024).toFixed(0)} KB · ready to send
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Remove attachment"
-                className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
-                onClick={() => setAttachment(null)}
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ) : null}
-
-          <textarea
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            rows={2}
-            placeholder="Write a reply…"
-            className="w-full resize-none rounded-md border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 text-sm outline-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--ring)]/25"
-          />
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept={INBOX_ATTACHMENT_ACCEPT}
-                className="hidden"
-                onChange={(e) => void onPickAttachment(e.target.files?.[0] || null)}
-              />
-              <button
-                type="button"
-                disabled={pending || uploading}
-                aria-label="Attach PDF or image"
-                title="Attach PDF or image"
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] px-2.5 text-[11px] font-medium text-[var(--foreground)] hover:bg-[var(--muted)] disabled:opacity-50"
-              >
-                <Paperclip className="h-3.5 w-3.5" />
-                {uploading ? "Uploading…" : "Attach"}
-              </button>
-              <p className="text-[11px] text-[var(--muted-foreground)]">PDF or images</p>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              <Button
-                type="button"
-                size="sm"
-                disabled={!composedExtras}
-                onClick={() => {
-                  if (!composedExtras) return;
-                  mergeIntoDraft(composedExtras);
-                  setSelectedTemplates([]);
-                  setSelectedBrochures([]);
-                  setSelectedQuotations([]);
-                }}
-              >
-                <Send className="h-3.5 w-3.5" />
-                Add to preview
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={pending || uploading || (!text.trim() && !composedExtras && !attachment)}
-                onClick={() => void sendComposed()}
-              >
-                Send
-              </Button>
             </div>
           </div>
         </div>
-
-        {lastError && <p className="mt-1.5 text-sm text-[var(--destructive)]">{lastError}</p>}
       </div>
 
       {modal === "templates" ? (

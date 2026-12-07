@@ -118,24 +118,15 @@
   --bg: var(--background);
 }
 
-/* WhatsApp inbox: soft sage accent from product mockups (scoped, does not change portal brand). */
+/* WhatsApp inbox: uses the portal brand tokens; only adds a soft chat canvas and focus halo. */
 .inbox-shell {
-  --inbox-accent: #5f9a84;
-  --inbox-accent-soft: #e7f2ec;
-  --inbox-accent-fg: #ffffff;
-  --inbox-accent-ink: #1f5c45;
-  --primary: var(--inbox-accent);
-  --primary-foreground: var(--inbox-accent-fg);
-  --ring: var(--inbox-accent);
-  --brand-soft: var(--inbox-accent-soft);
-  --brand-soft-foreground: var(--inbox-accent-ink);
+  --inbox-canvas: color-mix(in srgb, var(--muted) 45%, var(--background));
+  --inbox-focus: color-mix(in srgb, var(--ring) 22%, transparent);
+  --inbox-note: color-mix(in srgb, var(--warning) 28%, transparent);
 }
 
 .dark .inbox-shell {
-  --inbox-accent: #76b095;
-  --inbox-accent-soft: #1a2e26;
-  --inbox-accent-fg: #0b1a14;
-  --inbox-accent-ink: #b7dcc9;
+  --inbox-canvas: var(--background);
 }
 
 .dark {
