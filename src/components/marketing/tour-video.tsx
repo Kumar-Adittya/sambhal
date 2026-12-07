@@ -48,7 +48,7 @@ export function TourVideoButton({ className, children, ariaLabel }: Props) {
               Sambhaal product tour
             </h2>
             <p className="text-[0.82rem] text-[var(--mk-soft)]">
-              How Sambhaal works, in {PRODUCT_TOUR.duration}.
+              A quick walk through how Sambhaal works.
             </p>
           </div>
           <button

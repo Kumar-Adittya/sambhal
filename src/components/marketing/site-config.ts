@@ -8,7 +8,7 @@
  */
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.sambhalhub.in").replace(/\/$/, "");
 
-export const CONTACT_EMAIL = "hello@sambhalhub.in";
+export const CONTACT_EMAIL = "naman@sambhaalhub.com";
 
 const demoMailto =
   `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("Sambhaal demo request")}` +
