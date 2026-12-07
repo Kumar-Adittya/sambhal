@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowDownRight, ArrowUpRight, MessageSquare, Sparkles } from "lucide-react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, MessageSquare, Sparkles } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { LeadChart } from "@/components/portal/lead-chart";
@@ -221,67 +222,103 @@ export default async function DashboardPage({
       </div>
 
       {followUpLeads.length > 0 || newUncontacted.length > 0 || callbacks.length > 0 ? (
-        <div className="flex items-start gap-4 rounded-lg border bg-brand-soft px-5 py-4" style={{ borderColor: "color-mix(in oklab, var(--primary) 22%, var(--border))" }}>
-          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground">
-            <Sparkles className="h-4 w-4" strokeWidth={1.75} aria-hidden />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="font-semibold">
-                {followUpLeads.length > 0
-                  ? `${followUpLeads.length} ${followUpLeads.length === 1 ? "lead needs" : "leads need"} follow-up`
-                  : newUncontacted.length > 0
-                    ? `${newUncontacted.length} new ${newUncontacted.length === 1 ? "lead hasn't" : "leads haven't"} been contacted yet`
-                    : `${callbacks.length} ${callbacks.length === 1 ? "callback is" : "callbacks are"} waiting`}
-              </p>
-              <Badge tone="brand">Smart brief</Badge>
-            </div>
-            <p className="mt-0.5 text-[13px] leading-[18px] text-muted-foreground">
-              {followUpLeads.length > 0
-                ? `${followUpLeads
-                    .slice(0, 3)
-                    .map((l) => l.name)
-                    .join(", ")} ${followUpLeads.length === 1 ? "is" : "are"} marked Follow-up Required.`
-                : newUncontacted.length > 0
-                  ? `${newUncontacted
-                      .slice(0, 3)
-                      .map((l) => l.name)
-                      .join(", ")} ${newUncontacted.length === 1 ? "is" : "are"} still marked New.`
-                  : `${callbacks
-                      .slice(0, 3)
-                      .map((c) => c.customer_name)
-                      .join(", ")} asked for a call back.`}
-              {(followUpLeads.length > 0 || newUncontacted.length > 0) && callbacks.length > 0
-                ? ` ${callbacks.length} ${callbacks.length === 1 ? "callback is" : "callbacks are"} also pending.`
-                : ""}
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Link
-                href={
-                  followUpLeads.length > 0
-                    ? "/portal/leads?status=follow_up_required"
+        <section
+          data-smart-brief
+          aria-label="Smart brief"
+          className="overflow-hidden rounded-lg border border-border bg-card shadow-xs"
+        >
+          <div className="flex flex-col gap-4 p-4 sm:p-5 md:flex-row md:items-center md:gap-8">
+            <div className="flex min-w-0 flex-1 items-start gap-3.5">
+              <div
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-md border bg-brand-soft text-brand-soft-foreground"
+                style={{ borderColor: "color-mix(in oklab, var(--primary) 18%, var(--border))" }}
+              >
+                <Sparkles className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-medium leading-4 text-brand-soft-foreground">Smart brief</p>
+                <p className="mt-1 text-[15px] font-semibold leading-5 tracking-[-0.01em] text-foreground">
+                  {followUpLeads.length > 0
+                    ? `${followUpLeads.length} ${followUpLeads.length === 1 ? "lead needs" : "leads need"} follow-up`
                     : newUncontacted.length > 0
-                      ? "/portal/leads?status=new"
-                      : "/portal/callbacks"
-                }
-                className="inline-flex h-8 items-center gap-2 rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:opacity-90"
-              >
-                {followUpLeads.length > 0
-                  ? "Open follow-ups"
-                  : newUncontacted.length > 0
-                    ? "Open new leads"
-                    : "Open callbacks"}
-              </Link>
-              <Link
-                href="/portal/inbox"
-                className="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-card px-3 text-[13px] font-medium shadow-xs hover:bg-accent"
-              >
-                <MessageSquare className="h-4 w-4" strokeWidth={1.75} aria-hidden />
-                WhatsApp inbox
-              </Link>
+                      ? `${newUncontacted.length} new ${newUncontacted.length === 1 ? "lead hasn't" : "leads haven't"} been contacted yet`
+                      : `${callbacks.length} ${callbacks.length === 1 ? "callback is" : "callbacks are"} waiting`}
+                </p>
+                <p className="mt-1 text-[13px] leading-[18px] text-muted-foreground">
+                  {followUpLeads.length > 0
+                    ? `${followUpLeads
+                        .slice(0, 3)
+                        .map((l) => l.name)
+                        .join(", ")} ${followUpLeads.length === 1 ? "is" : "are"} marked Follow-up Required.`
+                    : newUncontacted.length > 0
+                      ? `${newUncontacted
+                          .slice(0, 3)
+                          .map((l) => l.name)
+                          .join(", ")} ${newUncontacted.length === 1 ? "is" : "are"} still marked New.`
+                      : `${callbacks
+                          .slice(0, 3)
+                          .map((c) => c.customer_name)
+                          .join(", ")} asked for a call back.`}
+                  {(followUpLeads.length > 0 || newUncontacted.length > 0) && callbacks.length > 0
+                    ? ` ${callbacks.length} ${callbacks.length === 1 ? "callback is" : "callbacks are"} also pending.`
+                    : ""}
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:pl-[54px] md:pl-0">
+              <Button asChild variant="outline" size="sm">
+                <Link href="/portal/inbox">
+                  <MessageSquare strokeWidth={1.75} aria-hidden />
+                  WhatsApp inbox
+                </Link>
+              </Button>
+              <Button asChild size="sm">
+                <Link
+                  href={
+                    followUpLeads.length > 0
+                      ? "/portal/leads?status=follow_up_required"
+                      : newUncontacted.length > 0
+                        ? "/portal/leads?status=new"
+                        : "/portal/callbacks"
+                  }
+                >
+                  {followUpLeads.length > 0
+                    ? "Open follow-ups"
+                    : newUncontacted.length > 0
+                      ? "Open new leads"
+                      : "Open callbacks"}
+                  <ArrowRight strokeWidth={1.75} aria-hidden />
+                </Link>
+              </Button>
             </div>
           </div>
-        </div>
+          <div
+            className="grid grid-cols-3 divide-x divide-border border-t border-border text-[13px]"
+            style={{ backgroundColor: "color-mix(in oklab, var(--muted) 55%, var(--card))" }}
+          >
+            {[
+              { label: "Follow-ups", count: followUpLeads.length, href: "/portal/leads?status=follow_up_required" },
+              { label: "New leads", count: newUncontacted.length, href: "/portal/leads?status=new" },
+              { label: "Callbacks", count: callbacks.length, href: "/portal/callbacks" },
+            ].map((s) => (
+              <Link
+                key={s.label}
+                href={s.href}
+                className="group flex min-w-0 items-center gap-2 px-4 py-2.5 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none sm:px-5"
+              >
+                <span
+                  className={cn(
+                    "font-semibold tabular-nums",
+                    s.count > 0 ? "text-foreground" : "text-muted-foreground",
+                  )}
+                >
+                  {s.count}
+                </span>
+                <span className="truncate text-muted-foreground group-hover:text-foreground">{s.label}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
       ) : null}
 
       <div className="kpi-grid">
