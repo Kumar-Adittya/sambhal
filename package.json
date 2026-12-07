@@ -25,6 +25,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:seed": "prisma db seed",
+    "seed:demo-logins": "tsx prisma/seed-demo-logins.ts",
     "prisma:studio": "prisma studio",
     "db:setup": "prisma migrate deploy && prisma db seed",
     "verify:portals": "env -u DATABASE_URL tsx scripts/verify-portal-isolation.ts",
