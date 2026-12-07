@@ -15,11 +15,35 @@ import { hasPromotionalChannelConsent } from "@/lib/communications/consent";
 import { dispatchQueuedCampaign, estimateMessageCost } from "@/lib/communications/dispatch";
 import { isClock, normalizeClock } from "@/lib/communications/sms";
 
-export async function GET() {
+export async function GET(request: Request) {
   await ensureSeeded();
   const _apiCtx = await getApiDealerContext();
   if (!_apiCtx.ok) return _apiCtx.response;
   const { account } = _apiCtx;
+  const id = new URL(request.url).searchParams.get("id");
+  if (id) {
+    const campaign = await sqlOne(
+      `select * from marketing_campaigns
+       where account_id=$1 and id=$2
+         and coalesce(channel,'') in ('whatsapp','email','sms')`,
+      [account.id, id],
+    );
+    if (!campaign) return NextResponse.json({ error: "not_found" }, { status: 404 });
+    const audience = await sql<{
+      lead_id: string | null;
+      name: string | null;
+      phone: string | null;
+      email: string | null;
+      status: string;
+    }>(
+      `select lead_id, name, phone, email, status
+       from campaign_audience
+       where account_id=$1 and campaign_id=$2
+       order by created_at`,
+      [account.id, id],
+    );
+    return NextResponse.json({ campaign, audience });
+  }
   const campaigns = await getCampaigns(account.id);
   return NextResponse.json({ campaigns });
 }
@@ -730,11 +754,13 @@ export async function PATCH(request: Request) {
       `insert into marketing_campaigns (
          account_id, name, source, medium, campaign_key, listing_id, landing_path, spend_inr,
          channel, template_id, status, message_subject, message_body, audience_source,
-         audience_count, skip_no_consent, options
+         audience_count, skip_no_consent, options,
+         meta_template_name, meta_template_language, wa_connection_id, wa_phone_number_id
        )
        select account_id, name || ' copy', source, medium, campaign_key || '_copy_' || substr(gen_random_uuid()::text, 1, 8),
               listing_id, landing_path, 0, channel, template_id, 'draft', message_subject, message_body,
-              audience_source, audience_count, skip_no_consent, options
+              audience_source, audience_count, skip_no_consent, options,
+              meta_template_name, meta_template_language, wa_connection_id, wa_phone_number_id
        from marketing_campaigns
        where account_id = $1 and id = $2
          and coalesce(channel,'') in ('whatsapp','email','sms')
@@ -752,6 +778,191 @@ export async function PATCH(request: Request) {
     }
     revalidatePath("/portal/campaigns");
     return NextResponse.json({ campaign: copy }, { status: 201 });
+  }
+
+  if (body.action === "update") {
+    const existing = await sqlOne<{
+      id: string;
+      status: string;
+      channel: string | null;
+    }>(
+      `select id, status, channel from marketing_campaigns
+       where account_id=$1 and id=$2
+         and status in ('draft','scheduled')
+         and coalesce(channel,'') in ('whatsapp','email','sms')`,
+      [account.id, body.id],
+    );
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Only draft or scheduled campaigns can be edited" },
+        { status: 400 },
+      );
+    }
+
+    const saveAsDraft = body.save_as_draft === true;
+    const sendNow = Boolean(body.send_now) && !saveAsDraft;
+    const scheduledAt = body.scheduled_at ? String(body.scheduled_at) : null;
+    if (!saveAsDraft && !sendNow) {
+      if (!scheduledAt || Number.isNaN(Date.parse(scheduledAt))) {
+        return NextResponse.json({ error: "Schedule date/time is required" }, { status: 400 });
+      }
+    }
+
+    let metaTemplateName =
+      body.meta_template_name != null ? String(body.meta_template_name).trim() : "";
+    let metaTemplateLanguage =
+      body.meta_template_language != null
+        ? String(body.meta_template_language).trim() || "en"
+        : "en";
+    if ((existing.channel || "") === "whatsapp" && !saveAsDraft) {
+      if (!metaTemplateName) {
+        return NextResponse.json(
+          { error: "WhatsApp campaigns require an approved Meta template" },
+          { status: 400 },
+        );
+      }
+      const metaTpl = await sqlOne<{ name: string; language: string; status: string }>(
+        `select name, language, status from wa_message_templates
+         where account_id=$1 and name=$2
+         order by case when language=$3 then 0 else 1 end,
+                  case when lower(status)='approved' then 0 else 1 end
+         limit 1`,
+        [account.id, metaTemplateName, metaTemplateLanguage],
+      );
+      if (!metaTpl || String(metaTpl.status || "").toLowerCase() !== "approved") {
+        return NextResponse.json(
+          { error: `Meta template "${metaTemplateName}" is missing or not approved` },
+          { status: 400 },
+        );
+      }
+      metaTemplateName = metaTpl.name;
+      metaTemplateLanguage = metaTpl.language;
+    }
+
+    const name = body.name != null ? String(body.name).trim() : null;
+    const messageBody = body.message_body != null ? String(body.message_body).trim() : null;
+    const messageSubject =
+      body.message_subject != null ? String(body.message_subject).trim() : null;
+    const nextStatus = saveAsDraft ? "draft" : sendNow ? "sending" : "scheduled";
+    const scheduleTs = sendNow
+      ? new Date().toISOString()
+      : scheduledAt
+        ? new Date(scheduledAt).toISOString()
+        : null;
+
+    await sql(
+      `update marketing_campaigns set
+         name = coalesce($3, name),
+         message_body = coalesce($4, message_body),
+         message_subject = coalesce($5, message_subject),
+         template_id = coalesce($6, template_id),
+         meta_template_name = coalesce($7, meta_template_name),
+         meta_template_language = coalesce($8, meta_template_language),
+         skip_no_consent = coalesce($9, skip_no_consent),
+         status = $10,
+         scheduled_at = coalesce($11, scheduled_at),
+         started_at = case when $10 = 'sending' then coalesce(started_at, now()) else started_at end,
+         completed_at = null
+       where account_id=$1 and id=$2`,
+      [
+        account.id,
+        existing.id,
+        name,
+        messageBody,
+        messageSubject,
+        body.template_id != null ? String(body.template_id) : null,
+        metaTemplateName || null,
+        metaTemplateName ? metaTemplateLanguage : null,
+        typeof body.skip_no_consent === "boolean" ? body.skip_no_consent : null,
+        nextStatus,
+        scheduleTs,
+      ],
+    );
+
+    const leadIds = Array.isArray(body.lead_ids)
+      ? (body.lead_ids as unknown[]).map((id) => String(id)).filter(Boolean)
+      : [];
+    if (leadIds.length) {
+      await sql(`delete from campaign_audience where account_id=$1 and campaign_id=$2`, [
+        account.id,
+        existing.id,
+      ]);
+      const channel = (existing.channel || "whatsapp") as "whatsapp" | "email" | "sms";
+      const contacts = await sql<{
+        id: string;
+        name: string;
+        mobile: string;
+        whatsapp_number: string | null;
+        email: string | null;
+      }>(
+        `select id, name, mobile, whatsapp_number, email
+         from leads where account_id=$1 and id = any($2::uuid[])`,
+        [account.id, leadIds],
+      );
+      for (const row of contacts) {
+        await sql(
+          `insert into campaign_audience
+            (account_id, campaign_id, lead_id, name, phone, email, status, skip_reason)
+           values ($1,$2,$3,$4,$5,$6,'queued',null)`,
+          [
+            account.id,
+            existing.id,
+            row.id,
+            row.name,
+            channel === "email" ? row.mobile : row.whatsapp_number || row.mobile,
+            row.email,
+          ],
+        );
+      }
+      await sql(
+        `update marketing_campaigns set audience_count=$3, audience_source='system_leads'
+         where account_id=$1 and id=$2`,
+        [account.id, existing.id, contacts.length],
+      );
+    }
+
+    let stats: Record<string, unknown> = {};
+    const due =
+      sendNow ||
+      (nextStatus === "scheduled" &&
+        scheduleTs &&
+        Date.parse(scheduleTs) <= Date.now());
+    if (!saveAsDraft && due) {
+      await sql(
+        `update marketing_campaigns set status='sending', started_at=coalesce(started_at, now())
+         where account_id=$1 and id=$2`,
+        [account.id, existing.id],
+      );
+      await sql(
+        `update campaign_audience set status='queued', skip_reason=null
+         where account_id=$1 and campaign_id=$2
+           and status not in ('sent', 'demo_simulated')`,
+        [account.id, existing.id],
+      );
+      if ((existing.channel || "") === "whatsapp") {
+        const result = await processWhatsAppCampaignQueue({
+          accountId: account.id,
+          campaignId: existing.id,
+          limit: 50,
+        });
+        stats = {
+          sent: result.sent,
+          accepted: result.sent + result.demo,
+          failed: result.failed,
+          skipped: result.skipped,
+          processed: result.processed,
+        };
+      } else {
+        stats = await dispatchQueuedCampaign(account.id, existing.id);
+      }
+    }
+
+    const campaign = await sqlOne(
+      `select * from marketing_campaigns where account_id=$1 and id=$2`,
+      [account.id, existing.id],
+    );
+    revalidatePath("/portal/campaigns");
+    return NextResponse.json({ campaign, stats });
   }
 
   const campaign = await sqlOne(
@@ -792,6 +1003,18 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 });
   }
   if (!body.id) return NextResponse.json({ error: "id required" }, { status: 400 });
+  const existing = await sqlOne<{ status: string; sent_count: number }>(
+    `select status, coalesce(sent_count, 0) as sent_count
+     from marketing_campaigns where account_id=$1 and id=$2`,
+    [account.id, body.id],
+  );
+  if (!existing) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  if (["sending", "sent"].includes(existing.status) || Number(existing.sent_count || 0) > 0) {
+    return NextResponse.json(
+      { error: "Campaigns that have already run cannot be deleted" },
+      { status: 400 },
+    );
+  }
   const deleted = await sqlOne(
     `delete from marketing_campaigns where account_id=$1 and id=$2 returning id`,
     [account.id, body.id],

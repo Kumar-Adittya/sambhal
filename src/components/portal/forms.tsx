@@ -104,17 +104,22 @@ export function StatusAction({
   body,
   label,
   variant = "secondary",
+  icon,
+  confirmMessage,
 }: {
   action: string;
   method?: "POST" | "PATCH" | "DELETE";
   body: JsonBody;
   label: string;
   variant?: "default" | "secondary" | "outline" | "ghost" | "danger";
+  icon?: ReactNode;
+  confirmMessage?: string;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
 
   async function run() {
+    if (confirmMessage && !window.confirm(confirmMessage)) return;
     setPending(true);
     try {
       await fetch(action, {
@@ -126,6 +131,23 @@ export function StatusAction({
     } finally {
       setPending(false);
     }
+  }
+
+  if (icon) {
+    return (
+      <Button
+        type="button"
+        size="icon"
+        variant={variant}
+        disabled={pending}
+        onClick={run}
+        title={label}
+        aria-label={label}
+        className="h-7 w-7"
+      >
+        {pending ? "…" : icon}
+      </Button>
+    );
   }
 
   return (

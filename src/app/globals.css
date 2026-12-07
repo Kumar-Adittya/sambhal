@@ -209,6 +209,40 @@ h3,
   line-height: 1.125rem;
 }
 
+.campaigns-table {
+  table-layout: fixed;
+}
+
+.campaigns-table th:nth-child(1),
+.campaigns-table td:nth-child(1) {
+  width: 28%;
+}
+
+.campaigns-table th:nth-child(2),
+.campaigns-table td:nth-child(2) {
+  width: 12%;
+}
+
+.campaigns-table th:nth-child(3),
+.campaigns-table td:nth-child(3) {
+  width: 18%;
+}
+
+.campaigns-table th:nth-child(4),
+.campaigns-table td:nth-child(4) {
+  width: 12%;
+}
+
+.campaigns-table th:nth-child(5),
+.campaigns-table td:nth-child(5) {
+  width: 14%;
+}
+
+.campaigns-table th:nth-child(6),
+.campaigns-table td:nth-child(6) {
+  width: 16.5rem;
+}
+
 .data-table th {
   height: 2.25rem;
   text-align: left;

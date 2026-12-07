@@ -49,43 +49,84 @@ export type MetaTemplateOption = {
   body_preview: string | null;
 };
 
+export type CampaignFormInitial = {
+  id: string;
+  channel: CampaignChannel;
+  name: string;
+  template_id?: string | null;
+  meta_template_name?: string | null;
+  meta_template_language?: string | null;
+  message_subject?: string | null;
+  message_body?: string | null;
+  skip_no_consent?: boolean;
+  scheduled_at?: string | null;
+  lead_ids?: string[];
+};
+
+function toDatetimeLocal(iso: string | null | undefined) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export function MessageCampaignForm({
   templates,
   metaTemplates = [],
   leads,
   segments = [],
   businessName,
+  lockedChannel,
+  initial,
+  onSuccess,
 }: {
   templates: TemplateRow[];
   metaTemplates?: MetaTemplateOption[];
   leads: LeadContact[];
   segments?: SegmentOption[];
   businessName: string;
+  lockedChannel?: CampaignChannel;
+  initial?: CampaignFormInitial;
+  onSuccess?: () => void;
 }) {
   const router = useRouter();
-  const [channel, setChannel] = useState<CampaignChannel>("whatsapp");
-  const [name, setName] = useState("");
-  const [templateId, setTemplateId] = useState("");
-  const [metaTemplateKey, setMetaTemplateKey] = useState("");
-  const [subject, setSubject] = useState("");
-  const [body, setBody] = useState("");
+  const editing = Boolean(initial?.id);
+  const [channel, setChannel] = useState<CampaignChannel>(
+    initial?.channel || lockedChannel || "whatsapp",
+  );
+  const [name, setName] = useState(initial?.name || "");
+  const [templateId, setTemplateId] = useState(initial?.template_id || "");
+  const [metaTemplateKey, setMetaTemplateKey] = useState(
+    initial?.meta_template_name
+      ? `${initial.meta_template_name}::${initial.meta_template_language || "en_US"}`
+      : "",
+  );
+  const [subject, setSubject] = useState(initial?.message_subject || "");
+  const [body, setBody] = useState(initial?.message_body || "");
   const [audienceMode, setAudienceMode] = useState<"system_leads" | "segment" | "import">(
     "system_leads",
   );
-  const [selectedLeadIds, setSelectedLeadIds] = useState<Set<string>>(new Set());
+  const [selectedLeadIds, setSelectedLeadIds] = useState<Set<string>>(
+    () => new Set(initial?.lead_ids || []),
+  );
   const [segmentId, setSegmentId] = useState("");
   const [segmentPreview, setSegmentPreview] = useState<SegmentPreview | null>(null);
   const [segmentLoading, setSegmentLoading] = useState(false);
   const [csvText, setCsvText] = useState("name,phone,email\n");
   const [sendNow, setSendNow] = useState(false);
   const [scheduledAt, setScheduledAt] = useState(() => {
+    if (initial?.scheduled_at) {
+      const local = toDatetimeLocal(initial.scheduled_at);
+      if (local) return local;
+    }
     const d = new Date();
     d.setHours(d.getHours() + 2);
     d.setMinutes(0, 0, 0);
     const pad = (n: number) => String(n).padStart(2, "0");
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   });
-  const [skipNoConsent, setSkipNoConsent] = useState(true);
+  const [skipNoConsent, setSkipNoConsent] = useState(initial?.skip_no_consent !== false);
   const [leadFilter, setLeadFilter] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,6 +150,7 @@ export function MessageCampaignForm({
     if (!metaTemplateKey) return null;
     return (
       approvedMetaTemplates.find((t) => `${t.name}::${t.language}` === metaTemplateKey) ||
+      approvedMetaTemplates.find((t) => t.name === metaTemplateKey.split("::")[0]) ||
       null
     );
   }, [approvedMetaTemplates, metaTemplateKey]);
@@ -309,13 +351,12 @@ export function MessageCampaignForm({
     return importValidation.ok;
   }
 
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function submitCampaign(saveAsDraft: boolean) {
     setPending(true);
     setError(null);
     setOk(null);
 
-    if (audienceMode === "segment") {
+    if (!saveAsDraft && audienceMode === "segment") {
       if (!segmentId) {
         setError("Select a saved segment");
         setPending(false);
@@ -329,7 +370,7 @@ export function MessageCampaignForm({
     }
 
     const audience = buildAudience();
-    if (audienceMode === "import" && audience.length === 0) {
+    if (!saveAsDraft && audienceMode === "import" && audience.length === 0) {
       setError(
         importValidation.errors[0] ||
           "No valid recipients for this channel. Fix the CSV or download the sample template.",
@@ -337,43 +378,56 @@ export function MessageCampaignForm({
       setPending(false);
       return;
     }
-    if (!confirmLaunch) {
+    if (!saveAsDraft && !confirmLaunch) {
       setError("Confirm the audience, consent check, and wallet estimate before launching.");
       setPending(false);
       return;
     }
-    if (channel === "whatsapp" && !selectedMeta) {
+    if (!saveAsDraft && channel === "whatsapp" && !selectedMeta) {
       setError("Select an approved Meta WhatsApp template before launching.");
       setPending(false);
       return;
     }
     try {
-      const res = await fetch("/api/campaigns", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          kind: "message",
-          name: name.trim(),
-          channel,
-          template_id: templateId || undefined,
-          meta_template_name: selectedMeta?.name,
-          meta_template_language: selectedMeta?.language,
-          message_subject: subject.trim(),
-          message_body: body.trim(),
-          send_now: sendNow,
-          scheduled_at: sendNow ? undefined : new Date(scheduledAt).toISOString(),
-          audience_source: audienceMode,
-          audience: audienceMode === "segment" ? undefined : audience,
-          segment_id: audienceMode === "segment" ? segmentId : undefined,
-          skip_no_consent: skipNoConsent,
-          confirm_launch: true,
-          quiet_start: quietStart || undefined,
-          quiet_end: quietEnd || undefined,
-          timezone: "Asia/Kolkata",
-          source: channel,
-          medium: "message",
-        }),
-      });
+      const payload = {
+        kind: "message",
+        name: name.trim(),
+        channel,
+        template_id: templateId || undefined,
+        meta_template_name: selectedMeta?.name,
+        meta_template_language: selectedMeta?.language,
+        message_subject: subject.trim(),
+        message_body: body.trim(),
+        send_now: saveAsDraft ? false : sendNow,
+        scheduled_at: saveAsDraft || sendNow ? undefined : new Date(scheduledAt).toISOString(),
+        audience_source: audienceMode,
+        audience: audienceMode === "segment" ? undefined : audience,
+        segment_id: audienceMode === "segment" ? segmentId : undefined,
+        skip_no_consent: skipNoConsent,
+        confirm_launch: !saveAsDraft,
+        quiet_start: quietStart || undefined,
+        quiet_end: quietEnd || undefined,
+        timezone: "Asia/Kolkata",
+        source: channel,
+        medium: "message",
+      };
+      const res = editing
+        ? await fetch("/api/campaigns", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              id: initial!.id,
+              action: "update",
+              save_as_draft: saveAsDraft,
+              ...payload,
+              lead_ids: audienceMode === "system_leads" ? Array.from(selectedLeadIds) : undefined,
+            }),
+          })
+        : await fetch("/api/campaigns", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(
@@ -381,7 +435,9 @@ export function MessageCampaignForm({
             ? data.error
             : Array.isArray(data.errors)
               ? data.errors[0]
-              : "Could not create campaign",
+              : editing
+                ? "Could not update campaign"
+                : "Could not create campaign",
         );
         return;
       }
@@ -400,15 +456,20 @@ export function MessageCampaignForm({
         Number(stats?.audience ?? 0) ||
         (audienceMode === "segment" ? segmentPreview?.eligible ?? 0 : audience.length);
       setOk(
-        sendNow
-          ? stats?.blocked
-            ? `Campaign queued. Wallet does not cover the next recipient, so nothing further was accepted.`
-            : `Provider accepted ${accepted} of ${recipientCount}. Skipped ${stats?.skipped ?? 0}. Acceptance is not delivery.`
-          : `Campaign scheduled for ${recipientCount} recipients`,
+        saveAsDraft
+          ? "Draft saved. Schedule it when you are ready."
+          : sendNow
+            ? stats?.blocked
+              ? `Campaign queued. Wallet does not cover the next recipient, so nothing further was accepted.`
+              : `Provider accepted ${accepted} of ${recipientCount}. Skipped ${stats?.skipped ?? 0}. Acceptance is not delivery.`
+            : `Campaign scheduled for ${recipientCount} recipients`,
       );
-      setName("");
-      setSelectedLeadIds(new Set());
+      if (!editing) {
+        setName("");
+        setSelectedLeadIds(new Set());
+      }
       router.refresh();
+      onSuccess?.();
     } catch {
       setError("Network error");
     } finally {
@@ -416,29 +477,40 @@ export function MessageCampaignForm({
     }
   }
 
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    await submitCampaign(false);
+  }
+
   return (
     <form onSubmit={onSubmit} className="space-y-5">
-      <div className="space-y-1.5">
-        <Label>
-          Channel <span className="text-destructive">*</span>
-        </Label>
-        <div className="flex flex-wrap gap-2">
-          {CAMPAIGN_CHANNELS.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => onChannelChange(c.id)}
-              className={`rounded-md border px-3 py-1.5 text-sm transition ${
-                channel === c.id
-                  ? "border-[var(--primary)] bg-[var(--primary)] text-white"
-                  : "border-[var(--border)] bg-card hover:bg-[var(--muted)]"
-              }`}
-            >
-              {c.label}
-            </button>
-          ))}
+      {lockedChannel ? (
+        <p className="text-sm text-[var(--muted-foreground)]">
+          Channel: <span className="font-medium text-foreground">{meta.label}</span>
+        </p>
+      ) : (
+        <div className="space-y-1.5">
+          <Label>
+            Channel <span className="text-destructive">*</span>
+          </Label>
+          <div className="flex flex-wrap gap-2">
+            {CAMPAIGN_CHANNELS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => onChannelChange(c.id)}
+                className={`rounded-md border px-3 py-1.5 text-sm transition ${
+                  channel === c.id
+                    ? "border-[var(--primary)] bg-[var(--primary)] text-white"
+                    : "border-[var(--border)] bg-card hover:bg-[var(--muted)]"
+                }`}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="space-y-1.5">
         <Label htmlFor="msg_name">
@@ -803,9 +875,31 @@ export function MessageCampaignForm({
       {error && <p className="text-sm text-destructive">{error}</p>}
       {ok && <p className="text-sm text-success">{ok}</p>}
 
-      <Button type="submit" disabled={pending}>
-        {pending ? "Creating…" : sendNow ? "Create & send" : "Schedule campaign"}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        {editing ? (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={() => void submitCampaign(true)}
+          >
+            {pending ? "Saving…" : "Save draft"}
+          </Button>
+        ) : null}
+        <Button type="submit" disabled={pending}>
+          {pending
+            ? editing
+              ? "Saving…"
+              : "Creating…"
+            : sendNow
+              ? editing
+                ? "Save & send"
+                : "Create & send"
+              : editing
+                ? "Save & schedule"
+                : "Schedule campaign"}
+        </Button>
+      </div>
     </form>
   );
 }

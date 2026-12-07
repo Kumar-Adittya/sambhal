@@ -669,11 +669,11 @@ export async function listWaMessageTemplates(accountId: string, opts?: {
  */
 export async function listCampaignSendableWaTemplates(accountId: string, limit = 200) {
   const rows = await listWaMessageTemplates(accountId, {
-    status: "approved",
     limit,
     includeComponents: true,
   });
   return rows
+    .filter((row) => String(row.status || "").toLowerCase() === "approved")
     .filter((row) => {
       const plan = planWhatsAppTemplateSend({
         components: row.components,

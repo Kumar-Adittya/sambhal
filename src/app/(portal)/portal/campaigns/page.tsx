@@ -9,13 +9,14 @@ import {
   getCampaigns,
 } from "@/lib/queries";
 import { listCampaignSendableWaTemplates } from "@/lib/whatsapp/templates";
+import { ensureDemoWaTemplatesForAccount } from "@/lib/whatsapp/demo-templates";
 import Link from "next/link";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { formatPaise } from "@/lib/communications/money";
 import { getCommunicationOverview } from "@/lib/communications/overview";
-import { StatusAction } from "@/components/portal/forms";
 import { TemplateStudio } from "@/components/campaigns/template-studio";
-import { MessageCampaignForm } from "@/components/campaigns/message-campaign-form";
+import { CampaignCreateMenu } from "@/components/campaigns/campaign-create-menu";
+import { CampaignRowActions } from "@/components/campaigns/campaign-row-actions";
 import { AudienceStudio } from "@/components/campaigns/audience-studio";
 import { WalletTopupForm } from "@/components/campaigns/wallet-topup";
 
@@ -32,6 +33,7 @@ export default async function CampaignsPage({
   const tab = rawTab === "messages" ? "campaigns" : rawTab;
   const { page, pageSize } = parsePage(sp);
   const { account, profile } = await getDealerContext();
+  await ensureDemoWaTemplatesForAccount(account.id);
   const [campaigns, templates, leads, communication, metaTemplates] = await Promise.all([
     getCampaigns(account.id),
     getCampaignMessageTemplates(account.id),
@@ -65,13 +67,28 @@ export default async function CampaignsPage({
 
   return (
     <div className="space-y-6 animate-rise">
-      <div>
-        <h1 className="font-display text-3xl text-[var(--foreground)]">Communications</h1>
-        <p className="text-[var(--muted-foreground)]">
-          One place for campaigns, CRM audiences, messaging templates, prepaid credits, subscription
-          limits, and channel performance. {messaging.length} message campaigns ·{" "}
-          {communication.audience.contacts} CRM contacts · {templates.length} templates.
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-display text-3xl text-[var(--foreground)]">Communications</h1>
+          <p className="text-[var(--muted-foreground)]">
+            One place for campaigns, CRM audiences, messaging templates, prepaid credits, subscription
+            limits, and channel performance. {messaging.length} message campaigns ·{" "}
+            {communication.audience.contacts} CRM contacts · {templates.length} templates.
+          </p>
+        </div>
+        <div className="shrink-0">
+          <CampaignCreateMenu
+            templates={templates}
+            metaTemplates={metaTemplates}
+            leads={leads}
+            segments={communication.segments.map((segment) => ({
+              id: String(segment.id),
+              name: String(segment.name),
+              created_at: String(segment.created_at),
+            }))}
+            businessName={profile?.business_name || account.product_name || "Your dealership"}
+          />
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -404,12 +421,11 @@ export default async function CampaignsPage({
       )}
 
       {tab === "campaigns" && (
-        <div className="grid gap-4 lg:grid-cols-5">
-          <Card className="lg:col-span-3">
-            <CardHeader>
-              <CardTitle>Scheduled & sent messages</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+        <Card className="w-full min-w-0">
+          <CardHeader>
+            <CardTitle>Scheduled & sent messages</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
               <ListFilters
                 action="/portal/campaigns?tab=campaigns"
                 searchParams={sp}
@@ -438,12 +454,12 @@ export default async function CampaignsPage({
 
               {filtered.length === 0 ? (
                 <p className="py-8 text-center text-sm text-[var(--muted-foreground)]">
-                  No campaigns yet — schedule your first blast on the right.
+                  No campaigns yet — use Create to start a WhatsApp, Email, or SMS blast.
                 </p>
               ) : (
                 <>
-                  <div className="table-wrap">
-                    <table className="data-table">
+                  <div className="table-wrap w-full overflow-x-auto">
+                    <table className="data-table campaigns-table w-full min-w-full">
                       <thead>
                         <tr>
                           <th>Campaign</th>
@@ -451,7 +467,7 @@ export default async function CampaignsPage({
                           <th>Status</th>
                           <th>Audience</th>
                           <th>Schedule</th>
-                          <th></th>
+                          <th className="text-right">Actions</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -492,87 +508,28 @@ export default async function CampaignsPage({
                             <td className="text-sm">
                               {c.scheduled_at ? formatDateTime(c.scheduled_at) : "—"}
                             </td>
-                            <td className="space-y-1">
-                              {["scheduled", "sending", "paused", "sent"].includes(c.status) &&
-                                ["whatsapp", "email", "sms"].includes(c.channel || "") && (
-                                  <StatusAction
-                                    action="/api/campaigns"
-                                    method="PATCH"
-                                    body={{
-                                      id: c.id,
-                                      action: "run_now",
-                                      ...(() => {
-                                        const mapped = (
-                                          c as { meta_template_name?: string | null }
-                                        ).meta_template_name;
-                                        if (c.channel !== "whatsapp" || mapped) return {};
-                                        const fallback =
-                                          metaTemplates.find(
-                                            (t) =>
-                                              String(t.status).toLowerCase() === "approved" &&
-                                              t.name === "hello_world",
-                                          ) ||
-                                          metaTemplates.find(
-                                            (t) => String(t.status).toLowerCase() === "approved",
-                                          );
-                                        return fallback
-                                          ? {
-                                              meta_template_name: fallback.name,
-                                              meta_template_language: fallback.language,
-                                            }
-                                          : {};
-                                      })(),
-                                    }}
-                                    label="Run now"
-                                    variant="outline"
-                                  />
-                                )}
-                              {["scheduled", "sending"].includes(c.status) && (
-                                <StatusAction
-                                  action="/api/campaigns"
-                                  method="PATCH"
-                                  body={{ id: c.id, action: "pause" }}
-                                  label="Pause"
-                                  variant="outline"
-                                />
-                              )}
-                              {c.status === "paused" && (
-                                <StatusAction
-                                  action="/api/campaigns"
-                                  method="PATCH"
-                                  body={{ id: c.id, action: "resume" }}
-                                  label="Resume"
-                                  variant="outline"
-                                />
-                              )}
-                              {["scheduled", "draft", "sending", "paused"].includes(c.status) && (
-                                <StatusAction
-                                  action="/api/campaigns"
-                                  method="PATCH"
-                                  body={{ id: c.id, action: "cancel" }}
-                                  label="Cancel"
-                                  variant="outline"
-                                />
-                              )}
-                              <StatusAction
-                                action="/api/campaigns"
-                                method="PATCH"
-                                body={{ id: c.id, action: "duplicate" }}
-                                label="Duplicate"
-                                variant="outline"
-                              />
-                              <a
-                                className="inline-flex text-xs text-[var(--primary)] underline"
-                                href={`/api/communications/reports?campaign_id=${c.id}`}
-                              >
-                                Report CSV
-                              </a>
-                              <StatusAction
-                                action="/api/campaigns"
-                                method="DELETE"
-                                body={{ id: c.id }}
-                                label="Delete"
-                                variant="outline"
+                            <td className="text-right">
+                              <CampaignRowActions
+                                campaign={{
+                                  id: c.id,
+                                  status: c.status,
+                                  channel: c.channel,
+                                  sent_count: c.sent_count,
+                                  meta_template_name: (
+                                    c as { meta_template_name?: string | null }
+                                  ).meta_template_name,
+                                }}
+                                templates={templates}
+                                metaTemplates={metaTemplates}
+                                leads={leads}
+                                segments={communication.segments.map((segment) => ({
+                                  id: String(segment.id),
+                                  name: String(segment.name),
+                                  created_at: String(segment.created_at),
+                                }))}
+                                businessName={
+                                  profile?.business_name || account.product_name || "Your dealership"
+                                }
                               />
                             </td>
                           </tr>
@@ -591,34 +548,8 @@ export default async function CampaignsPage({
                   />
                 </>
               )}
-            </CardContent>
-          </Card>
-
-          <Card className="lg:col-span-2">
-            <CardHeader>
-              <CardTitle>Create & schedule</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="mb-4 text-sm text-[var(--muted-foreground)]">
-                Required: channel, name, template/body
-                {", "}
-                audience (CRM, saved segment, or CSV import), and schedule or send now. Email needs a
-                subject.
-              </p>
-              <MessageCampaignForm
-                templates={templates}
-                metaTemplates={metaTemplates}
-                leads={leads}
-                segments={communication.segments.map((segment) => ({
-                  id: String(segment.id),
-                  name: String(segment.name),
-                  created_at: String(segment.created_at),
-                }))}
-                businessName={profile?.business_name || account.product_name || "Your dealership"}
-              />
-            </CardContent>
-          </Card>
-        </div>
+          </CardContent>
+        </Card>
       )}
 
     </div>
