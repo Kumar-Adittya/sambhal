@@ -1,20 +1,30 @@
 import Link from "next/link";
-import { ArrowDownRight, ArrowRight, ArrowUpRight, MessageSquare, Sparkles } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { LeadChart } from "@/components/portal/lead-chart";
-import { getDealerContext } from "@/lib/session";
 import {
-  getCallbacks,
-  getDashboardKpis,
-  getLeadChart,
-  getLeads,
-  getVisits,
-} from "@/lib/queries";
-import { formatDateTime, formatInr } from "@/lib/utils";
+  ArrowDownRight,
+  ArrowRight,
+  ArrowUpRight,
+  CalendarDays,
+  Handshake,
+  ListChecks,
+  MapPin,
+  MessageSquare,
+  Phone,
+  PhoneCall,
+  Sparkles,
+  UserPlus,
+} from "lucide-react";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ActivityChart, type ActivityPoint } from "@/components/portal/dashboard/activity-chart";
+import { InventoryCard } from "@/components/portal/dashboard/inventory-card";
+import { RangePicker } from "@/components/portal/dashboard/range-picker";
+import { getDealerContext } from "@/lib/session";
+import { getCallbacks, getDashboardKpis, getLeads, getListings, getVisits } from "@/lib/queries";
+import { getDashboardActivity } from "@/lib/dashboard-queries";
 import { ensureSeeded } from "@/lib/db";
 import { cn } from "@/lib/utils";
+import { LEAD_STATUS_LABEL, LEAD_STATUS_TONE, initials, inrCompact, plural, relativeTime } from "@/lib/ui-format";
 
 const RANGES = [
   { key: "today", label: "7 days", days: 7 },
@@ -22,79 +32,75 @@ const RANGES = [
   { key: "month", label: "30 days", days: 30 },
 ] as const;
 
-const STATUS_LABEL: Record<string, string> = {
-  new: "New",
-  contacted: "Contacted",
-  interested: "Interested",
-  site_visit_scheduled: "Site Visit Scheduled",
-  follow_up_required: "Follow-up Required",
-  converted: "Converted",
-  lost: "Lost",
-  qualified: "Qualified",
-  site_visit_completed: "Visited",
-  negotiation: "Negotiation",
-  quotation_sent: "Quotation sent",
-};
+const IST = "Asia/Kolkata";
+const DAY_MS = 86_400_000;
 
-const STATUS_TONE: Record<string, string> = {
-  site_visit_scheduled: "brand",
-  site_visit_completed: "brand",
-  follow_up_required: "warning",
-  quotation_sent: "brand",
-  negotiation: "warning",
-  converted: "success",
-  lost: "danger",
-};
-
-function isoDay(d: Date) {
-  return d.toISOString().slice(0, 10);
+/** Today in dealer time (IST) as YYYY-MM-DD. */
+function istToday() {
+  return new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 }
 
-/** Fills missing days with zero and splits into the current window and the one before it. */
-function splitSeries(rows: { day: string; count: number }[], days: number) {
-  const byDay = new Map(rows.map((r) => [r.day, Number(r.count)]));
-  const series: { day: string; count: number }[] = [];
-  const today = new Date();
-  for (let i = days * 2 - 1; i >= 0; i--) {
-    const d = new Date(today);
-    d.setUTCDate(today.getUTCDate() - i);
-    const key = isoDay(d);
-    series.push({ day: key, count: byDay.get(key) ?? 0 });
+function addDays(day: string, n: number) {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+}
+
+function daysBetween(from: string, to: string) {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS) + 1;
+}
+
+const isDay = (v?: string) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
+
+/** Resolves ?range= (and ?from=&to= for custom) into an inclusive IST date window. */
+function resolveRange(params: { range?: string; from?: string; to?: string }, today: string) {
+  if (params.range === "custom" && isDay(params.from) && isDay(params.to)) {
+    let to = params.to! > today ? today : params.to!;
+    let from = params.from!;
+    if (from > to) [from, to] = [to, from];
+    // Keep custom windows to a year so the chart stays readable.
+    if (daysBetween(from, to) > 366) from = addDays(to, -365);
+    return { key: "custom", from, to, days: daysBetween(from, to) };
   }
-  const prev = series.slice(0, days);
-  const cur = series.slice(days);
-  return cur.map((c, i) => ({ day: c.day, count: c.count, previous: prev[i]?.count ?? 0 }));
+  const preset = RANGES.find((r) => r.key === params.range) ?? RANGES[1];
+  return { key: preset.key as string, from: addDays(today, -(preset.days - 1)), to: today, days: preset.days };
 }
 
-function inrCompact(v: number) {
-  if (v >= 1e7) return `₹${(v / 1e7).toFixed(v >= 1e9 ? 0 : 2).replace(/\.?0+$/, "")} Cr`;
-  if (v >= 1e5) return `₹${(v / 1e5).toFixed(1).replace(/\.0$/, "")} L`;
-  return formatInr(v);
+function fillDays(rows: ActivityPoint[], from: string, days: number): ActivityPoint[] {
+  const byDay = new Map(rows.map((r) => [r.day, r]));
+  return Array.from({ length: days }, (_, i) => {
+    const day = addDays(from, i);
+    return byDay.get(day) ?? { day, enquiries: 0, followups: 0, visits: 0, deals: 0 };
+  });
 }
 
-function plural(n: number, one: string, many: string) {
-  return `${n} ${n === 1 ? one : many}`;
+function sum(rows: ActivityPoint[], key: keyof Omit<ActivityPoint, "day">) {
+  return rows.reduce((s, r) => s + r[key], 0);
 }
 
 function pctChange(cur: number, prev: number) {
   if (prev === 0) return cur > 0 ? 100 : 0;
-  return Math.round(((cur - prev) / prev) * 1000) / 10;
+  return Math.round(((cur - prev) / prev) * 100);
 }
 
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase())
-    .join("");
+function fmtDay(day: string, opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }) {
+  return new Intl.DateTimeFormat("en-IN", { ...opts, timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
+}
+
+function istParts(value: string | Date) {
+  const d = typeof value === "string" ? new Date(value) : value;
+  const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-IN", { ...o, timeZone: IST }).format(d);
+  return {
+    day: f({ day: "2-digit" }),
+    month: f({ month: "short" }).toUpperCase(),
+    weekday: f({ weekday: "short" }),
+    time: f({ hour: "numeric", minute: "2-digit", hour12: true }).replace(" ", " "),
+    date: f({ day: "numeric", month: "short" }),
+    key: f({ year: "numeric", month: "2-digit", day: "2-digit" }).split("/").reverse().join("-"),
+  };
 }
 
 function greeting() {
   const h = Number(
-    new Intl.DateTimeFormat("en-IN", { hour: "numeric", hour12: false, timeZone: "Asia/Kolkata" }).format(
-      new Date(),
-    ),
+    new Intl.DateTimeFormat("en-IN", { hour: "numeric", hour12: false, timeZone: IST }).format(new Date()),
   );
   if (h < 12) return "Good morning";
   if (h < 17) return "Good afternoon";
@@ -108,28 +114,50 @@ function startOfDealerDay() {
   return new Date(ist.getTime() - 330 * 60000);
 }
 
+const capitalize = (s: string) => s.replaceAll("_", " ").replace(/^\w/, (c) => c.toUpperCase());
+
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string }>;
+  searchParams: Promise<{ range?: string; from?: string; to?: string }>;
 }) {
   await ensureSeeded();
-  const { range: rangeParam } = await searchParams;
-  const range = RANGES.find((r) => r.key === rangeParam) ?? RANGES[1];
+  const params = await searchParams;
+  const today = istToday();
+  const range = resolveRange(params, today);
+  const prevTo = addDays(range.from, -1);
+  const prevFrom = addDays(prevTo, -(range.days - 1));
   const { account, profile, user } = await getDealerContext();
 
-  const [kpis, leads, visits, callbacks, chartRows] = await Promise.all([
+  const [kpis, leads, visits, callbacks, activityRows, prevRows, listings] = await Promise.all([
     getDashboardKpis(account.id),
     getLeads(account.id),
     getVisits(account.id),
     getCallbacks(account.id, "pending"),
-    getLeadChart(account.id, range.days * 2),
+    getDashboardActivity(account.id, range.from, range.to),
+    getDashboardActivity(account.id, prevFrom, prevTo),
+    getListings(account.id, { activeOnly: true, limit: 500 }),
   ]);
 
-  const chart = splitSeries(chartRows, range.days);
-  const periodLeads = chart.reduce((s, d) => s + d.count, 0);
-  const prevLeads = chart.reduce((s, d) => s + d.previous, 0);
-  const leadDelta = pctChange(periodLeads, prevLeads);
+  const activity = fillDays(activityRows, range.from, range.days);
+  const prevActivity = fillDays(prevRows, prevFrom, range.days);
+  const periodLeads = sum(activity, "enquiries");
+  const prevLeads = sum(prevActivity, "enquiries");
+  const periodDeals = sum(activity, "deals");
+  const prevDeals = sum(prevActivity, "deals");
+
+  // Available = active and not sold / rented / unpublished (same rule as the KPI query).
+  const inventory = listings
+    .filter((l) => !["sold", "rented", "unpublished"].includes(l.availability))
+    .map((l) => ({
+      bhk: l.bhk == null ? null : Number(l.bhk),
+      locality: l.locality,
+      city: l.city,
+      price: Number(l.price || 0),
+      property_type: l.property_type,
+      listing_type: l.listing_type,
+      category: l.category,
+    }));
 
   const followUpRequired = kpis.follow_up_required ?? 0;
   const newUncontacted = leads.filter((l) => l.status === "new");
@@ -145,38 +173,59 @@ export default async function DashboardPage({
   const upcoming = visits
     .filter((v) => v.status === "scheduled" && new Date(v.scheduled_at) >= startOfToday)
     .slice(0, 4);
-  const pipelineValue = leads
-    .filter((l) => !["lost", "converted"].includes(l.status))
-    .reduce((s, l) => s + Number(l.budget_max || 0), 0);
-  const topSource = kpis.lead_sources?.[0];
+  const nextVisit = upcoming[0];
+  const now = Date.now();
 
   const firstName = (user.name || "").split(" ")[0] || "there";
+  const rangeText =
+    range.key === "custom"
+      ? range.from === range.to
+        ? `on ${fmtDay(range.from)}`
+        : `from ${fmtDay(range.from)} to ${fmtDay(range.to)}`
+      : `in the last ${range.days} days`;
+  const tomorrow = addDays(today, 1);
+
+  const leadDelta = pctChange(periodLeads, prevLeads);
+  const dealDelta = pctChange(periodDeals, prevDeals);
 
   const stats = [
     {
-      label: "New leads",
-      value: periodLeads.toLocaleString("en-IN"),
-      delta: `${Math.abs(leadDelta)}%`,
-      up: leadDelta >= 0,
-      context: "vs prior period",
-      spark: chart.map((d) => d.count),
+      label: "New enquiries",
+      icon: UserPlus,
+      href: "/portal/leads",
+      value: periodLeads,
+      delta: prevLeads || periodLeads ? leadDelta : null,
+      context: "vs previous period",
+      spark: activity.map((d) => d.enquiries),
     },
     {
-      label: "Follow-up required",
-      value: followUpRequired.toLocaleString("en-IN"),
-      context: topSource
-        ? `Top source · ${topSource.source.replaceAll("_", " ")} (${topSource.count})`
-        : `${newUncontacted.length} new not contacted`,
+      label: "Follow-ups to do",
+      icon: ListChecks,
+      href: "/portal/leads?status=follow_up_required",
+      value: followUpRequired,
+      context:
+        newUncontacted.length > 0
+          ? `${plural(newUncontacted.length, "new enquiry", "new enquiries")} not contacted yet`
+          : followUpRequired > 0
+            ? "Customers waiting to hear from you"
+            : "You're all caught up",
     },
     {
-      label: "Site visits scheduled",
-      value: kpis.visits_scheduled.toLocaleString("en-IN"),
-      context: plural(kpis.pending_callbacks, "callback pending", "callbacks pending"),
+      label: "Upcoming property visits",
+      icon: CalendarDays,
+      href: "/portal/visits",
+      value: kpis.visits_scheduled,
+      context: nextVisit
+        ? `Next: ${istParts(nextVisit.scheduled_at).key === today ? "Today" : istParts(nextVisit.scheduled_at).date}, ${istParts(nextVisit.scheduled_at).time}`
+        : "No visits booked yet",
     },
     {
-      label: "Open pipeline",
-      value: pipelineValue > 0 ? inrCompact(pipelineValue) : "—",
-      context: `${kpis.conversion_rate}% lead conversion`,
+      label: "Deals closed",
+      icon: Handshake,
+      href: "/portal/leads?status=converted",
+      value: periodDeals,
+      delta: prevDeals || periodDeals ? dealDelta : null,
+      context: "vs previous period",
     },
   ];
 
@@ -188,36 +237,22 @@ export default async function DashboardPage({
             {greeting()}, {firstName}
           </h1>
           <p className="mt-1 text-muted-foreground">
-            {periodLeads} new leads in the last {range.days} days for{" "}
+            {plural(periodLeads, "new enquiry", "new enquiries")} {rangeText} for{" "}
             {profile?.business_name || account.slug}
-            {followUpRequired > 0 ? `, ${followUpRequired} need follow-up` : ""}.
+            {followUpRequired > 0 ? `, ${followUpRequired} waiting for a follow-up` : ""}.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex gap-0.5 rounded-md bg-muted p-[3px]" role="tablist" aria-label="Range">
-            {RANGES.map((r) => (
-              <Link
-                key={r.key}
-                href={`/portal?range=${r.key}`}
-                role="tab"
-                aria-selected={range.key === r.key}
-                className={cn(
-                  "inline-flex h-[30px] items-center rounded-[6px] px-3 text-[13px] font-medium transition-colors",
-                  range.key === r.key
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {r.label}
-              </Link>
-            ))}
-          </div>
-          <Link
-            href="/portal/leads"
-            className="inline-flex h-9 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90"
-          >
-            Open leads
-          </Link>
+          <RangePicker
+            presets={RANGES.map((r) => ({ key: r.key, label: r.label }))}
+            active={range.key}
+            from={range.from}
+            to={range.to}
+            today={today}
+          />
+          <Button asChild>
+            <Link href="/portal/leads">Open leads</Link>
+          </Button>
         </div>
       </div>
 
@@ -297,14 +332,14 @@ export default async function DashboardPage({
             style={{ backgroundColor: "color-mix(in oklab, var(--muted) 55%, var(--card))" }}
           >
             {[
-              { label: "Follow-ups", count: followUpLeads.length, href: "/portal/leads?status=follow_up_required" },
-              { label: "New leads", count: newUncontacted.length, href: "/portal/leads?status=new" },
-              { label: "Callbacks", count: callbacks.length, href: "/portal/callbacks" },
+              { label: "Follow-ups to do", count: followUpLeads.length, href: "/portal/leads?status=follow_up_required" },
+              { label: "Not contacted yet", count: newUncontacted.length, href: "/portal/leads?status=new" },
+              { label: "Callbacks to make", count: callbacks.length, href: "/portal/callbacks" },
             ].map((s) => (
               <Link
                 key={s.label}
                 href={s.href}
-                className="group flex min-w-0 items-center gap-2 px-4 py-2.5 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none sm:px-5"
+                className="group flex min-w-0 flex-col items-start gap-0.5 px-4 py-2.5 sm:flex-row sm:items-center sm:gap-2 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none sm:px-5"
               >
                 <span
                   className={cn(
@@ -314,7 +349,7 @@ export default async function DashboardPage({
                 >
                   {s.count}
                 </span>
-                <span className="truncate text-muted-foreground group-hover:text-foreground">{s.label}</span>
+                <span className="text-xs text-muted-foreground group-hover:text-foreground sm:truncate sm:text-[13px]">{s.label}</span>
               </Link>
             ))}
           </div>
@@ -322,179 +357,275 @@ export default async function DashboardPage({
       ) : null}
 
       <div className="kpi-grid">
-        {stats.map((s) => (
-          <Card key={s.label} className="px-5 py-4">
-            <p className="text-[13px] leading-[18px] text-muted-foreground">{s.label}</p>
-            <p className="tabular mt-2 text-[28px] font-semibold leading-[34px] tracking-tight">{s.value}</p>
-            <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span>
-                {"delta" in s && s.delta ? (
-                  <span
-                    className={cn(
-                      "tabular mr-1 inline-flex items-center gap-0.5 font-medium",
-                      s.up ? "text-success" : "text-destructive",
-                    )}
-                  >
-                    {s.up ? (
-                      <ArrowUpRight className="h-3 w-3" aria-hidden />
-                    ) : (
-                      <ArrowDownRight className="h-3 w-3" aria-hidden />
-                    )}
-                    {s.delta}
+        {stats.map((s) => {
+          const Icon = s.icon;
+          return (
+            <Link
+              key={s.label}
+              href={s.href}
+              className="group rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Card className="h-full px-5 py-4 transition-colors group-hover:border-[color:color-mix(in_oklab,var(--primary)_30%,var(--border))]">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[13px] font-medium leading-[18px] text-muted-foreground">{s.label}</p>
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground transition-colors group-hover:bg-brand-soft group-hover:text-brand-soft-foreground">
+                    <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden />
                   </span>
-                ) : null}
-                {s.context}
-              </span>
-              {"spark" in s && s.spark ? <Sparkline values={s.spark} /> : null}
-            </div>
-          </Card>
-        ))}
+                </div>
+                <p className="tabular mt-2 text-[28px] font-semibold leading-[34px] tracking-tight">
+                  {s.value.toLocaleString("en-IN")}
+                </p>
+                <div className="mt-2 flex min-h-6 items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span className="line-clamp-2 min-w-0 sm:truncate">
+                    {"delta" in s && s.delta != null ? (
+                      <span
+                        className={cn(
+                          "tabular mr-1 inline-flex items-center gap-0.5 font-medium",
+                          s.delta >= 0 ? "text-success" : "text-destructive",
+                        )}
+                      >
+                        {s.delta >= 0 ? (
+                          <ArrowUpRight className="h-3 w-3" aria-hidden />
+                        ) : (
+                          <ArrowDownRight className="h-3 w-3" aria-hidden />
+                        )}
+                        {Math.abs(s.delta)}%
+                      </span>
+                    ) : null}
+                    {"delta" in s && s.delta == null ? "No activity in either period" : s.context}
+                  </span>
+                  {"spark" in s && s.spark ? (
+                    <span className="hidden sm:block">
+                      <Sparkline values={s.spark} />
+                    </span>
+                  ) : null}
+                </div>
+              </Card>
+            </Link>
+          );
+        })}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
+      <div className="grid gap-4 xl:grid-cols-3">
+        <Card className="xl:col-span-2">
           <CardHeader className="flex-row items-start justify-between gap-3">
             <div>
-              <CardTitle>Lead inflow</CardTitle>
+              <CardTitle>Activity overview</CardTitle>
               <CardDescription>
-                {periodLeads} leads in {range.days} days,{" "}
-                {leadDelta >= 0 ? `up ${leadDelta}%` : `down ${Math.abs(leadDelta)}%`} on the period before
+                What happened with your customers {rangeText}. Tap a number to hide or show its line.
               </CardDescription>
             </div>
-            <div className="flex gap-4 text-xs text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5">
-                <i className="inline-block h-0.5 w-2.5 rounded bg-chart-1" />
-                This period
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <i className="inline-block h-0.5 w-2.5 rounded bg-chart-2" />
-                Previous
-              </span>
-            </div>
           </CardHeader>
-          <CardContent>
-            <LeadChart data={chart} />
-          </CardContent>
-          <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-border px-5 py-3 text-[13px] text-muted-foreground">
-            <span>
-              <b className="tabular mr-1 font-semibold text-foreground">{kpis.total_properties}</b>properties
-            </span>
-            <span>
-              <b className="tabular mr-1 font-semibold text-foreground">{kpis.active_listings}</b>active listings
-            </span>
-            <span>
-              <b className="tabular mr-1 font-semibold text-foreground">{kpis.total_leads}</b>leads in total
-            </span>
-            <span>
-              <b className="tabular mr-1 font-semibold text-foreground">{kpis.new_leads_today}</b>new today
-            </span>
+          <div className="px-5 pb-5 pt-4">
+            <ActivityChart data={activity} />
           </div>
         </Card>
 
-        <Card>
-          <CardHeader className="flex-row items-start justify-between gap-3">
+        <InventoryCard items={inventory} />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="flex flex-col">
+          <CardHeader className="flex-row items-start justify-between gap-3 pb-3">
             <div>
-              <CardTitle>Upcoming visits</CardTitle>
-              <CardDescription>{kpis.visits_scheduled} scheduled</CardDescription>
+              <CardTitle>Upcoming property visits</CardTitle>
+              <CardDescription>
+                {kpis.visits_scheduled > 0 ? plural(kpis.visits_scheduled, "visit booked", "visits booked") : "Nothing booked yet"}
+              </CardDescription>
             </div>
             <Link href="/portal/visits" className="text-[13px] font-medium text-primary hover:underline">
               View all
             </Link>
           </CardHeader>
-          <CardContent>
-            {upcoming.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">No upcoming visits.</p>
-            ) : (
-              <ul className="divide-y divide-border">
-                {upcoming.map((v) => (
-                  <li key={v.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+          {upcoming.length === 0 ? (
+            <EmptyState icon={CalendarDays} title="No upcoming visits" text="Visits you book for customers will show up here." />
+          ) : (
+            <ul className="divide-y divide-border border-t border-border">
+              {upcoming.map((v) => {
+                const t = istParts(v.scheduled_at);
+                const when = t.key === today ? "Today" : t.key === tomorrow ? "Tomorrow" : null;
+                const leadId = (v as { lead_id?: string | null }).lead_id;
+                return (
+                  <li key={v.id} className="relative flex h-16 items-center gap-3 px-5 transition-colors hover:bg-accent">
+                    <span className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-md bg-brand-soft text-brand-soft-foreground">
+                      <span className="text-[10px] font-semibold leading-3 tracking-wide">{t.month}</span>
+                      <span className="tabular text-[15px] font-semibold leading-5">{t.day}</span>
+                    </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{v.customer_name}</p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {formatDateTime(v.scheduled_at)} · {v.listing_title || "General visit"}
+                      <Link
+                        href={leadId ? `/portal/leads/${leadId}` : "/portal/visits"}
+                        className="block truncate text-sm font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+                      >
+                        {v.customer_name}
+                      </Link>
+                      <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                        <span className="tabular shrink-0">
+                          {t.weekday}, {t.time}
+                        </span>
+                        <span aria-hidden>·</span>
+                        <span className="truncate">{v.listing_title || "General visit"}</span>
                       </p>
                     </div>
+                    <Badge tone={when === "Today" ? "brand" : "outline"} className="shrink-0">
+                      {when ?? "Upcoming"}
+                    </Badge>
                   </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-          {callbacks.length > 0 ? (
-            <div className="border-t border-border px-5 pb-5 pt-4">
-              <div className="mb-2 flex items-center justify-between">
-                <p className="text-[13px] font-medium">{plural(callbacks.length, "pending callback", "pending callbacks")}</p>
-                <Link href="/portal/callbacks" className="text-[13px] font-medium text-primary hover:underline">
-                  Manage
-                </Link>
-              </div>
-              <ul className="divide-y divide-border">
-                {callbacks.slice(0, 3).map((c) => (
-                  <li key={c.id} className="py-2 last:pb-0">
-                    <p className="truncate font-medium">{c.customer_name}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {c.phone} · {c.preferred_at ? formatDateTime(c.preferred_at) : "As soon as possible"}
-                    </p>
-                  </li>
-                ))}
-              </ul>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+
+        <Card className="flex flex-col">
+          <CardHeader className="flex-row items-start justify-between gap-3 pb-3">
+            <div>
+              <CardTitle>Callbacks to make</CardTitle>
+              <CardDescription>
+                {callbacks.length > 0 ? plural(callbacks.length, "customer asked you to call", "customers asked you to call") : "No one is waiting for a call"}
+              </CardDescription>
             </div>
-          ) : null}
+            <Link href="/portal/callbacks" className="text-[13px] font-medium text-primary hover:underline">
+              Manage
+            </Link>
+          </CardHeader>
+          {callbacks.length === 0 ? (
+            <EmptyState icon={PhoneCall} title="No pending callbacks" text="Call-back requests from your website and WhatsApp land here." />
+          ) : (
+            <ul className="divide-y divide-border border-t border-border">
+              {callbacks.slice(0, 4).map((c) => {
+                const overdue = !!c.preferred_at && new Date(c.preferred_at).getTime() < now;
+                const due = c.preferred_at ? istParts(c.preferred_at) : null;
+                const leadId = (c as { lead_id?: string | null }).lead_id;
+                return (
+                  <li key={c.id} className="relative flex h-16 items-center gap-3 px-5 transition-colors hover:bg-accent">
+                    <span
+                      className={cn(
+                        "grid h-10 w-10 shrink-0 place-items-center rounded-md",
+                        overdue ? "bg-warning-soft text-warning" : "bg-muted text-muted-foreground",
+                      )}
+                    >
+                      <PhoneCall className="h-4 w-4" strokeWidth={1.75} aria-hidden />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <Link
+                        href={leadId ? `/portal/leads/${leadId}` : "/portal/callbacks"}
+                        className="block truncate text-sm font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+                      >
+                        {c.customer_name}
+                      </Link>
+                      <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                        <span className="tabular shrink-0">{c.phone}</span>
+                        <span aria-hidden>·</span>
+                        <span className="truncate">
+                          {due ? `${due.key === today ? "Today" : due.date}, ${due.time}` : "As soon as possible"}
+                        </span>
+                      </p>
+                    </div>
+                    <Badge tone={overdue ? "warning" : "default"} className="shrink-0">
+                      {overdue ? "Overdue" : "Pending"}
+                    </Badge>
+                    <Button asChild variant="outline" size="icon" className="relative z-10 h-8 w-8 shrink-0">
+                      <a href={`tel:${c.phone}`} aria-label={`Call ${c.customer_name}`}>
+                        <Phone strokeWidth={1.75} aria-hidden />
+                      </a>
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </Card>
       </div>
 
       <Card>
         <CardHeader className="flex-row items-start justify-between gap-3 pb-4">
           <div>
-            <CardTitle>Recent leads</CardTitle>
-            <CardDescription>Open pipeline, newest first</CardDescription>
+            <CardTitle>Recent enquiries</CardTitle>
+            <CardDescription>Open enquiries, newest first</CardDescription>
           </div>
           <Link href="/portal/leads" className="text-[13px] font-medium text-primary hover:underline">
             View all
           </Link>
         </CardHeader>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Lead</th>
-                <th>Requirement</th>
-                <th>Stage</th>
-                <th className="!text-right">Created</th>
-              </tr>
-            </thead>
-            <tbody>
-              {topLeads.map((l) => (
-                <tr key={l.id}>
-                  <td>
-                    <Link href={`/portal/leads/${l.id}`} className="flex items-center gap-3">
-                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-semibold">
-                        {initials(l.name)}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium">{l.name}</span>
-                        <span className="block text-xs text-muted-foreground">{l.mobile}</span>
-                      </span>
-                    </Link>
-                  </td>
-                  <td>
-                    <span className="block">
-                      {l.interested_type || "Any"}
-                      {l.budget_max ? ` · ${inrCompact(Number(l.budget_max))}` : ""}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">{l.preferred_location || "—"}</span>
-                  </td>
-                  <td>
-                    <Badge tone={STATUS_TONE[l.status] ?? "default"}>{STATUS_LABEL[l.status] ?? l.status}</Badge>
-                  </td>
-                  <td className="tabular whitespace-nowrap text-right text-muted-foreground">
-                    {formatDateTime(l.created_at)}
-                  </td>
+        {topLeads.length === 0 ? (
+          <EmptyState icon={UserPlus} title="No open enquiries" text="New enquiries from your website, WhatsApp and portals will appear here." />
+        ) : (
+          <div className="table-wrap border-t border-border">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th className="!pl-5">Customer</th>
+                  <th className="hidden md:table-cell">Looking for</th>
+                  <th>Stage</th>
+                  <th className="hidden !pr-5 !text-right sm:table-cell">Received</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {topLeads.map((l) => (
+                  <tr key={l.id} className="relative cursor-pointer">
+                    <td className="!h-14 !pl-5">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-semibold text-brand-soft-foreground">
+                          {initials(l.name)}
+                        </span>
+                        <span className="min-w-0">
+                          <Link
+                            href={`/portal/leads/${l.id}`}
+                            className="block truncate text-sm font-medium text-foreground after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+                          >
+                            {l.name}
+                          </Link>
+                          <span className="tabular block text-xs text-muted-foreground">{l.mobile}</span>
+                        </span>
+                      </div>
+                    </td>
+                    <td className="hidden md:table-cell">
+                      <span className="block text-sm">{l.interested_type ? capitalize(l.interested_type) : "Any property"}</span>
+                      <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+                        <span className="tabular">{l.budget_max ? `Up to ${inrCompact(Number(l.budget_max))}` : "Budget not set"}</span>
+                        {l.preferred_location ? (
+                          <span className="inline-flex min-w-0 items-center gap-0.5">
+                            <MapPin className="h-3 w-3 shrink-0" strokeWidth={1.75} aria-hidden />
+                            <span className="truncate">{l.preferred_location}</span>
+                          </span>
+                        ) : null}
+                      </span>
+                    </td>
+                    <td className="!pr-5 sm:!pr-4">
+                      <Badge tone={LEAD_STATUS_TONE[l.status] ?? "default"}>{LEAD_STATUS_LABEL[l.status] ?? l.status}</Badge>
+                    </td>
+                    <td className="tabular hidden !pr-5 whitespace-nowrap text-right text-muted-foreground sm:table-cell">
+                      <time dateTime={new Date(l.created_at).toISOString()} title={istParts(l.created_at).date}>
+                        {relativeTime(l.created_at)}
+                      </time>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
+    </div>
+  );
+}
+
+function EmptyState({
+  icon: Icon,
+  title,
+  text,
+}: {
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number; "aria-hidden"?: boolean }>;
+  title: string;
+  text: string;
+}) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center border-t border-border px-5 py-8 text-center">
+      <span className="grid h-9 w-9 place-items-center rounded-md bg-muted text-muted-foreground">
+        <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden />
+      </span>
+      <p className="mt-3 text-sm font-medium">{title}</p>
+      <p className="mt-1 max-w-xs text-[13px] text-muted-foreground">{text}</p>
     </div>
   );
 }
