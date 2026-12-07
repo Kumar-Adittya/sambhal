@@ -1,4 +1,4 @@
-import { spGet } from "@/lib/list-query";
+import { buildQuery, spGet } from "@/lib/list-query";
 import { getDealerContext } from "@/lib/session";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { ensureInboxDemoData } from "@/lib/inbox-demo";
@@ -12,7 +12,7 @@ import {
 import { InboxClient } from "./inbox-client";
 import { ThreadsPanel } from "./threads-panel";
 import Link from "next/link";
-import { MessageCircle } from "lucide-react";
+import { MessageCircle, RefreshCw, Settings2 } from "lucide-react";
 
 export default async function InboxPage({
   searchParams,
@@ -215,27 +215,28 @@ export default async function InboxPage({
   );
 
   return (
-    <div className="inbox-shell animate-rise -mx-4 -mb-6 -mt-2 flex h-[calc(100vh-4.5rem)] flex-col overflow-hidden md:-mx-6">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--muted)]/50 px-3 py-2 md:px-4">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--inbox-accent-soft)] text-[var(--inbox-accent-ink)]">
-            <MessageCircle className="h-4 w-4" />
-          </div>
-          <div>
-            <h1 className="text-base font-semibold text-[var(--foreground)]">WhatsApp Inbox</h1>
-            <p className="text-[11px] text-[var(--muted-foreground)]">
+    <div className="inbox-shell animate-rise -mx-4 -mb-6 -mt-2 flex h-[calc(100vh-4.5rem)] flex-col overflow-hidden bg-card md:-mx-6">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-2.5 md:px-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand-soft-foreground">
+            <MessageCircle className="h-4 w-4" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-[15px] font-semibold leading-5 text-foreground">WhatsApp Inbox</h1>
+            <p className="text-xs leading-4 tabular-nums text-muted-foreground">
               {conversationPage.counts.all} conversations · {conversationPage.counts.unread} unread
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <form action="/portal/inbox" method="get" className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
+          <form action="/portal/inbox" method="get" className="flex items-center gap-2">
             {filter !== "all" ? <input type="hidden" name="filter" value={filter} /> : null}
             {q ? <input type="hidden" name="q" value={q} /> : null}
             <select
               name="status"
               defaultValue={status}
-              className="h-8 rounded-md border border-[var(--border)] bg-[var(--card)] px-2 text-xs"
+              aria-label="Filter by status"
+              className="h-8 rounded-md border border-input bg-card pl-2.5 pr-7 text-[13px] text-foreground shadow-xs outline-none focus:border-primary focus:ring-2 focus:ring-[var(--inbox-focus)]"
             >
               <option value="all">All statuses</option>
               <option value="open">Open</option>
@@ -245,22 +246,29 @@ export default async function InboxPage({
             </select>
             <button
               type="submit"
-              className="h-8 rounded-md border border-[var(--border)] bg-[var(--card)] px-3 text-xs font-medium hover:bg-[var(--muted)]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[13px] font-medium text-foreground shadow-xs transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
+              <RefreshCw className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
               Refresh
             </button>
           </form>
+          <span className="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden />
           <Link
             href="/portal/whatsapp"
-            className="text-xs text-[var(--primary)] underline-offset-2 hover:underline"
+            className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
-            Cloud API setup
+            <Settings2 className="h-3.5 w-3.5" aria-hidden />
+            <span className="hidden sm:inline">Cloud API setup</span>
+            <span className="sr-only sm:hidden">Cloud API setup</span>
           </Link>
         </div>
-      </div>
+      </header>
 
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[340px_1fr]">
-        <aside className="min-h-0 border-b border-[var(--border)] lg:border-b-0 lg:border-r">
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)] 2xl:grid-cols-[360px_minmax(0,1fr)]">
+        {/* Below lg: list first; opening a conversation shows the chat with a back link. */}
+        <aside
+          className={`min-h-0 border-border lg:block lg:border-r ${c ? "hidden" : "block"}`}
+        >
           <ThreadsPanel
             conversations={conversations}
             activeId={activeId || undefined}
@@ -274,7 +282,9 @@ export default async function InboxPage({
           />
         </aside>
 
-        <section className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-[var(--card)]">
+        <section
+          className={`h-full min-h-0 min-w-0 flex-col overflow-hidden bg-[var(--inbox-canvas)] lg:flex ${c ? "flex" : "hidden"}`}
+        >
           {activeId && active ? (
             <InboxClient
               conversationId={activeId}
@@ -303,10 +313,15 @@ export default async function InboxPage({
               budgetMin={budgetMin}
               budgetMax={budgetMax}
               agents={agents}
+              mobileBackHref={`/portal/inbox${buildQuery(sp, { c: undefined })}`}
             />
           ) : (
-            <div className="flex flex-1 items-center justify-center p-8 text-sm text-[var(--muted-foreground)]">
-              Select a conversation to reply.
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                <MessageCircle className="h-5 w-5" aria-hidden />
+              </span>
+              <p className="text-sm font-medium text-foreground">No conversation selected</p>
+              <p className="text-xs text-muted-foreground">Select a conversation to reply.</p>
             </div>
           )}
         </section>
