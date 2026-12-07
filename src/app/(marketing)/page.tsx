@@ -517,7 +517,7 @@ export default function HomePage() {
                 <span className="mt-4 flex items-center justify-between gap-3">
                   <span>
                     <span className="block font-medium">Watch the tour</span>
-                    <span className="block text-[0.9rem] text-[var(--mk-soft)]">The core of Sambhaal, start to finish, in {PRODUCT_TOUR.duration}.</span>
+                    <span className="block text-[0.9rem] text-[var(--mk-soft)]">The core of Sambhaal, start to finish.</span>
                   </span>
                   <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[var(--mk-line)] bg-white text-[var(--mk-ink)] transition-colors group-hover:border-[var(--mk-ink)]" aria-hidden="true">
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
