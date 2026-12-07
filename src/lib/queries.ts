@@ -31,7 +31,8 @@ export async function getDashboardKpis(accountId: string): Promise<DashboardKpis
       (select count(*)::int from leads where account_id=$1) as total_leads,
       (select count(*)::int from leads where account_id=$1 and created_at::date = current_date) as new_leads_today,
       (select count(*)::int from leads where account_id=$1 and status in ('interested','site_visit_scheduled','follow_up_required','qualified','negotiation')) as qualified_leads,
-      (select count(*)::int from visits where account_id=$1 and status='scheduled') as visits_scheduled,
+      (select count(*)::int from visits where account_id=$1 and status='scheduled'
+        and scheduled_at >= (date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata')) as visits_scheduled,
       (select count(*)::int from visits where account_id=$1 and status='completed') as visits_completed,
       (select count(*)::int from callback_requests where account_id=$1 and status='pending') as pending_callbacks,
       (select count(*)::int from quotations where account_id=$1 and status in ('sent','viewed','accepted')) as quotations_sent,
@@ -315,6 +316,17 @@ export async function getVisits(accountId: string) {
      where v.account_id=$1
      order by v.scheduled_at asc`,
     [accountId],
+  );
+}
+
+/** The lead's still-scheduled visit, if any (what the lead status form reschedules). */
+export async function getLeadOpenVisit(accountId: string, leadId: string) {
+  await ensureSeeded();
+  return sqlOne<{ id: string; scheduled_at: string | Date; listing_id: string | null }>(
+    `select id, scheduled_at, listing_id from visits
+     where account_id=$1 and lead_id=$2 and status='scheduled'
+     order by scheduled_at desc limit 1`,
+    [accountId, leadId],
   );
 }
 

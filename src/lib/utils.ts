@@ -32,6 +32,8 @@ export function formatDateTime(value: string | Date | null | undefined) {
     month: "short",
     hour: "2-digit",
     minute: "2-digit",
+    // Pin to dealer time: servers (Vercel) run in UTC, which showed IST times 5h30m off.
+    timeZone: "Asia/Kolkata",
   }).format(d);
 }
 

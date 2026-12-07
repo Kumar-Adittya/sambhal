@@ -10,8 +10,8 @@ import { plural } from "@/lib/ui-format";
 import { cn, isFictionalPhone } from "@/lib/utils";
 import { VisitActions } from "./visit-actions";
 
-// Same clock as formatDateTime elsewhere in the app (the server time zone).
-const TZ: string | undefined = undefined;
+// Same clock as formatDateTime elsewhere in the app (dealer time, IST).
+const TZ = "Asia/Kolkata";
 
 const STATUS: Record<string, { label: string; tone: string }> = {
   scheduled: { label: "Scheduled", tone: "brand" },

@@ -11,6 +11,8 @@ import { recordConsent } from "@/lib/privacy/consent";
 import { enforceRateLimit } from "@/lib/security/enforce-rate-limit";
 import { getSessionUser } from "@/lib/auth";
 import { logInfo } from "@/lib/observability/logger";
+import { assignLeadOwner } from "@/lib/integrations/portals/lead-assignment";
+import { parseVisitTime, scheduleLeadVisit } from "@/lib/visit-scheduling";
 
 export async function GET(request: Request) {
   await ensureSeeded();
@@ -108,6 +110,25 @@ export async function POST(request: Request) {
   else if (isQuotation) status = "follow_up_required";
   else if (isCallback) status = "contacted";
 
+  // Site visits: validate the slot up front and give the booking an owner so the
+  // visit is tied to an agent (same assignment rule as portal-ingested leads).
+  let visitAt: string | null = null;
+  let visitOwnerId: string | null = null;
+  if (isSiteVisit) {
+    visitAt = body.preferred_at
+      ? parseVisitTime(body.preferred_at)
+      : new Date(Date.now() + 86400000).toISOString();
+    if (!visitAt) {
+      return NextResponse.json({ error: "Please pick a valid visit date and time" }, { status: 400 });
+    }
+    const assignment = await assignLeadOwner({
+      accountId,
+      preferredLocation: body.preferred_location ? String(body.preferred_location) : null,
+      listingId: listing?.id ?? null,
+    });
+    visitOwnerId = assignment.userId;
+  }
+
   const intent = body.intent ? String(body.intent) : null;
   const brand =
     (body.brand_id ? String(body.brand_id) : null) ||
@@ -120,8 +141,8 @@ export async function POST(request: Request) {
       account_id, name, mobile, whatsapp_number, email, interested_type,
       preferred_location, budget_min, budget_max, intent, message, listing_id,
       source, source_channel, source_detail, status, priority, consent, whatsapp_consent,
-      brand_id, project_id
-    ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'medium',true,$17,$18,$19)
+      brand_id, project_id, assigned_to_user_id
+    ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'medium',true,$17,$18,$19,$20)
     returning id`,
     [
       accountId,
@@ -143,6 +164,7 @@ export async function POST(request: Request) {
       Boolean(body.whatsapp_consent),
       brand,
       body.project_id ? String(body.project_id) : listing?.project_id ?? null,
+      visitOwnerId,
     ],
   );
 
@@ -179,27 +201,23 @@ export async function POST(request: Request) {
       );
     }
 
-    if (isSiteVisit) {
+    let visitId: string | null = null;
+    if (isSiteVisit && visitAt) {
+      const visit = await scheduleLeadVisit({
+        accountId,
+        leadId: lead.id,
+        scheduledAt: visitAt,
+        listingId: listing?.id ?? null,
+        agentId: visitOwnerId,
+        notes: body.message ? String(body.message) : null,
+        visitorsCount: body.visitors_count != null ? Number(body.visitors_count) : 1,
+        alwaysCreate: true,
+      });
+      visitId = visit?.id ?? null;
       await sql(
-        `insert into visits (account_id, listing_id, lead_id, customer_name, customer_phone, scheduled_at, status, notes, visitors_count)
-         values ($1,$2,$3,$4,$5,$6,'scheduled',$7,$8)`,
-        [
-          accountId,
-          listing?.id ?? null,
-          lead.id,
-          name,
-          mobile,
-          body.preferred_at
-            ? String(body.preferred_at)
-            : new Date(Date.now() + 86400000).toISOString(),
-          body.message ? String(body.message) : null,
-          body.visitors_count != null ? Number(body.visitors_count) : 1,
-        ],
-      );
-      await sql(
-        `insert into lead_activities (account_id, lead_id, activity_type, body)
-         values ($1,$2,'site_visit_scheduled','Site visit requested at enquiry')`,
-        [accountId, lead.id],
+        `insert into lead_activities (account_id, lead_id, activity_type, body, meta)
+         values ($1,$2,'site_visit_scheduled','Site visit requested at enquiry',$3::jsonb)`,
+        [accountId, lead.id, JSON.stringify({ visit_id: visitId, scheduled_at: visitAt })],
       );
     }
 
@@ -228,13 +246,15 @@ export async function POST(request: Request) {
           accountId,
           triggerKey: "site_visit_scheduled",
           leadId: lead.id,
-          payload: { source },
+          visitId,
+          payload: { source, scheduled_at: visitAt },
         });
       }
     }
   }
 
   revalidatePath("/portal/leads");
+  revalidatePath("/portal/visits");
   revalidatePath("/portal");
   return NextResponse.json({ ok: true, lead }, { status: 201 });
 }
