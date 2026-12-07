@@ -39,6 +39,7 @@
     "test:whatsapp": "env -u DATABASE_URL tsx --test src/lib/whatsapp/__tests__/*.integration.test.ts src/lib/inbox/__tests__/*.integration.test.ts",
     "test:billing": "env -u DATABASE_URL BOOTSTRAP_ADMIN_EMAIL=billing-admin@test.local BOOTSTRAP_ADMIN_PASSWORD=BillingAdminPass1! BOOTSTRAP_PILOT_EMAIL=billing-pilot@test.local BOOTSTRAP_PILOT_PASSWORD=BillingPilotPass1! tsx --test src/lib/billing/__tests__/*.integration.test.ts",
     "test:phase8": "env -u DATABASE_URL tsx --test src/lib/__tests__/phase8.integration.test.ts",
+    "test:visits": "env -u DATABASE_URL tsx --test src/lib/__tests__/visit-scheduling.integration.test.ts",
     "test:journeys": "env -u DATABASE_URL tsx --test src/lib/__tests__/journeys.integration.test.ts",
     "test:phase9": "env -u DATABASE_URL tsx --test src/lib/billing/__tests__/phase9.integration.test.ts",
     "test:phase9b": "env -u DATABASE_URL tsx --test src/lib/security/__tests__/*.test.ts src/lib/jobs/__tests__/*.integration.test.ts src/lib/privacy/__tests__/*.integration.test.ts",

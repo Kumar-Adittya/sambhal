@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { getApiDealerContext } from "@/lib/session";
+import { formatDateTime } from "@/lib/utils";
+import { parseVisitTime, scheduleLeadVisit } from "@/lib/visit-scheduling";
+import { onVisitScheduled } from "@/lib/whatsapp/visits";
 
 export async function PATCH(
   request: Request,
@@ -19,6 +22,19 @@ export async function PATCH(
     id,
   ]);
   if (!existing) return NextResponse.json({ error: "not found" }, { status: 404 });
+
+  // Moving a lead to "site visit scheduled" books a real visit, so it needs a time.
+  // A time can also be sent on its own to reschedule while the status stays put.
+  const prevStatus = (existing as { status: string }).status;
+  const enteringVisit =
+    body.status === "site_visit_scheduled" && prevStatus !== "site_visit_scheduled";
+  const visitAt = body.visit_at ? parseVisitTime(body.visit_at) : null;
+  if (body.visit_at && !visitAt) {
+    return NextResponse.json({ error: "invalid_visit_time" }, { status: 400 });
+  }
+  if (enteringVisit && !visitAt) {
+    return NextResponse.json({ error: "visit_time_required" }, { status: 400 });
+  }
 
   let assignedTo: string | null | undefined = undefined;
   if ("assigned_to_user_id" in body) {
@@ -91,6 +107,31 @@ export async function PATCH(
     );
   }
 
+  if (visitAt) {
+    const leadRow = lead as { assigned_to_user_id?: string | null } | null;
+    const visit = await scheduleLeadVisit({
+      accountId: account.id,
+      leadId: id,
+      scheduledAt: visitAt,
+      listingId: body.visit_listing_id ? String(body.visit_listing_id) : null,
+      // Lead owner first; otherwise the agent booking it.
+      agentId: leadRow?.assigned_to_user_id ?? _apiCtx.user.id ?? null,
+    });
+    if (visit) {
+      await sql(
+        `insert into lead_activities (account_id, lead_id, activity_type, body, meta)
+         values ($1,$2,'site_visit_scheduled',$3,$4::jsonb)`,
+        [
+          account.id,
+          id,
+          `${visit.created ? "Site visit scheduled" : "Site visit rescheduled"} for ${formatDateTime(visitAt)}`,
+          JSON.stringify({ visit_id: visit.id, scheduled_at: visitAt }),
+        ],
+      );
+      await onVisitScheduled({ accountId: account.id, visitId: visit.id, demo: account.is_demo });
+    }
+  }
+
   if (body.note) {
     await sql(
       `insert into lead_activities (account_id, lead_id, activity_type, body)
@@ -114,5 +155,9 @@ export async function PATCH(
 
   revalidatePath("/portal/leads");
   revalidatePath(`/portal/leads/${id}`);
+  if (visitAt) {
+    revalidatePath("/portal/visits");
+    revalidatePath("/portal");
+  }
   return NextResponse.json({ lead });
 }

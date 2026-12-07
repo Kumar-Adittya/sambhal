@@ -18,6 +18,13 @@ async function submitLead(body: Record<string, unknown>) {
   return data;
 }
 
+/** datetime-local has no zone; send the instant in the visitor's own time zone. */
+function localTimeToIso(value: FormDataEntryValue | null) {
+  if (!value) return null;
+  const d = new Date(String(value));
+  return Number.isNaN(d.getTime()) ? String(value) : d.toISOString();
+}
+
 function ConsentField({
   checked,
   onChange,
@@ -80,7 +87,9 @@ export function EnquiryForm({
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+    // Keep the form: React clears e.currentTarget once the handler awaits.
+    const form = e.currentTarget;
+    const fd = new FormData(form);
     if (fd.get("website")) return; // honeypot
     setState("submitting");
     setError(null);
@@ -100,9 +109,10 @@ export function EnquiryForm({
         consent,
       });
       setState("success");
-      e.currentTarget.reset();
+      form.reset();
       setConsent(false);
-      onDone?.();
+      // Let the visitor see the confirmation before the dialog closes.
+      if (onDone) setTimeout(onDone, 1800);
     } catch (err) {
       setState("error");
       setError(err instanceof Error ? err.message : "Failed");
@@ -187,7 +197,9 @@ export function CallbackForm({
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+    // Keep the form: React clears e.currentTarget once the handler awaits.
+    const form = e.currentTarget;
+    const fd = new FormData(form);
     if (fd.get("website")) return;
     setState("submitting");
     setError(null);
@@ -199,16 +211,17 @@ export function CallbackForm({
         name: fd.get("name"),
         mobile: fd.get("mobile"),
         message: fd.get("query") || "Callback requested",
-        preferred_at: fd.get("preferred_at") || null,
+        preferred_at: localTimeToIso(fd.get("preferred_at")),
         source: "callback",
         intent: "buy",
         consent,
         flags: { callback: true },
       });
       setState("success");
-      e.currentTarget.reset();
+      form.reset();
       setConsent(false);
-      onDone?.();
+      // Let the visitor see the confirmation before the dialog closes.
+      if (onDone) setTimeout(onDone, 1800);
     } catch (err) {
       setState("error");
       setError(err instanceof Error ? err.message : "Failed");
@@ -265,7 +278,9 @@ export function SiteVisitForm({
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+    // Keep the form: React clears e.currentTarget once the handler awaits.
+    const form = e.currentTarget;
+    const fd = new FormData(form);
     if (fd.get("website")) return;
     setState("submitting");
     setError(null);
@@ -277,7 +292,7 @@ export function SiteVisitForm({
         name: fd.get("name"),
         mobile: fd.get("mobile"),
         message: fd.get("notes") || "Site visit requested",
-        preferred_at: fd.get("preferred_at") || null,
+        preferred_at: localTimeToIso(fd.get("preferred_at")),
         visitors_count: fd.get("visitors_count") ? Number(fd.get("visitors_count")) : 1,
         source: "site_visit",
         intent: "buy",
@@ -285,9 +300,10 @@ export function SiteVisitForm({
         flags: { siteVisit: true },
       });
       setState("success");
-      e.currentTarget.reset();
+      form.reset();
       setConsent(false);
-      onDone?.();
+      // Let the visitor see the confirmation before the dialog closes.
+      if (onDone) setTimeout(onDone, 1800);
     } catch (err) {
       setState("error");
       setError(err instanceof Error ? err.message : "Failed");

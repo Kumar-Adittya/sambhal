@@ -683,5 +683,6 @@ export async function listCampaignSendableWaTemplates(accountId: string, limit =
       });
       return plan.ok && plan.kind !== "unsupported";
     })
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- drop components from the result
     .map(({ components: _components, ...rest }) => rest);
 }

@@ -100,6 +100,13 @@ function greeting() {
   return "Good evening";
 }
 
+/** Midnight today in dealer time (IST, no DST) as a UTC instant. */
+function startOfDealerDay() {
+  const ist = new Date(Date.now() + 330 * 60000);
+  ist.setUTCHours(0, 0, 0, 0);
+  return new Date(ist.getTime() - 330 * 60000);
+}
+
 export default async function DashboardPage({
   searchParams,
 }: {
@@ -130,7 +137,13 @@ export default async function DashboardPage({
     .filter((l) => !["lost", "converted"].includes(l.status))
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
     .slice(0, 6);
-  const upcoming = visits.filter((v) => v.status === "scheduled").slice(0, 4);
+  // Upcoming = still-scheduled visits from the start of today (IST) onwards, soonest first.
+  // Older "scheduled" rows are overdue and live on the Site visits page, so they no
+  // longer push this week's bookings out of the four slots.
+  const startOfToday = startOfDealerDay();
+  const upcoming = visits
+    .filter((v) => v.status === "scheduled" && new Date(v.scheduled_at) >= startOfToday)
+    .slice(0, 4);
   const pipelineValue = leads
     .filter((l) => !["lost", "converted"].includes(l.status))
     .reduce((s, l) => s + Number(l.budget_max || 0), 0);
@@ -353,7 +366,7 @@ export default async function DashboardPage({
           </CardHeader>
           <CardContent>
             {upcoming.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">No scheduled visits.</p>
+              <p className="py-8 text-center text-sm text-muted-foreground">No upcoming visits.</p>
             ) : (
               <ul className="divide-y divide-border">
                 {upcoming.map((v) => (

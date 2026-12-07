@@ -2,7 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getAccountAgents, getLead, getLeadActivities } from "@/lib/queries";
+import {
+  getAccountAgents,
+  getLead,
+  getLeadActivities,
+  getLeadOpenVisit,
+  getListings,
+} from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
 import { LEAD_STATUS_LABEL, LEAD_STATUS_TONE } from "@/lib/ui-format";
 import { formatDateTime, formatInr, isFictionalPhone, whatsappLink } from "@/lib/utils";
@@ -18,9 +24,11 @@ export default async function LeadDetailPage({
   const { account } = await getDealerContext();
   const lead = await getLead(account.id, id);
   if (!lead) notFound();
-  const [activities, agents] = await Promise.all([
+  const [activities, agents, listings, nextVisit] = await Promise.all([
     getLeadActivities(account.id, id),
     getAccountAgents(account.id),
+    getListings(account.id, { limit: 200 }),
+    getLeadOpenVisit(account.id, id),
   ]);
 
   return (
@@ -137,6 +145,13 @@ export default async function LeadDetailPage({
               assignedToUserId={lead.assigned_to_user_id}
               followUpAt={lead.follow_up_at}
               agents={agents}
+              listings={listings.map((l) => ({
+                id: l.id,
+                title: l.title,
+                property_code: l.property_code,
+              }))}
+              listingId={nextVisit?.listing_id ?? lead.listing_id}
+              nextVisitAt={nextVisit ? new Date(nextVisit.scheduled_at).toISOString() : null}
             />
           </CardContent>
         </Card>
