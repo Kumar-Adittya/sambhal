@@ -58,7 +58,8 @@
     "test:voice": "env -u DATABASE_URL VOICE_PROVIDER_MODE=mock VOICE_CERTIFICATION_DRY_RUN=true tsx --test --test-concurrency=1 src/lib/voice/__tests__/voice.test.ts src/lib/voice/__tests__/voice.integration.test.ts",
     "test:voice:cert": "env -u DATABASE_URL VOICE_PROVIDER_MODE=mock VOICE_CERTIFICATION_DRY_RUN=true VOICE_DND_ENFORCEMENT=local tsx --test --test-concurrency=1 src/lib/voice/__tests__/voice.certification.test.ts src/lib/voice/__tests__/exotel.sandbox.test.ts src/lib/voice/__tests__/phase2.staging.test.ts",
     "verify:communications-staging": "tsx scripts/verify-communications-staging.ts",
-    "verify:voice-phase2": "tsx scripts/verify-voice-phase2-staging.ts"
+    "verify:voice-phase2": "tsx scripts/verify-voice-phase2-staging.ts",
+    "test:leads": "env -u DATABASE_URL tsx --test --test-concurrency=1 src/lib/leads/__tests__/*.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

@@ -114,6 +114,10 @@ export interface Lead {
   source_channel?: string | null;
   source_detail?: string | null;
   duplicate_of?: string | null;
+  lost_at?: string | null;
+  archived_at?: string | null;
+  archive_reason?: string | null;
+  merged_into_id?: string | null;
   external_lead_id?: string | null;
   portal_listing_id?: string | null;
   assigned_to_user_id?: string | null;

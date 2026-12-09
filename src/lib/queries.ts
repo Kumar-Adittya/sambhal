@@ -1,4 +1,5 @@
 import { ensureSeeded, sql, sqlOne } from "./db";
+import { CLOSED_STATUSES, LOST_STATUSES } from "./crm/lead-statuses";
 import type {
   Brochure,
   DashboardKpis,
@@ -108,7 +109,7 @@ export async function getLeads(
 ) {
   await ensureSeeded();
   const params: unknown[] = [accountId];
-  let where = "l.account_id = $1";
+  let where = "l.account_id = $1 and l.archived_at is null";
   if (opts?.status) {
     params.push(opts.status);
     where += ` and l.status = $${params.length}`;
@@ -140,7 +141,7 @@ export async function getLeads(
   );
 }
 
-/** Counts behind the Leads page header and stage tabs, computed in one query. */
+/** Counts behind the Leads page header and stage tabs, computed in one query. Archived leads are left out. */
 export async function getLeadSummary(accountId: string) {
   await ensureSeeded();
   const row = await sqlOne<{
@@ -151,20 +152,22 @@ export async function getLeadSummary(accountId: string) {
     site_visit: number;
     interested: number;
     converted: number;
+    archived: number;
     pipeline_value: string | number | null;
     sources: string[] | null;
   }>(
-    `select count(*)::int as total,
-            count(*) filter (where status not in ('converted','lost'))::int as open,
-            count(*) filter (where status = 'new')::int as fresh,
-            count(*) filter (where status = 'follow_up_required')::int as follow_up,
-            count(*) filter (where status = 'site_visit_scheduled')::int as site_visit,
-            count(*) filter (where status = 'interested')::int as interested,
-            count(*) filter (where status = 'converted')::int as converted,
-            coalesce(sum(budget_max) filter (where status not in ('converted','lost')), 0) as pipeline_value,
+    `select count(*) filter (where archived_at is null)::int as total,
+            count(*) filter (where archived_at is null and not (status = any($2::text[])))::int as open,
+            count(*) filter (where archived_at is null and status = 'new')::int as fresh,
+            count(*) filter (where archived_at is null and status = 'follow_up_required')::int as follow_up,
+            count(*) filter (where archived_at is null and status = 'site_visit_scheduled')::int as site_visit,
+            count(*) filter (where archived_at is null and status = 'interested')::int as interested,
+            count(*) filter (where archived_at is null and status = 'converted')::int as converted,
+            count(*) filter (where archived_at is not null)::int as archived,
+            coalesce(sum(budget_max) filter (where archived_at is null and not (status = any($2::text[]))), 0) as pipeline_value,
             array_remove(array_agg(distinct nullif(source, '')), null) as sources
      from leads where account_id = $1`,
-    [accountId],
+    [accountId, [...CLOSED_STATUSES]],
   );
   return {
     total: row?.total ?? 0,
@@ -174,23 +177,25 @@ export async function getLeadSummary(accountId: string) {
     siteVisit: row?.site_visit ?? 0,
     interested: row?.interested ?? 0,
     converted: row?.converted ?? 0,
+    archived: row?.archived ?? 0,
     pipelineValue: Number(row?.pipeline_value || 0),
     sources: row?.sources ?? [],
   };
 }
 
-/**
- * One page of the Leads list, filtered and paged in the database. Search matches
- * name, mobile, location, email and portal lead id (same fields as before);
- * open leads come first, then newest first.
- */
-export async function searchLeads(
-  accountId: string,
-  opts: { status?: string; source?: string; q?: string; page: number; pageSize: number },
-) {
-  await ensureSeeded();
+export type LeadListFilters = {
+  status?: string;
+  source?: string;
+  q?: string;
+  /** Agent id, or "unassigned". */
+  agent?: string;
+  archived?: boolean;
+};
+
+/** WHERE clause shared by the Leads list and the By agent numbers, so both always agree. */
+export function buildLeadFilter(accountId: string, opts: LeadListFilters) {
   const params: unknown[] = [accountId];
-  let where = "l.account_id = $1";
+  let where = `l.account_id = $1 and l.archived_at is ${opts.archived ? "not null" : "null"}`;
   if (opts.status) {
     params.push(opts.status);
     where += ` and l.status = $${params.length}`;
@@ -198,6 +203,12 @@ export async function searchLeads(
   if (opts.source) {
     params.push(opts.source);
     where += ` and l.source = $${params.length}`;
+  }
+  if (opts.agent === "unassigned") {
+    where += ` and l.assigned_to_user_id is null`;
+  } else if (opts.agent) {
+    params.push(opts.agent);
+    where += ` and l.assigned_to_user_id::text = $${params.length}`;
   }
   const q = opts.q?.trim();
   if (q) {
@@ -209,6 +220,70 @@ export async function searchLeads(
       or coalesce(l.preferred_location,'') ilike ${p} or coalesce(l.email,'') ilike ${p}
       or coalesce(l.external_lead_id,'') ilike ${p})`;
   }
+  return { where, params };
+}
+
+export type AgentMetric = {
+  user_id: string | null;
+  name: string | null;
+  assigned: number;
+  active: number;
+  converted: number;
+  lost: number;
+  overdue_follow_ups: number;
+  /** converted ÷ assigned, %; null when no leads. */
+  conversion_rate: number | null;
+};
+
+/**
+ * Per-agent workload and results for the Leads page, using the same filters as
+ * the list below it. Definitions:
+ *  assigned  = leads owned by the agent (not archived)
+ *  active    = assigned and not Converted / Lost / Not Interested / Opted out
+ *  converted = status Converted
+ *  lost      = status Lost or Not Interested
+ *  overdue   = active with a follow-up time already passed
+ */
+export async function getAgentMetrics(
+  accountId: string,
+  opts: Omit<LeadListFilters, "agent" | "archived"> = {},
+): Promise<AgentMetric[]> {
+  await ensureSeeded();
+  const { where, params } = buildLeadFilter(accountId, opts);
+  const closedRef = `$${params.length + 1}`;
+  const lostRef = `$${params.length + 2}`;
+  const rows = await sql<Omit<AgentMetric, "conversion_rate">>(
+    `select l.assigned_to_user_id as user_id, u.name,
+            count(*)::int as assigned,
+            count(*) filter (where not (l.status = any(${closedRef}::text[])))::int as active,
+            count(*) filter (where l.status = 'converted')::int as converted,
+            count(*) filter (where l.status = any(${lostRef}::text[]))::int as lost,
+            count(*) filter (where not (l.status = any(${closedRef}::text[]))
+                               and l.follow_up_at is not null and l.follow_up_at < now())::int as overdue_follow_ups
+     from leads l
+     left join portal_users u on u.id = l.assigned_to_user_id
+     where ${where}
+     group by l.assigned_to_user_id, u.name
+     order by (l.assigned_to_user_id is null) asc, count(*) desc, u.name asc`,
+    [...params, [...CLOSED_STATUSES], [...LOST_STATUSES]],
+  );
+  return rows.map((r) => ({
+    ...r,
+    conversion_rate: r.assigned ? Math.round((r.converted / r.assigned) * 1000) / 10 : null,
+  }));
+}
+
+/**
+ * One page of the Leads list, filtered and paged in the database. Search matches
+ * name, mobile, location, email and portal lead id (same fields as before);
+ * open leads come first, then newest first.
+ */
+export async function searchLeads(
+  accountId: string,
+  opts: LeadListFilters & { page: number; pageSize: number },
+) {
+  await ensureSeeded();
+  const { where, params } = buildLeadFilter(accountId, opts);
   const countRow = await sqlOne<{ c: number }>(
     `select count(*)::int as c from leads l where ${where}`,
     params,
@@ -223,7 +298,7 @@ export async function searchLeads(
      from leads l
      left join portal_users u on u.id = l.assigned_to_user_id
      where ${where}
-     order by (l.status in ('converted','lost')) asc, l.created_at desc
+     order by ${opts.archived ? "l.archived_at desc" : "(l.status in ('converted','lost','not_interested')) asc, l.created_at desc"}
      limit $${params.length + 1} offset $${params.length + 2}`,
     [...params, pageSize, start],
   );

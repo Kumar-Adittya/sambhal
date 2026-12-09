@@ -161,3 +161,28 @@ export async function PATCH(
   }
   return NextResponse.json({ lead });
 }
+
+/**
+ * Permanently delete an archived lead. Body: { confirm_name } must equal the lead's name.
+ * Notes/activity go with it; visits, quotations, chats and consent records stay, unlinked.
+ */
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  await ensureSeeded();
+  const _apiCtx = await getApiDealerContext();
+  if (!_apiCtx.ok) return _apiCtx.response;
+  const { id } = await params;
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  const { deleteArchivedLead } = await import("@/lib/leads/manage");
+  const result = await deleteArchivedLead({
+    accountId: _apiCtx.account.id,
+    leadId: id,
+    confirmName: String(body.confirm_name || ""),
+    actor: { id: _apiCtx.user.id, name: _apiCtx.user.name },
+  });
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+  revalidatePath("/portal/leads");
+  return NextResponse.json({ ok: true, impact: result.impact });
+}
