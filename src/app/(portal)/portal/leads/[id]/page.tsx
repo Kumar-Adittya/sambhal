@@ -19,6 +19,7 @@ import { DeleteForeverButton, ReactivateButton } from "@/components/leads/archiv
 import { ARCHIVE_AFTER_DAYS } from "@/lib/crm/lead-statuses";
 import { AlertTriangle, Archive, CheckCircle2 } from "lucide-react";
 import { PropertyMatches } from "./property-matches";
+import { EditLeadButton } from "@/components/leads/edit-lead-dialog";
 
 export default async function LeadDetailPage({
   params,
@@ -68,6 +69,11 @@ export default async function LeadDetailPage({
       {sp.added ? (
         <p className="flex items-center gap-2 rounded-lg border border-border bg-success-soft px-4 py-3 text-sm text-success" role="status">
           <CheckCircle2 className="h-4 w-4" aria-hidden /> Lead added.
+        </p>
+      ) : null}
+      {sp.edited ? (
+        <p className="flex items-center gap-2 rounded-lg border border-border bg-success-soft px-4 py-3 text-sm text-success" role="status">
+          <CheckCircle2 className="h-4 w-4" aria-hidden /> Details saved. The changes are listed in the activity timeline.
         </p>
       ) : null}
       {sp.merged ? (
@@ -123,8 +129,31 @@ export default async function LeadDetailPage({
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader>
+          <CardHeader className="flex-row items-center justify-between gap-3">
             <CardTitle>Lead details</CardTitle>
+            {!lead.merged_into_id ? (
+              <EditLeadButton
+                lead={{
+                  id: lead.id,
+                  name: lead.name,
+                  mobile: lead.mobile,
+                  whatsapp_number: lead.whatsapp_number,
+                  email: lead.email,
+                  interested_type: lead.interested_type,
+                  preferred_location: lead.preferred_location,
+                  budget_min: lead.budget_min,
+                  budget_max: lead.budget_max,
+                  intent: lead.intent,
+                  source: lead.source,
+                  external_lead_id: lead.external_lead_id ?? null,
+                  message: lead.message,
+                  consent: Boolean(lead.consent),
+                  listing_id: lead.listing_id,
+                  listing_title: lead.listing_title ?? null,
+                  property_code: lead.property_code ?? null,
+                }}
+              />
+            ) : null}
           </CardHeader>
           <CardContent className="grid gap-3 text-sm md:grid-cols-2">
             <div>
@@ -146,6 +175,10 @@ export default async function LeadDetailPage({
             <div>
               <p className="text-muted-foreground">Intent</p>
               <p className="font-medium capitalize">{lead.intent || "—"}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">Property type</p>
+              <p className="font-medium">{lead.interested_type || "—"}</p>
             </div>
             <div>
               <p className="text-muted-foreground">Preferred location</p>
@@ -252,7 +285,7 @@ export default async function LeadDetailPage({
             activities.map((a) => (
               <div key={a.id} className="border-l-2 border-primary pl-3">
                 <p className="text-sm font-medium capitalize">{a.activity_type.replaceAll("_", " ")}</p>
-                <p className="text-sm text-muted-foreground">{a.body}</p>
+                <p className="whitespace-pre-line text-sm text-muted-foreground">{a.body}</p>
                 <p className="text-xs text-muted-foreground">{formatDateTime(a.created_at)}</p>
               </div>
             ))
