@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { Info } from "lucide-react";
+import { BarChart3, Info } from "lucide-react";
+import { FilterChip, FilterChipGroup } from "@/components/portal/filter-chips";
+import { EmptyState } from "@/components/portal/page-states";
 import { Card } from "@/components/ui/card";
 import { buildQuery } from "@/lib/list-query";
 import type { LeadBreakdown, LeadBreakdownRow } from "@/lib/leads/insights";
@@ -97,33 +99,22 @@ export function LeadInsights({
 
   return (
     <div className="space-y-4">
-      <nav aria-label="Group leads by" className="flex flex-wrap gap-2">
-        {(Object.keys(BREAKDOWN_LABEL) as LeadBreakdown[]).map((key) => {
-          const active = key === by;
-          return (
-            <Link
-              key={key}
-              href={`/portal/leads?tab=insights&by=${key}`}
-              aria-current={active ? "page" : undefined}
-              scroll={false}
-              className={cn(
-                "inline-flex h-9 items-center rounded-md border px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                active
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card text-foreground hover:bg-accent",
-              )}
-            >
-              {BREAKDOWN_LABEL[key]}
-            </Link>
-          );
-        })}
-      </nav>
+      <FilterChipGroup label="Group leads by">
+        {(Object.keys(BREAKDOWN_LABEL) as LeadBreakdown[]).map((key) => (
+          <FilterChip key={key} href={`/portal/leads?tab=insights&by=${key}`} active={key === by} scroll={false}>
+            {BREAKDOWN_LABEL[key]}
+          </FilterChip>
+        ))}
+      </FilterChipGroup>
 
       <Card className="overflow-hidden">
         {rows.length === 0 ? (
-          <p className="px-5 py-10 text-center text-sm text-muted-foreground">
-            No current leads yet. Numbers show up here once leads come in.
-          </p>
+          <EmptyState
+            size="section"
+            icon={BarChart3}
+            title="No current leads yet"
+            description="Numbers show up here once leads come in."
+          />
         ) : (
           <div className="table-wrap">
             <table className="data-table">

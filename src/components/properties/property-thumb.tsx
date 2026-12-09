@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Building2, Home, Store } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +20,13 @@ export function PropertyThumb({
   className?: string;
 }) {
   const [failed, setFailed] = useState(false);
+  const imgRef = useRef<HTMLImageElement>(null);
+  // A photo that failed before hydration never fires onError, so check once on mount
+  // and show the fallback tile instead of a broken-image icon.
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth === 0) setFailed(true);
+  }, [src]);
   const Icon = category === "commercial" ? Store : category === "industrial" ? Building2 : Home;
   const showImage = Boolean(src) && !failed;
 
@@ -33,6 +40,7 @@ export function PropertyThumb({
       {showImage ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
+          ref={imgRef}
           src={src as string}
           alt={alt}
           loading="lazy"

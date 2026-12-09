@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { buttonVariants } from "@/components/ui/button";
 import type { SettingsSectionKey } from "@/components/portal/nav-config";
 import { SETTINGS_CATEGORIES, settingsHref } from "@/components/settings/settings-catalog";
 
@@ -12,7 +13,10 @@ export function SettingsShortcut({
   section,
   label,
   className,
+  iconOnlyOnMobile = false,
 }: {
+  /** Show just the gear icon on phones so crowded page headers fit on one line. */
+  iconOnlyOnMobile?: boolean;
   section: SettingsSectionKey;
   /** Defaults to "<Category> settings". */
   label?: string;
@@ -25,12 +29,14 @@ export function SettingsShortcut({
       href={settingsHref(section)}
       prefetch={false}
       className={cn(
-        "inline-flex h-8 shrink-0 items-center gap-2 rounded-md border border-border bg-card px-3 text-[13px] font-medium text-foreground shadow-xs outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+        // Same size and style as the other secondary (outline) actions in page headers.
+        buttonVariants({ variant: "outline" }),
+        "shrink-0 px-3 [&_svg]:text-muted-foreground",
         className,
       )}
     >
-      <Settings aria-hidden className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} />
-      {text}
+      <Settings aria-hidden strokeWidth={1.75} />
+      <span className={cn(iconOnlyOnMobile && "max-sm:sr-only")}>{text}</span>
     </Link>
   );
 }
