@@ -19,12 +19,15 @@ import { ActivityChart, type ActivityPoint } from "@/components/portal/dashboard
 import { InventoryCard } from "@/components/portal/dashboard/inventory-card";
 import { RangePicker } from "@/components/portal/dashboard/range-picker";
 import { SmartBriefMascot } from "@/components/portal/dashboard/smart-brief-mascot";
+import { PersonCell } from "@/components/portal/lead-cells";
+import { PageHeader } from "@/components/portal/page-header";
+import { EmptyState } from "@/components/portal/page-states";
 import { getDealerContext } from "@/lib/session";
 import { getCallbacks, getDashboardKpis, getLeads, getListings, getVisits } from "@/lib/queries";
 import { getDashboardActivity } from "@/lib/dashboard-queries";
 import { ensureSeeded } from "@/lib/db";
 import { cn } from "@/lib/utils";
-import { LEAD_STATUS_LABEL, LEAD_STATUS_TONE, initials, inrCompact, plural, relativeTime } from "@/lib/ui-format";
+import { LEAD_STATUS_LABEL, LEAD_STATUS_TONE, inrCompact, plural, relativeTime } from "@/lib/ui-format";
 
 const RANGES = [
   { key: "today", label: "7 days", days: 7 },
@@ -231,18 +234,12 @@ export default async function DashboardPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold leading-8 tracking-tight">
-            {greeting()}, {firstName}
-          </h1>
-          <p className="mt-1 text-muted-foreground">
-            {plural(periodLeads, "new enquiry", "new enquiries")} {rangeText} for{" "}
-            {profile?.business_name || account.slug}
-            {followUpRequired > 0 ? `, ${followUpRequired} waiting for a follow-up` : ""}.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
+      <PageHeader
+        title={`${greeting()}, ${firstName}`}
+        description={`${plural(periodLeads, "new enquiry", "new enquiries")} ${rangeText} for ${
+          profile?.business_name || account.slug
+        }${followUpRequired > 0 ? `, ${followUpRequired} waiting for a follow-up` : ""}.`}
+        actions={
           <RangePicker
             presets={RANGES.map((r) => ({ key: r.key, label: r.label }))}
             active={range.key}
@@ -250,11 +247,8 @@ export default async function DashboardPage({
             to={range.to}
             today={today}
           />
-          <Button asChild>
-            <Link href="/portal/leads">Open leads</Link>
-          </Button>
-        </div>
-      </div>
+        }
+      />
 
       {followUpLeads.length > 0 || newUncontacted.length > 0 || callbacks.length > 0 ? (
         <section
@@ -425,7 +419,7 @@ Open Smart follow-ups
             </Link>
           </CardHeader>
           {upcoming.length === 0 ? (
-            <EmptyState icon={CalendarDays} title="No upcoming visits" text="Visits you book for customers will show up here." />
+            <EmptyState size="section" className="flex-1 justify-center border-t border-border" icon={CalendarDays} title="No upcoming visits" description="Visits you book for customers will show up here." headingLevel={4} />
           ) : (
             <ul className="divide-y divide-border border-t border-border">
               {upcoming.map((v) => {
@@ -476,7 +470,7 @@ Open Smart follow-ups
             </Link>
           </CardHeader>
           {callbacks.length === 0 ? (
-            <EmptyState icon={PhoneCall} title="No pending callbacks" text="Call-back requests from your website and WhatsApp land here." />
+            <EmptyState size="section" className="flex-1 justify-center border-t border-border" icon={PhoneCall} title="No pending callbacks" description="Call-back requests from your website and WhatsApp land here." headingLevel={4} />
           ) : (
             <ul className="divide-y divide-border border-t border-border">
               {callbacks.slice(0, 4).map((c) => {
@@ -535,7 +529,7 @@ Open Smart follow-ups
           </Link>
         </CardHeader>
         {topLeads.length === 0 ? (
-          <EmptyState icon={UserPlus} title="No open enquiries" text="New enquiries from your website, WhatsApp and portals will appear here." />
+          <EmptyState size="section" className="border-t border-border" icon={UserPlus} title="No open enquiries" description="New enquiries from your website, WhatsApp and portals will appear here." headingLevel={4} />
         ) : (
           <div className="table-wrap border-t border-border">
             <table className="data-table">
@@ -551,20 +545,7 @@ Open Smart follow-ups
                 {topLeads.map((l) => (
                   <tr key={l.id} className="relative cursor-pointer">
                     <td className="!h-14 !pl-5">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-semibold text-brand-soft-foreground">
-                          {initials(l.name)}
-                        </span>
-                        <span className="min-w-0">
-                          <Link
-                            href={`/portal/leads/${l.id}`}
-                            className="block truncate text-sm font-medium text-foreground after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
-                          >
-                            {l.name}
-                          </Link>
-                          <span className="tabular block text-xs text-muted-foreground">{l.mobile}</span>
-                        </span>
-                      </div>
+                      <PersonCell name={l.name} meta={l.mobile} href={`/portal/leads/${l.id}`} stretch />
                     </td>
                     <td className="hidden md:table-cell">
                       <span className="block text-sm">{l.interested_type ? capitalize(l.interested_type) : "Any property"}</span>
@@ -593,26 +574,6 @@ Open Smart follow-ups
           </div>
         )}
       </Card>
-    </div>
-  );
-}
-
-function EmptyState({
-  icon: Icon,
-  title,
-  text,
-}: {
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number; "aria-hidden"?: boolean }>;
-  title: string;
-  text: string;
-}) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center border-t border-border px-5 py-8 text-center">
-      <span className="grid h-9 w-9 place-items-center rounded-md bg-muted text-muted-foreground">
-        <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden />
-      </span>
-      <p className="mt-3 text-sm font-medium">{title}</p>
-      <p className="mt-1 max-w-xs text-[13px] text-muted-foreground">{text}</p>
     </div>
   );
 }

@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Archive, Building2, ChevronRight } from "lucide-react";
+import { Archive, Building2, ChevronRight, SearchX, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { ListPagination } from "@/components/portal/list-toolbar";
 import { PersonCell } from "@/components/portal/lead-cells";
+import { FilterChip, FilterChipGroup } from "@/components/portal/filter-chips";
+import { PageHeader, PageTabs } from "@/components/portal/page-header";
+import { EmptyState } from "@/components/portal/page-states";
 import { ensurePortalDemoLeads } from "@/lib/integrations/portals/demo-leads";
 import { ensureAssignmentRule } from "@/lib/integrations/portals/lead-assignment";
 import { PORTAL_CODES } from "@/lib/integrations/portals/types";
@@ -170,43 +173,26 @@ export default async function LeadsPage({
 
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
-          <nav aria-label="Lead stages" className="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto px-1 py-0.5">
-            {views.map((v) => {
-              const active = isActiveView(v.patch);
-              return (
-                <Link
-                  key={v.label}
-                  href={`/portal/leads${buildQuery(sp, { ...v.patch, view: null, page: null })}`}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    active
-                      ? "bg-brand-soft font-medium text-brand-soft-foreground"
-                      : "text-muted-foreground hover:bg-accent hover:text-foreground",
-                  )}
-                >
-                  {v.label}
-                  <span className={cn("tabular text-xs", active ? "text-brand-soft-foreground" : "text-muted-foreground")}>
-                    {v.count}
-                  </span>
-                </Link>
-              );
-            })}
-          </nav>
-          <Link
+          <FilterChipGroup label="Lead stages" className="flex-1">
+            {views.map((v) => (
+              <FilterChip
+                key={v.label}
+                href={`/portal/leads${buildQuery(sp, { ...v.patch, view: null, page: null })}`}
+                active={isActiveView(v.patch)}
+                count={v.count}
+              >
+                {v.label}
+              </FilterChip>
+            ))}
+          </FilterChipGroup>
+          <FilterChip
             href={`/portal/leads${buildQuery(sp, { view: archivedView ? null : "archived", status: null, agent: null, listing: null, show: null, page: null })}`}
-            aria-current={archivedView ? "page" : undefined}
-            className={cn(
-              "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              archivedView
-                ? "bg-brand-soft font-medium text-brand-soft-foreground"
-                : "text-muted-foreground hover:bg-accent hover:text-foreground",
-            )}
+            active={archivedView}
+            count={summary.archived}
+            icon={<Archive className="h-3.5 w-3.5" aria-hidden />}
           >
-            <Archive className="h-3.5 w-3.5" aria-hidden />
             Archived
-            <span className="tabular text-xs">{summary.archived}</span>
-          </Link>
+          </FilterChip>
         </div>
 
         <LeadsToolbar
@@ -227,16 +213,17 @@ export default async function LeadsPage({
       ) : null}
 
       {!archivedView && summary.total === 0 && summary.archived === 0 ? (
-        <Card className="flex flex-col items-center gap-3 px-6 py-12 text-center">
-          <p className="text-lg font-semibold">No leads yet</p>
-          <p className="max-w-md text-sm text-muted-foreground">
-            Add your first lead by hand, or import a list from Excel / Google Sheets as a CSV file.
-          </p>
-          <div className="flex flex-wrap justify-center gap-2">
-            <ImportLeadsButton />
-            <AddLeadButton agents={agents.map((a) => ({ id: a.id, name: a.name }))} />
-          </div>
-        </Card>
+        <EmptyState
+          icon={Users}
+          title="No leads yet"
+          description="Add your first lead by hand, or import a list from Excel / Google Sheets as a CSV file."
+          actions={
+            <>
+              <ImportLeadsButton />
+              <AddLeadButton agents={agents.map((a) => ({ id: a.id, name: a.name }))} />
+            </>
+          }
+        />
       ) : archivedView ? (
         <Card className="overflow-hidden">
           <div className="table-wrap">
@@ -289,9 +276,12 @@ export default async function LeadsPage({
             </table>
           </div>
           {pageData.total === 0 ? (
-            <p className="px-5 py-10 text-center text-sm text-muted-foreground">
-              Nothing archived yet.
-            </p>
+            <EmptyState
+              size="section"
+              icon={Archive}
+              title="Nothing archived yet"
+              description="Leads you merge, and leads left in Lost for a long time, will show up here."
+            />
           ) : (
             <ListPagination
               inset
@@ -395,23 +385,37 @@ export default async function LeadsPage({
             </tbody>
           </table>
         </div>
-        <ListPagination
-          inset
-          pathname="/portal/leads"
-          searchParams={sp}
-          page={pageData.page}
-          totalPages={pageData.totalPages}
-          total={pageData.total}
-          from={pageData.from}
-          to={pageData.to}
-        />
+        {pageData.total === 0 ? (
+          <EmptyState
+            size="section"
+            icon={SearchX}
+            title="No leads match"
+            description="Try another name or number, or clear the filters to see every lead."
+            actions={
+              <Link href="/portal/leads" className="text-sm font-medium text-primary hover:underline">
+                Clear filters
+              </Link>
+            }
+          />
+        ) : (
+          <ListPagination
+            inset
+            pathname="/portal/leads"
+            searchParams={sp}
+            page={pageData.page}
+            totalPages={pageData.totalPages}
+            total={pageData.total}
+            from={pageData.from}
+            to={pageData.to}
+          />
+        )}
       </Card>
       )}
     </div>
   );
 }
 
-/** Shared page header: compact title, count line, tabs, and per-tab actions. */
+/** Leads page header: title, count line, per-tab actions, and the Leads | Insights tabs. */
 function LeadsHeader({
   subtitle,
   tab,
@@ -421,44 +425,25 @@ function LeadsHeader({
   tab: "leads" | "insights";
   actions?: ReactNode;
 }) {
-  const tabs = [
-    { key: "leads", label: "Leads", href: "/portal/leads" },
-    { key: "insights", label: "Insights", href: "/portal/leads?tab=insights" },
-  ] as const;
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold leading-8 tracking-tight">
-            {tab === "insights" ? "Lead insights" : "Leads"}
-          </h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <SettingsShortcut section="crm" label="CRM settings" />
+    <PageHeader
+      title={tab === "insights" ? "Lead insights" : "Leads"}
+      description={subtitle}
+      actions={
+        <>
+          <SettingsShortcut section="crm" label="CRM settings" iconOnlyOnMobile />
           {actions}
-        </div>
-      </div>
-      <nav aria-label="Leads sections" className="flex gap-1 border-b border-border">
-        {tabs.map((t) => {
-          const active = t.key === tab;
-          return (
-            <Link
-              key={t.key}
-              href={t.href}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "-mb-px inline-flex h-10 items-center border-b-2 px-3 text-sm transition-colors focus-visible:rounded-t-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                active
-                  ? "border-primary font-medium text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {t.label}
-            </Link>
-          );
-        })}
-      </nav>
-    </div>
+        </>
+      }
+    >
+      <PageTabs
+        label="Leads sections"
+        active={tab}
+        tabs={[
+          { key: "leads", label: "Leads", href: "/portal/leads" },
+          { key: "insights", label: "Insights", href: "/portal/leads?tab=insights" },
+        ]}
+      />
+    </PageHeader>
   );
 }
