@@ -138,7 +138,7 @@ export async function previewAudience(
        select ${eligibleSql("$2")} as eligible
        from leads l
        left join listings li on li.id = l.listing_id and li.account_id = l.account_id
-       where l.account_id = $1 and (${ruleSql})
+       where l.account_id = $1 and l.archived_at is null and (${ruleSql})
      ) audience`,
     params,
   );
@@ -146,7 +146,7 @@ export async function previewAudience(
     `select l.id, l.name
      from leads l
      left join listings li on li.id = l.listing_id and li.account_id = l.account_id
-     where l.account_id = $1 and (${ruleSql}) and ${eligibleSql("$2")}
+     where l.account_id = $1 and l.archived_at is null and (${ruleSql}) and ${eligibleSql("$2")}
      order by l.created_at desc
      limit 5`,
     params,
@@ -181,7 +181,7 @@ export async function listAudienceContacts(
     `select l.id, l.name, l.mobile, l.whatsapp_number, l.email
      from leads l
      left join listings li on li.id = l.listing_id and li.account_id = l.account_id
-     where l.account_id = $1 and (${ruleSql}) and ${eligibleSql("$2")}
+     where l.account_id = $1 and l.archived_at is null and (${ruleSql}) and ${eligibleSql("$2")}
      order by l.created_at desc
      limit ${limitRef}`,
     params,

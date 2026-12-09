@@ -13,7 +13,14 @@ import {
   parsePage,
   spGet,
 } from "@/lib/list-query";
-import { getLeadSummary, searchLeads } from "@/lib/queries";
+import { getAccountAgents, getAgentMetrics, getLeadSummary, searchLeads } from "@/lib/queries";
+import { archiveStaleLostLeads } from "@/lib/leads/manage";
+import { AddLeadButton } from "@/components/leads/add-lead-dialog";
+import { AgentPerformance } from "@/components/leads/agent-performance";
+import { DeleteForeverButton, ReactivateButton } from "@/components/leads/archived-actions";
+import { ImportLeadsButton } from "@/components/leads/import-leads-dialog";
+import { ARCHIVE_AFTER_DAYS } from "@/lib/crm/lead-statuses";
+import { Archive } from "lucide-react";
 import { getDealerContext } from "@/lib/session";
 import {
   LEAD_STATUS_LABEL,
@@ -37,23 +44,35 @@ export default async function LeadsPage({
   const status = spGet(sp, "status", "all");
   const source = spGet(sp, "source", "all");
   const q = spGet(sp, "q");
+  const agent = spGet(sp, "agent", "all");
+  const archivedView = spGet(sp, "view") === "archived";
   const { page, pageSize } = parsePage(sp);
   const { account } = await getDealerContext();
 
   // DEMO portal samples are only for demo tenants; real accounts skip these checks.
   if (account.is_demo) await ensurePortalDemoLeads(account.slug);
+  // The background job archives stale Lost leads hourly; sweep this account
+  // too so the list is always right even if the job hasn't run yet.
+  await archiveStaleLostLeads({ accountId: account.id }).catch(() => null);
 
-  const [summary, pageData, analytics, assignmentRule] = await Promise.all([
+  const listFilters = {
+    status: status !== "all" ? status : undefined,
+    source: source !== "all" ? source : undefined,
+    q,
+  };
+  const [summary, pageData, analytics, assignmentRule, agentRows, agents] = await Promise.all([
     getLeadSummary(account.id),
     searchLeads(account.id, {
-      status: status !== "all" ? status : undefined,
-      source: source !== "all" ? source : undefined,
-      q,
+      ...listFilters,
+      agent: agent !== "all" ? agent : undefined,
+      archived: archivedView,
       page,
       pageSize,
     }),
     getPortalLeadAnalytics(account.id),
     ensureAssignmentRule(account.id),
+    getAgentMetrics(account.id, listFilters),
+    getAccountAgents(account.id),
   ]);
   const sources = Array.from(
     new Set([...PORTAL_CODES, ...summary.sources]),
@@ -90,7 +109,7 @@ export default async function LeadsPage({
     },
   ];
   const isActiveView = (patch: { status: string | null }) =>
-    (patch.status ?? "all") === status;
+    !archivedView && (patch.status ?? "all") === status;
 
   return (
     <div className="space-y-6">
@@ -110,7 +129,11 @@ export default async function LeadsPage({
             )}
           </p>
         </div>
-        <SettingsShortcut section="crm" label="CRM settings" />
+        <div className="flex flex-wrap items-center gap-2">
+          <SettingsShortcut section="crm" label="CRM settings" />
+          <ImportLeadsButton />
+          <AddLeadButton agents={agents.map((a) => ({ id: a.id, name: a.name }))} />
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -161,28 +184,21 @@ export default async function LeadsPage({
         </Card>
       </div>
 
-      {(analytics.by_agent.length > 0 || analytics.by_property.length > 0) && (
-        <div className="grid gap-3 lg:grid-cols-2">
+      {!archivedView ? (
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+          <div className="min-w-0 lg:col-span-2">
+            <AgentPerformance
+              rows={agentRows}
+              searchParams={sp}
+              activeAgent={agent}
+              statusFiltered={status !== "all"}
+            />
+          </div>
           <Card className="p-4">
-            <p className="text-xs font-medium text-muted-foreground">By agent</p>
-            <ul className="mt-2 space-y-1.5 text-sm">
-              {analytics.by_agent.slice(0, 5).map((a) => (
-                <li key={a.user_id || "unassigned"} className="flex justify-between gap-2">
-                  <span>{a.name || "Unassigned"}</span>
-                  <span className="tabular text-muted-foreground">
-                    {a.count} · {a.conversion_rate}%
-                  </span>
-                </li>
-              ))}
-              {analytics.by_agent.length === 0 ? (
-                <li className="text-muted-foreground">No assignments yet</li>
-              ) : null}
-            </ul>
-          </Card>
-          <Card className="p-4">
-            <p className="text-xs font-medium text-muted-foreground">By property</p>
-            <ul className="mt-2 space-y-1.5 text-sm">
-              {analytics.by_property.slice(0, 5).map((p) => (
+            <p className="text-sm font-medium">By property</p>
+            <p className="text-xs text-muted-foreground">Portal enquiries per property</p>
+            <ul className="mt-3 space-y-1.5 text-sm">
+              {analytics.by_property.slice(0, 6).map((p) => (
                 <li
                   key={p.listing_id || "none"}
                   className="flex justify-between gap-2"
@@ -201,7 +217,7 @@ export default async function LeadsPage({
             </ul>
           </Card>
         </div>
-      )}
+      ) : null}
 
       <div className="flex flex-col gap-3">
         <nav
@@ -213,7 +229,7 @@ export default async function LeadsPage({
             return (
               <Link
                 key={v.label}
-                href={`/portal/leads${buildQuery(sp, { ...v.patch, page: null })}`}
+                href={`/portal/leads${buildQuery(sp, { ...v.patch, view: null, page: null })}`}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "-mb-px inline-flex h-9 shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-sm transition-colors",
@@ -236,9 +252,31 @@ export default async function LeadsPage({
               </Link>
             );
           })}
+          <Link
+            href={`/portal/leads${buildQuery(sp, { view: archivedView ? null : "archived", status: null, agent: null, page: null })}`}
+            aria-current={archivedView ? "page" : undefined}
+            className={cn(
+              "-mb-px ml-auto inline-flex h-9 shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-sm transition-colors",
+              archivedView
+                ? "border-primary font-medium text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Archive className="h-3.5 w-3.5" aria-hidden />
+            Archived
+            <span
+              className={cn(
+                "tabular rounded-sm px-1.5 text-xs",
+                archivedView ? "bg-brand-soft text-brand-soft-foreground" : "bg-muted text-muted-foreground",
+              )}
+            >
+              {summary.archived}
+            </span>
+          </Link>
         </nav>
 
         <ListFilters
+          key={`${status}|${source}|${agent}|${q}`}
           action="/portal/leads"
           searchParams={sp}
           searchPlaceholder="Search name, mobile, locality, external id"
@@ -262,10 +300,122 @@ export default async function LeadsPage({
                 ...sources.map((s) => ({ value: s, label: sourceLabel(s) })),
               ],
             },
+            {
+              name: "agent",
+              label: "Agent",
+              options: [
+                { value: "all", label: "Any agent" },
+                { value: "unassigned", label: "Not assigned" },
+                ...agents.map((a) => ({ value: a.id, label: a.name })),
+              ],
+            },
           ]}
         />
       </div>
 
+      {!archivedView && agent !== "all" ? (
+        <p className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="rounded-md bg-brand-soft px-2.5 py-1 text-brand-soft-foreground">
+            Showing leads of{" "}
+            <b>
+              {agent === "unassigned"
+                ? "no agent (not assigned)"
+                : agents.find((a) => a.id === agent)?.name || "this agent"}
+            </b>
+          </span>
+          <Link href={`/portal/leads${buildQuery(sp, { agent: null, page: null })}`} className="text-primary hover:underline">
+            Show all agents
+          </Link>
+        </p>
+      ) : null}
+
+      {archivedView ? (
+        <p className="text-sm text-muted-foreground">
+          Leads that stayed in Lost or Not Interested for {ARCHIVE_AFTER_DAYS} days move here automatically, and
+          duplicates you merged are kept here too. Their history is saved. Bring a lead back to start working on it again.
+        </p>
+      ) : null}
+
+      {!archivedView && summary.total === 0 && summary.archived === 0 ? (
+        <Card className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+          <p className="text-lg font-semibold">No leads yet</p>
+          <p className="max-w-md text-sm text-muted-foreground">
+            Add your first lead by hand, or import a list from Excel / Google Sheets as a CSV file.
+          </p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <ImportLeadsButton />
+            <AddLeadButton agents={agents.map((a) => ({ id: a.id, name: a.name }))} />
+          </div>
+        </Card>
+      ) : archivedView ? (
+        <Card className="overflow-hidden">
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Lead</th>
+                  <th>Why archived</th>
+                  <th>Agent</th>
+                  <th className="!text-right">Archived</th>
+                  <th aria-label="Actions" />
+                </tr>
+              </thead>
+              <tbody>
+                {pageData.rows.map((l) => (
+                  <tr key={l.id}>
+                    <td className="min-w-[200px]">
+                      <PersonCell name={l.name} meta={l.mobile} href={`/portal/leads/${l.id}`} />
+                    </td>
+                    <td className="text-sm">
+                      {l.archive_reason === "merged" ? (
+                        <span>
+                          Merged into{" "}
+                          <Link href={`/portal/leads/${l.merged_into_id}`} className="text-primary hover:underline">
+                            another lead
+                          </Link>
+                        </span>
+                      ) : l.archive_reason === "auto_lost_90d" ? (
+                        <span>
+                          {ARCHIVE_AFTER_DAYS} days in{" "}
+                          <Badge tone="danger">{LEAD_STATUS_LABEL[l.status] ?? (l.status === "not_interested" ? "Not Interested" : l.status)}</Badge>
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">Archived</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap text-muted-foreground">{l.assignee_name || "—"}</td>
+                    <td className="tabular whitespace-nowrap text-right text-muted-foreground">
+                      {relativeTime(l.archived_at ?? null)}
+                    </td>
+                    <td className="whitespace-nowrap text-right">
+                      <div className="flex justify-end gap-1">
+                        {l.archive_reason !== "merged" ? <ReactivateButton leadId={l.id} /> : null}
+                        <DeleteForeverButton leadId={l.id} leadName={l.name} />
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {pageData.total === 0 ? (
+            <p className="px-5 py-10 text-center text-sm text-muted-foreground">
+              Nothing archived yet.
+            </p>
+          ) : (
+            <ListPagination
+              inset
+              pathname="/portal/leads"
+              searchParams={sp}
+              page={pageData.page}
+              totalPages={pageData.totalPages}
+              total={pageData.total}
+              from={pageData.from}
+              to={pageData.to}
+            />
+          )}
+        </Card>
+      ) : (
       <Card className="overflow-hidden">
         <div className="table-wrap">
           <table className="data-table">
@@ -352,6 +502,7 @@ export default async function LeadsPage({
           to={pageData.to}
         />
       </Card>
+      )}
     </div>
   );
 }

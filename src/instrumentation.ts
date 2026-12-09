@@ -22,6 +22,16 @@ export async function register() {
   }
 
   try {
+    const { startLeadArchiveLoop } = await import("@/lib/leads/archive-loop");
+    startLeadArchiveLoop();
+  } catch (error) {
+    console.error(
+      "[leads] archive loop failed to start",
+      error instanceof Error ? error.message : error,
+    );
+  }
+
+  try {
     const { startCommunicationsDispatchLoop } = await import(
       "@/lib/communications/dispatch-loop"
     );

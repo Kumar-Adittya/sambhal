@@ -13,22 +13,37 @@ import { getDealerContext } from "@/lib/session";
 import { LEAD_STATUS_LABEL, LEAD_STATUS_TONE } from "@/lib/ui-format";
 import { formatDateTime, formatInr, isFictionalPhone, whatsappLink } from "@/lib/utils";
 import { LeadActions } from "./lead-actions";
+import { findDuplicateLeads } from "@/lib/leads/manage";
+import { DuplicateList } from "@/components/leads/duplicate-list";
+import { DeleteForeverButton, ReactivateButton } from "@/components/leads/archived-actions";
+import { ARCHIVE_AFTER_DAYS } from "@/lib/crm/lead-statuses";
+import { AlertTriangle, Archive, CheckCircle2 } from "lucide-react";
 import { PropertyMatches } from "./property-matches";
 
 export default async function LeadDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id } = await params;
+  const sp = await searchParams;
   const { account } = await getDealerContext();
   const lead = await getLead(account.id, id);
   if (!lead) notFound();
-  const [activities, agents, listings, nextVisit] = await Promise.all([
+  const [activities, agents, listings, nextVisit, duplicates] = await Promise.all([
     getLeadActivities(account.id, id),
     getAccountAgents(account.id),
     getListings(account.id, { limit: 200 }),
     getLeadOpenVisit(account.id, id),
+    lead.merged_into_id
+      ? Promise.resolve([])
+      : findDuplicateLeads(
+          account.id,
+          { mobile: lead.mobile, email: lead.email, external_lead_id: lead.external_lead_id },
+          lead.id,
+        ),
   ]);
 
   return (
@@ -49,6 +64,62 @@ export default async function LeadDetailPage({
           {lead.duplicate_of ? " · duplicate enquiry" : ""}
         </p>
       </div>
+
+      {sp.added ? (
+        <p className="flex items-center gap-2 rounded-lg border border-border bg-success-soft px-4 py-3 text-sm text-success" role="status">
+          <CheckCircle2 className="h-4 w-4" aria-hidden /> Lead added.
+        </p>
+      ) : null}
+      {sp.merged ? (
+        <p className="flex items-center gap-2 rounded-lg border border-border bg-success-soft px-4 py-3 text-sm text-success" role="status">
+          <CheckCircle2 className="h-4 w-4" aria-hidden /> Leads merged. The duplicate&apos;s notes, visits and other records are now on this lead.
+        </p>
+      ) : null}
+
+      {lead.archived_at ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted px-4 py-3 text-sm">
+          <Archive className="h-4 w-4 text-muted-foreground" aria-hidden />
+          <p className="min-w-0 flex-1">
+            {lead.merged_into_id ? (
+              <>
+                This lead was merged into{" "}
+                <Link href={`/portal/leads/${lead.merged_into_id}`} className="font-medium text-primary underline">
+                  the lead that was kept
+                </Link>
+                . It stays here as a record only.
+              </>
+            ) : (
+              <>
+                Archived {formatDateTime(lead.archived_at)}
+                {lead.archive_reason === "auto_lost_90d" ? ` after ${ARCHIVE_AFTER_DAYS} days in Lost / Not Interested` : ""}. It
+                is hidden from your Leads list.
+              </>
+            )}
+          </p>
+          <div className="flex gap-1">
+            {!lead.merged_into_id ? <ReactivateButton leadId={lead.id} /> : null}
+            <DeleteForeverButton leadId={lead.id} leadName={lead.name} after="/portal/leads?view=archived" />
+          </div>
+        </div>
+      ) : null}
+
+      {duplicates.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-warning" aria-hidden />
+              Possible duplicates
+            </CardTitle>
+            <p className="text-sm text-muted-foreground">
+              {duplicates.length === 1 ? "Another lead has" : `${duplicates.length} other leads have`} the same phone,
+              email or portal ID. Review and merge to keep one clean record.
+            </p>
+          </CardHeader>
+          <CardContent>
+            <DuplicateList items={duplicates} mergeFromId={lead.id} />
+          </CardContent>
+        </Card>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">

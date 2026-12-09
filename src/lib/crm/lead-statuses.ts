@@ -95,3 +95,15 @@ export function normalizeLeadSource(raw: string | null | undefined): string {
   };
   return aliases[s] || s;
 }
+
+/** "Lost" states. Leads sitting here for ARCHIVE_AFTER_DAYS are auto-archived. */
+export const LOST_STATUSES = ["lost", "not_interested"] as const;
+
+/** Closed = finished either way. Everything else counts as open / active. */
+export const CLOSED_STATUSES = ["converted", "lost", "not_interested", "opted_out"] as const;
+
+export const ARCHIVE_AFTER_DAYS = 90;
+
+export function isLostStatus(status: string | null | undefined) {
+  return (LOST_STATUSES as readonly string[]).includes(String(status || ""));
+}
