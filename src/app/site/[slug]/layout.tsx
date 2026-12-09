@@ -1,9 +1,17 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { WhatsAppFab } from "@/components/microsite/whatsapp-fab";
 import { dealerPhone } from "@/components/microsite/dealer-contact";
 import { getPublicDealer } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
+
+/** Dealer favicon (uploaded in the microsite editor), when set. */
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const dealer = await getPublicDealer(slug);
+  return dealer?.favicon_url ? { icons: { icon: dealer.favicon_url } } : {};
+}
 
 export default async function MicrositeLayout({
   children,

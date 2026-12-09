@@ -117,6 +117,17 @@ export default async function PropertyDetailPage({
   const images = listing.images?.length
     ? listing.images
     : ["https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=1200&q=80"];
+  const { listTenantFiles, toClientAsset } = await import("@/lib/storage/media-service");
+  const floorPlans = (
+    await listTenantFiles(dealer.account_id, {
+      module: "properties",
+      entityType: "listing",
+      entityId: listing.id,
+      role: "floor_plan",
+    }).catch(() => [])
+  )
+    .filter((f) => f.visibility === "public")
+    .map(toClientAsset);
   const phone = dealerPhone(dealer);
   const contactPhone = dealer.contact_phone || dealer.mobile;
   const contactEmail = dealer.contact_email || dealer.email;
@@ -312,6 +323,38 @@ export default async function PropertyDetailPage({
                         <Check className="h-3.5 w-3.5 text-[var(--ms-primary)]" aria-hidden />
                       </span>
                       {a}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {floorPlans.length > 0 && (
+              <section className="mt-10 border-t border-[var(--border)] pt-8">
+                <h2 className={sectionTitle}>Floor plans</h2>
+                <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {floorPlans.map((f) => (
+                    <li key={f.id}>
+                      <a
+                        href={f.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--muted)]"
+                      >
+                        {f.mime_type.startsWith("image/") ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={f.thumbnail_url || f.url}
+                            alt={f.name || "Floor plan"}
+                            loading="lazy"
+                            className="aspect-[4/3] w-full object-contain"
+                          />
+                        ) : (
+                          <span className="flex aspect-[4/3] w-full items-center justify-center text-sm text-[var(--ms-ink)]">
+                            Floor plan (PDF)
+                          </span>
+                        )}
+                      </a>
                     </li>
                   ))}
                 </ul>

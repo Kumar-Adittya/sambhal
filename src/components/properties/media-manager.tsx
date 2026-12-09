@@ -7,14 +7,14 @@ import { Input } from "@/components/ui/input";
 import {
   LISTING_MAX_PHOTOS,
   LISTING_PHOTO_ACCEPT,
-  LISTING_PHOTO_MAX_BYTES,
   LISTING_PHOTO_TYPES,
   LISTING_VIDEO_ACCEPT,
-  LISTING_VIDEO_MAX_BYTES,
   LISTING_VIDEO_TYPES,
   formatMb,
   mimeFromName,
 } from "@/lib/listing-media";
+import { MEDIA_MAX_BYTES, MEDIA_MAX_BYTES_DIRECT, thumbnailUrl } from "@/lib/media-rules";
+import { uploadMedia } from "@/lib/media-upload-client";
 import { cn } from "@/lib/utils";
 
 type Upload = {
@@ -28,36 +28,29 @@ type Upload = {
 
 type UploadResult = { ok: true; url: string } | { ok: false; error: string };
 
-/** POST one file with progress. Never throws: failures come back as a message. */
-function uploadFile(file: File, kind: "photo" | "video", onProgress: (pct: number) => void): Promise<UploadResult> {
-  return new Promise((resolve) => {
-    const xhr = new XMLHttpRequest();
-    const fd = new FormData();
-    fd.append("kind", kind);
-    fd.append("file", file);
-    xhr.open("POST", "/api/listings/media");
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(Math.min(99, Math.round((e.loaded / e.total) * 100)));
-    };
-    xhr.onload = () => {
-      let data: { url?: string; error?: string } = {};
-      try {
-        data = JSON.parse(xhr.responseText || "{}");
-      } catch {
-        /* keep empty */
-      }
-      if (xhr.status >= 200 && xhr.status < 300 && data.url) resolve({ ok: true, url: data.url });
-      else resolve({ ok: false, error: data.error || "Upload failed. Try again." });
-    };
-    xhr.onerror = () => resolve({ ok: false, error: "No connection. Try again." });
-    xhr.send(fd);
-  });
+/** Upload one file through the central media service. Never throws. */
+async function uploadFile(
+  file: File,
+  kind: "photo" | "video",
+  listingId: string | undefined,
+  onProgress: (pct: number) => void,
+): Promise<UploadResult> {
+  const res = await uploadMedia(
+    file,
+    { module: "properties", role: kind === "video" ? "video" : "gallery", entityId: listingId },
+    onProgress,
+  );
+  return res.ok ? { ok: true, url: res.asset.url } : res;
 }
 
-function checkFile(file: File, kind: "photo" | "video"): string | null {
+function maxFor(kind: "photo" | "video", direct?: boolean) {
+  return (direct ? MEDIA_MAX_BYTES_DIRECT : MEDIA_MAX_BYTES)[kind === "video" ? "video" : "image"];
+}
+
+function checkFile(file: File, kind: "photo" | "video", direct?: boolean): string | null {
   const type = file.type || mimeFromName(file.name) || "";
   const allowed = kind === "video" ? LISTING_VIDEO_TYPES : LISTING_PHOTO_TYPES;
-  const max = kind === "video" ? LISTING_VIDEO_MAX_BYTES : LISTING_PHOTO_MAX_BYTES;
+  const max = maxFor(kind, direct);
   if (!(type in allowed)) {
     return kind === "video" ? "Use an MP4, WebM or MOV video." : "Use a JPG, PNG or WebP photo.";
   }
@@ -78,7 +71,12 @@ export function MediaManager({
   video,
   setVideo,
   onBusyChange,
+  listingId,
+  directUpload,
 }: {
+  listingId?: string;
+  /** Browser uploads go straight to the bucket (larger files allowed). */
+  directUpload?: boolean;
   images: string[];
   setImages: Dispatch<SetStateAction<string[]>>;
   video: string;
@@ -107,7 +105,7 @@ export function MediaManager({
   );
 
   async function startPhoto(u: Upload) {
-    const res = await uploadFile(u.file, "photo", (progress) =>
+    const res = await uploadFile(u.file, "photo", listingId, (progress) =>
       setUploads((list) => list.map((x) => (x.id === u.id ? { ...x, progress } : x))),
     );
     if (res.ok) {
@@ -127,7 +125,7 @@ export function MediaManager({
     const rejected: string[] = [];
     const accepted: Upload[] = [];
     for (const file of list) {
-      const problem = checkFile(file, "photo");
+      const problem = checkFile(file, "photo", directUpload);
       if (problem) rejected.push(`${file.name}: ${problem}`);
       else if (accepted.length < room)
         accepted.push({ id: nextId(), file, name: file.name, preview: URL.createObjectURL(file), progress: 0 });
@@ -169,13 +167,13 @@ export function MediaManager({
 
   async function addVideo(file: File | undefined) {
     if (!file) return;
-    const problem = checkFile(file, "video");
+    const problem = checkFile(file, "video", directUpload);
     if (problem) {
       setVideoUpload({ name: file.name, progress: 0, error: problem, file });
       return;
     }
     setVideoUpload({ name: file.name, progress: 0, file });
-    const res = await uploadFile(file, "video", (progress) => setVideoUpload((v) => (v ? { ...v, progress } : v)));
+    const res = await uploadFile(file, "video", listingId, (progress) => setVideoUpload((v) => (v ? { ...v, progress } : v)));
     if (res.ok) {
       setVideo(res.url);
       setVideoUpload(null);
@@ -202,7 +200,7 @@ export function MediaManager({
     if (e.dataTransfer.files?.length) void addPhotos(e.dataTransfer.files);
   }
 
-  const isFileVideo = /^\/media\/listings\//.test(video) || /\.(mp4|webm|mov)(\?|$)/i.test(video);
+  const isFileVideo = /^\/media\/(listings|a)\//.test(video) || /\.(mp4|webm|mov)(\?|$)/i.test(video);
   const total = images.length + uploads.length;
 
   return (
@@ -214,7 +212,7 @@ export function MediaManager({
               Photos <span className="ml-1 text-xs font-normal text-muted-foreground">optional</span>
             </h3>
             <p className="text-xs text-muted-foreground">
-              JPG, PNG or WebP, up to {formatMb(LISTING_PHOTO_MAX_BYTES)} each, {LISTING_MAX_PHOTOS} photos max. The first
+              JPG, PNG or WebP, up to {formatMb(maxFor("photo", directUpload))} each, {LISTING_MAX_PHOTOS} photos max. The first
               photo is the cover on your website and in the list. Drag to reorder.
             </p>
           </div>
@@ -286,7 +284,7 @@ export function MediaManager({
                   )}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src} alt={`Photo ${i + 1}`} className="aspect-[4/3] w-full cursor-grab object-cover" />
+                  <img src={thumbnailUrl(src)} alt={`Photo ${i + 1}`} className="aspect-[4/3] w-full cursor-grab object-cover" />
                   {i === 0 ? (
                     <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-sm bg-card px-1.5 py-0.5 text-[11px] font-medium text-foreground shadow-xs">
                       <Star className="h-3 w-3 fill-current text-warning" aria-hidden /> Cover
@@ -402,7 +400,7 @@ export function MediaManager({
             Video <span className="ml-1 text-xs font-normal text-muted-foreground">optional</span>
           </h3>
           <p className="text-xs text-muted-foreground">
-            One short walkthrough. MP4, WebM or MOV up to {formatMb(LISTING_VIDEO_MAX_BYTES)}. For a longer video, paste a
+            One short walkthrough. MP4, WebM or MOV up to {formatMb(maxFor("video", directUpload))}. For a longer video, paste a
             YouTube link.
           </p>
         </div>
@@ -434,7 +432,7 @@ export function MediaManager({
             </div>
             {videoUpload.error ? (
               <>
-                {checkFile(videoUpload.file, "video") ? null : (
+                {checkFile(videoUpload.file, "video", directUpload) ? null : (
                   <IconBtn label="Try again" onClick={() => void addVideo(videoUpload.file)}>
                     <RotateCcw />
                   </IconBtn>

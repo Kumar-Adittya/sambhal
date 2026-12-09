@@ -106,6 +106,21 @@ export async function POST(request: Request) {
     ],
   );
 
+  if (row?.id) {
+    const { syncListingMedia, applySanitizedListingMedia } = await import("@/lib/storage/listing-media-sync");
+    const listingId = String(row.id);
+    try {
+      const clean = await syncListingMedia({ id: account.id, slug: account.slug }, listingId, body);
+      if (await applySanitizedListingMedia(account.id, listingId, body, clean)) {
+        if (clean.images) row.images = clean.images;
+        if (clean.video_url !== undefined) row.video_url = clean.video_url || null;
+      }
+    } catch (error) {
+      // The property is saved; files stay in the unassigned folder and are retried on the next save.
+      console.error("[listings] media sync failed", error instanceof Error ? error.message : error);
+    }
+  }
+
   revalidatePath("/portal/properties");
   revalidatePath("/portal");
   return NextResponse.json({ listing: row }, { status: 201 });

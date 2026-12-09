@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Field, selectClass } from "@/components/leads/field";
 import type { Listing } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { AttachmentsManager, type PropertyAttachment } from "./attachments-manager";
 import { MediaManager } from "./media-manager";
 import { AVAILABILITY_OPTIONS, INTENT_LABEL, availabilityLabel, exactPrice, isMonthly, listingPrice } from "./listing-format";
 import { PropertyThumb } from "./property-thumb";
@@ -122,12 +123,24 @@ function publishErrors(v: Values) {
   return e;
 }
 
-export function PropertyWizard({ initial, mode }: { initial?: Partial<Listing>; mode: "create" | "edit" }) {
+export function PropertyWizard({
+  initial,
+  mode,
+  initialAttachments,
+  directUpload,
+}: {
+  initial?: Partial<Listing>;
+  mode: "create" | "edit";
+  initialAttachments?: { floor_plans: PropertyAttachment[]; documents: PropertyAttachment[] };
+  directUpload?: boolean;
+}) {
   const router = useRouter();
   const [step, setStep] = useState<StepKey>("basics");
   const [v, setV] = useState<Values>(() => initialValues(initial));
   const [images, setImages] = useState<string[]>(() => (Array.isArray(initial?.images) ? initial.images.filter(Boolean) : []));
   const [video, setVideo] = useState(initial?.video_url || "");
+  const [floorPlans, setFloorPlans] = useState<PropertyAttachment[]>(() => initialAttachments?.floor_plans ?? []);
+  const [documents, setDocuments] = useState<PropertyAttachment[]>(() => initialAttachments?.documents ?? []);
   const [active, setActive] = useState(mode === "edit" ? initial?.active !== false : true);
   const [brands, setBrands] = useState<BrandOption[]>([]);
   const [projects, setProjects] = useState<ProjectOption[]>([]);
@@ -164,7 +177,15 @@ export function PropertyWizard({ initial, mode }: { initial?: Partial<Listing>; 
     setV((s) => ({ ...s, [k]: value }));
     if (errors[k]) setErrors((x) => ({ ...x, [k]: "" }));
   };
-  const onBusy = useCallback((b: boolean) => setUploading(b), []);
+  // Photos, floor plans and documents each report their own uploads.
+  const busyParts = useRef<Record<string, boolean>>({});
+  const setBusyPart = useCallback((part: string, b: boolean) => {
+    busyParts.current[part] = b;
+    setUploading(Object.values(busyParts.current).some(Boolean));
+  }, []);
+  const onBusy = useCallback((b: boolean) => setBusyPart("media", b), [setBusyPart]);
+  const onPlansBusy = useCallback((b: boolean) => setBusyPart("plans", b), [setBusyPart]);
+  const onDocsBusy = useCallback((b: boolean) => setBusyPart("docs", b), [setBusyPart]);
 
   const stepIndex = STEPS.findIndex((s) => s.key === step);
   const filteredProjects = projects.filter((p) => !brandId || p.brand_id === brandId);
@@ -239,6 +260,8 @@ export function PropertyWizard({ initial, mode }: { initial?: Partial<Listing>; 
       images,
       // "" clears a removed video on edit; the API keeps the old value for null.
       video_url: video.trim() || (mode === "edit" ? "" : null),
+      floor_plans: floorPlans.map((a) => a.url),
+      documents: documents.map((a) => a.url),
     };
     try {
       const res = await fetch(mode === "create" ? "/api/listings" : `/api/listings/${initial?.id}`, {
@@ -502,7 +525,31 @@ export function PropertyWizard({ initial, mode }: { initial?: Partial<Listing>; 
           {step === "media" ? (
             <>
               <StepIntro>Good photos get more enquiries. You can skip this and add them later.</StepIntro>
-              <MediaManager images={images} setImages={setImages} video={video} setVideo={setVideo} onBusyChange={onBusy} />
+              <MediaManager
+                images={images}
+                setImages={setImages}
+                video={video}
+                setVideo={setVideo}
+                onBusyChange={onBusy}
+                listingId={mode === "edit" ? initial?.id : undefined}
+                directUpload={directUpload}
+              />
+              <AttachmentsManager
+                role="floor_plan"
+                items={floorPlans}
+                setItems={setFloorPlans}
+                listingId={mode === "edit" ? initial?.id : undefined}
+                directUpload={directUpload}
+                onBusyChange={onPlansBusy}
+              />
+              <AttachmentsManager
+                role="document"
+                items={documents}
+                setItems={setDocuments}
+                listingId={mode === "edit" ? initial?.id : undefined}
+                directUpload={directUpload}
+                onBusyChange={onDocsBusy}
+              />
             </>
           ) : null}
 
@@ -511,6 +558,7 @@ export function PropertyWizard({ initial, mode }: { initial?: Partial<Listing>; 
               v={v}
               images={images}
               video={video}
+              fileCounts={{ plans: floorPlans.length, docs: documents.length }}
               brand={brands.find((b) => b.id === brandId)?.name}
               project={projects.find((p) => p.id === projectId)?.name}
               missing={missingToPublish}
@@ -675,6 +723,7 @@ function Review({
   v,
   images,
   video,
+  fileCounts,
   brand,
   project,
   missing,
@@ -686,6 +735,7 @@ function Review({
   v: Values;
   images: string[];
   video: string;
+  fileCounts: { plans: number; docs: number };
   brand?: string;
   project?: string;
   missing: Record<string, string>;
@@ -749,6 +799,8 @@ function Review({
         <ReviewRow label="Photos & video" onEdit={() => onEdit("media")}>
           {images.length ? `${images.length} ${images.length === 1 ? "photo" : "photos"}` : "No photos"}
           {video ? " · 1 video" : ""}
+          {fileCounts.plans ? ` · ${fileCounts.plans} floor ${fileCounts.plans === 1 ? "plan" : "plans"}` : ""}
+          {fileCounts.docs ? ` · ${fileCounts.docs} ${fileCounts.docs === 1 ? "document" : "documents"}` : ""}
         </ReviewRow>
       </dl>
 

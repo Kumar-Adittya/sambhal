@@ -6,6 +6,8 @@ import { Check, Copy, ExternalLink, Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MEDIA_ACCEPT, MEDIA_MAX_BYTES, MEDIA_TYPES, formatBytes, mimeFromFileName } from "@/lib/media-rules";
+import { uploadMedia } from "@/lib/media-upload-client";
 import {
   MICROSITE_TEMPLATE_THEMES,
   MicrositeTemplateMiniPreview,
@@ -109,15 +111,6 @@ function ColorField({
   );
 }
 
-function readFileAsDataUrl(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
-
 export function MicrositeEditor({
   initial,
   slug,
@@ -148,6 +141,7 @@ export function MicrositeEditor({
     primary_color: String(initial.primary_color || "#0F3D2E"),
     accent_color: String(initial.accent_color || "#C45C26"),
     logo_url: String(initial.logo_url || ""),
+    favicon_url: String(initial.favicon_url || ""),
     banner_images: initialBanners.length ? initialBanners : [""],
     hero_title: String(initial.hero_title || ""),
     hero_subtitle: String(initial.hero_subtitle || ""),
@@ -171,23 +165,41 @@ export function MicrositeEditor({
     setForm((f) => ({ ...f, [key]: value }));
   }
 
+  // Which image slot is uploading ("logo", "favicon", "banner-0"…) and how far along.
+  const [uploading, setUploading] = useState<Record<string, number>>({});
+
+  /** Upload to the central media store (tenant's microsite folder) and use the returned URL. */
   async function onPickImage(
     file: File | null,
-    apply: (dataUrl: string) => void,
+    slot: string,
+    role: "logo" | "favicon" | "banner",
+    apply: (url: string) => void,
   ) {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setError("Please choose an image file.");
+    const kind = role === "favicon" ? "icon" : "image";
+    const type = file.type || mimeFromFileName(file.name) || "";
+    if (!(type in MEDIA_TYPES[kind])) {
+      setError(role === "favicon" ? "Use a PNG or ICO file for the favicon." : "Use a JPG, PNG or WebP image.");
       return;
     }
-    if (file.size > 2_500_000) {
-      setError("Image must be under 2.5MB for local upload.");
+    if (file.size > MEDIA_MAX_BYTES[kind]) {
+      setError(`Image must be under ${formatBytes(MEDIA_MAX_BYTES[kind])}.`);
       return;
     }
-    const dataUrl = await readFileAsDataUrl(file);
-    apply(dataUrl);
     setError(null);
+    setUploading((u) => ({ ...u, [slot]: 0 }));
+    const res = await uploadMedia(file, { module: "microsites", role, entityId: "main" }, (pct) =>
+      setUploading((u) => ({ ...u, [slot]: pct })),
+    );
+    setUploading((u) => {
+      const next = { ...u };
+      delete next[slot];
+      return next;
+    });
+    if (res.ok) apply(res.asset.url);
+    else setError(res.error);
   }
+  const isUploading = Object.keys(uploading).length > 0;
 
   function save() {
     setMsg(null);
@@ -197,6 +209,7 @@ export function MicrositeEditor({
         ...form,
         logo_url: form.logo_url.trim(),
         clear_logo: !form.logo_url.trim(),
+        favicon_url: form.favicon_url.trim(),
         banner_images: form.banner_images.map((u) => u.trim()).filter(Boolean),
         why_choose_us: form.why_choose_us.map((u) => u.trim()).filter(Boolean),
         testimonials: form.testimonials
@@ -319,7 +332,7 @@ export function MicrositeEditor({
         <EditorSection
           id="images"
           title="Logo and banners"
-          description="Paste an image URL or upload a file under 2.5 MB. The first banner is the hero image."
+          description="Upload an image or paste an image link. The first banner is the hero image."
         >
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
@@ -331,13 +344,16 @@ export function MicrositeEditor({
               />
               <Input
                 type="file"
-                accept="image/*"
-                onChange={(e) =>
-                  void onPickImage(e.target.files?.[0] || null, (dataUrl) =>
-                    set("logo_url", dataUrl),
-                  )
-                }
+                accept={MEDIA_ACCEPT.image}
+                disabled={"logo" in uploading}
+                onChange={(e) => {
+                  void onPickImage(e.target.files?.[0] || null, "logo", "logo", (url) =>
+                    set("logo_url", url),
+                  );
+                  e.target.value = "";
+                }}
               />
+              <UploadNote pct={uploading.logo} />
               {form.logo_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -345,6 +361,37 @@ export function MicrositeEditor({
                   alt="Logo preview"
                   className="mt-2 h-16 w-auto rounded border border-[var(--border)] bg-card object-contain p-1"
                 />
+              ) : null}
+            </div>
+            <div className="space-y-2">
+              <Label>Favicon</Label>
+              <p className="text-xs text-muted-foreground">
+                The small icon in the browser tab. Square PNG or ICO, up to 1 MB.
+              </p>
+              <Input
+                type="file"
+                accept={MEDIA_ACCEPT.icon}
+                disabled={"favicon" in uploading}
+                onChange={(e) => {
+                  void onPickImage(e.target.files?.[0] || null, "favicon", "favicon", (url) =>
+                    set("favicon_url", url),
+                  );
+                  e.target.value = "";
+                }}
+              />
+              <UploadNote pct={uploading.favicon} />
+              {form.favicon_url ? (
+                <div className="flex items-center gap-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={form.favicon_url}
+                    alt="Favicon preview"
+                    className="h-8 w-8 rounded border border-[var(--border)] bg-card object-contain p-0.5"
+                  />
+                  <Button type="button" size="sm" variant="ghost" onClick={() => set("favicon_url", "")}>
+                    Remove
+                  </Button>
+                </div>
               ) : null}
             </div>
             <div className="space-y-2 md:col-span-2">
@@ -368,18 +415,23 @@ export function MicrositeEditor({
                       />
                       <Input
                         type="file"
-                        accept="image/*"
+                        accept={MEDIA_ACCEPT.image}
                         className="max-w-[220px]"
-                        onChange={(e) =>
+                        disabled={`banner-${idx}` in uploading}
+                        onChange={(e) => {
                           void onPickImage(
                             e.target.files?.[0] || null,
-                            (dataUrl) => {
-                              const next = [...form.banner_images];
-                              next[idx] = dataUrl;
-                              set("banner_images", next);
-                            },
-                          )
-                        }
+                            `banner-${idx}`,
+                            "banner",
+                            (url) =>
+                              setForm((f) => {
+                                const next = [...f.banner_images];
+                                next[idx] = url;
+                                return { ...f, banner_images: next };
+                              }),
+                          );
+                          e.target.value = "";
+                        }}
                       />
                       <Button
                         type="button"
@@ -395,6 +447,7 @@ export function MicrositeEditor({
                         Remove
                       </Button>
                     </div>
+                    <UploadNote pct={uploading[`banner-${idx}`]} />
                     {url ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -629,8 +682,8 @@ export function MicrositeEditor({
               </span>
             )}
           </p>
-          <Button disabled={pending} onClick={save}>
-            {pending ? "Saving…" : "Save changes"}
+          <Button disabled={pending || isUploading} onClick={save}>
+            {pending ? "Saving…" : isUploading ? "Uploading…" : "Save changes"}
           </Button>
         </div>
       </div>
@@ -841,6 +894,25 @@ function MicrositeLivePreview({
             />
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+function UploadNote({ pct }: { pct?: number }) {
+  if (pct === undefined) return null;
+  return (
+    <div className="space-y-1" aria-live="polite">
+      <p className="text-xs text-muted-foreground">Uploading {pct}%</p>
+      <div
+        className="h-1 overflow-hidden rounded-full bg-muted"
+        role="progressbar"
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label="Image upload"
+      >
+        <div className="h-full bg-primary transition-[width]" style={{ width: `${pct}%` }} />
       </div>
     </div>
   );

@@ -1,4 +1,3 @@
-import type { ServerSideEncryption } from "@aws-sdk/client-s3";
 /**
  * Production-compatible object storage for attachments and media.
  * Drivers: local (default/dev/test), s3 (AWS / S3-compatible).
@@ -7,6 +6,7 @@ import type { ServerSideEncryption } from "@aws-sdk/client-s3";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
 import path from "node:path";
+import { readS3Config, s3Configured } from "./config";
 
 export type StorageDriverName = "local" | "s3" | "db_legacy";
 
@@ -27,12 +27,7 @@ function localRoot() {
 export function resolveStorageDriver(): StorageDriverName {
   const explicit = process.env.OBJECT_STORAGE_DRIVER?.trim().toLowerCase();
   if (explicit === "s3" || explicit === "local" || explicit === "db_legacy") return explicit;
-  if (
-    process.env.S3_BUCKET?.trim() &&
-    (process.env.AWS_ACCESS_KEY_ID?.trim() || process.env.AWS_PROFILE?.trim())
-  ) {
-    return "s3";
-  }
+  if (s3Configured()) return "s3";
   return "local";
 }
 
@@ -56,20 +51,31 @@ function assertKeyBelongsToAccount(key: string, accountId: string) {
   }
 }
 
+/** Resolve a key inside the local root; rejects traversal ("..", absolute paths, NUL). */
+export function localObjectPath(key: string) {
+  if (!key || key.includes("\0") || key.split(/[\\/]/).some((p) => p === "..")) {
+    throw new Error("storage_invalid_key");
+  }
+  const root = path.resolve(localRoot());
+  const full = path.resolve(root, key);
+  if (!full.startsWith(root + path.sep)) throw new Error("storage_invalid_key");
+  return full;
+}
+
 async function putLocal(key: string, body: Buffer, contentType: string): Promise<StoredObject> {
-  const full = path.join(localRoot(), key);
+  const full = localObjectPath(key);
   await mkdir(path.dirname(full), { recursive: true });
   await writeFile(full, body);
   return { driver: "local", key, byteSize: body.byteLength, contentType };
 }
 
 async function getLocal(key: string): Promise<Buffer> {
-  const full = path.join(localRoot(), key);
+  const full = localObjectPath(key);
   return readFile(full);
 }
 
 async function deleteLocal(key: string) {
-  const full = path.join(localRoot(), key);
+  const full = localObjectPath(key);
   try {
     await unlink(full);
   } catch {
@@ -78,53 +84,20 @@ async function deleteLocal(key: string) {
 }
 
 async function putS3(key: string, body: Buffer, contentType: string): Promise<StoredObject> {
-  const bucket = process.env.S3_BUCKET?.trim();
-  if (!bucket) throw new Error("S3_BUCKET_required");
-  const { S3Client, PutObjectCommand } = await import("@aws-sdk/client-s3");
-  const client = new S3Client({
-    region: process.env.AWS_REGION?.trim() || process.env.S3_REGION?.trim() || "ap-south-1",
-    endpoint: process.env.S3_ENDPOINT?.trim() || undefined,
-    forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "1",
-  });
-  await client.send(
-    new PutObjectCommand({
-      Bucket: bucket,
-      Key: key,
-      Body: body,
-      ContentType: contentType,
-      ServerSideEncryption: (process.env.S3_SSE?.trim() || undefined) as
-        | ServerSideEncryption
-        | undefined,
-    }),
-  );
+  const { putObjectBytes } = await import("./s3-ops");
+  await putObjectBytes({ key, body, contentType });
   return { driver: "s3", key, byteSize: body.byteLength, contentType };
 }
 
 async function getS3(key: string): Promise<Buffer> {
-  const bucket = process.env.S3_BUCKET?.trim();
-  if (!bucket) throw new Error("S3_BUCKET_required");
-  const { S3Client, GetObjectCommand } = await import("@aws-sdk/client-s3");
-  const client = new S3Client({
-    region: process.env.AWS_REGION?.trim() || process.env.S3_REGION?.trim() || "ap-south-1",
-    endpoint: process.env.S3_ENDPOINT?.trim() || undefined,
-    forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "1",
-  });
-  const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
-  const bytes = await res.Body?.transformToByteArray();
-  if (!bytes) throw new Error("s3_empty_body");
-  return Buffer.from(bytes);
+  const { getObjectBytes } = await import("./s3-ops");
+  return getObjectBytes(key);
 }
 
 async function deleteS3(key: string) {
-  const bucket = process.env.S3_BUCKET?.trim();
-  if (!bucket) return;
-  const { S3Client, DeleteObjectCommand } = await import("@aws-sdk/client-s3");
-  const client = new S3Client({
-    region: process.env.AWS_REGION?.trim() || process.env.S3_REGION?.trim() || "ap-south-1",
-    endpoint: process.env.S3_ENDPOINT?.trim() || undefined,
-    forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "1",
-  });
-  await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+  if (!readS3Config()) return;
+  const { deleteObjects } = await import("./s3-ops");
+  await deleteObjects([key]);
 }
 
 export async function putTenantObject(input: {
@@ -186,26 +159,15 @@ export async function createSignedDownload(input: {
   const ttl = Math.min(Math.max(input.expiresInSeconds ?? 300, 30), 3600);
   const expiresAt = new Date(Date.now() + ttl * 1000);
 
-  if (input.driver === "s3" && process.env.S3_BUCKET?.trim()) {
-    const bucket = process.env.S3_BUCKET.trim();
-    const { S3Client, GetObjectCommand } = await import("@aws-sdk/client-s3");
-    const { getSignedUrl } = await import("@aws-sdk/s3-request-presigner");
-    const client = new S3Client({
-      region: process.env.AWS_REGION?.trim() || process.env.S3_REGION?.trim() || "ap-south-1",
-      endpoint: process.env.S3_ENDPOINT?.trim() || undefined,
-      forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "1",
+  if (input.driver === "s3" && readS3Config()) {
+    const { presignGet } = await import("./s3-ops");
+    const url = await presignGet({
+      key: input.key,
+      expiresIn: ttl,
+      disposition: input.fileName
+        ? `attachment; filename="${input.fileName.replace(/["\\\r\n]/g, "")}"`
+        : undefined,
     });
-    const url = await getSignedUrl(
-      client,
-      new GetObjectCommand({
-        Bucket: bucket,
-        Key: input.key,
-        ResponseContentDisposition: input.fileName
-          ? `attachment; filename="${input.fileName.replace(/"/g, "")}"`
-          : undefined,
-      }),
-      { expiresIn: ttl },
-    );
     return { url, expires_at: expiresAt.toISOString(), mode: "s3_presign" };
   }
 

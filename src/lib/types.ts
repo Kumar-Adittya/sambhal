@@ -134,6 +134,7 @@ export interface MicrositeSettings {
   primary_color: string | null;
   accent_color: string | null;
   banner_images: string[] | null;
+  favicon_url?: string | null;
   contact_phone: string | null;
   contact_email: string | null;
   contact_whatsapp: string | null;
@@ -169,6 +170,7 @@ export interface PublicDealer {
   primary_color: string | null;
   accent_color: string | null;
   banner_images: string[] | null;
+  favicon_url?: string | null;
   contact_phone: string | null;
   contact_email: string | null;
   contact_whatsapp: string | null;
