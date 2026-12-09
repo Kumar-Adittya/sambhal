@@ -1,242 +1,103 @@
 import { ensureSeeded, sql } from "@/lib/db";
+import {
+  buildFollowUpQueue,
+  CLOSED_LEAD_STATUSES,
+  CONTACT_ACTIVITY_TYPES,
+  UPCOMING_DAYS,
+  type QueueCallback,
+  type QueueItem,
+  type QueueLead,
+  type QueueVisit,
+} from "./followup-queue";
 
-export type FollowUpBucket =
-  | "pending"
-  | "overdue"
-  | "todays_callbacks"
-  | "follow_up_required"
-  | "awaiting_customer"
-  | "upcoming_visits"
-  | "uncontacted";
+export type { QueueItem } from "./followup-queue";
 
-export type FollowUpRecommendation = {
-  lead_id: string;
-  name: string | null;
-  mobile: string;
-  status: string;
-  score: number | null;
-  score_label: string | null;
-  bucket: FollowUpBucket;
-  priority: number;
-  reason: string;
-  next_follow_up_at: string | null;
-  last_activity_at: string | null;
-};
-
-/** Priority from operational CRM signals only — no lead scoring. */
-function computePriority(input: {
-  bucket: FollowUpBucket;
-  hoursOverdue: number;
-  hoursSinceActivity: number | null;
-}): number {
-  let p = 0;
-
-  switch (input.bucket) {
-    case "overdue":
-      p += 30 + Math.min(20, input.hoursOverdue);
-      break;
-    case "todays_callbacks":
-      p += 28;
-      break;
-    case "uncontacted":
-      p += 26;
-      break;
-    case "follow_up_required":
-      p += 24;
-      break;
-    case "awaiting_customer":
-      p += 18;
-      break;
-    case "upcoming_visits":
-      p += 22;
-      break;
-    case "pending":
-      p += 15;
-      break;
-  }
-
-  if (input.hoursSinceActivity != null && input.hoursSinceActivity > 48) {
-    p += Math.min(15, (input.hoursSinceActivity - 48) / 8);
-  }
-
-  return Math.round(Math.min(100, p));
-}
-
-export async function getFollowUpRecommendations(accountId: string) {
+/**
+ * Load everything the Smart follow-ups queue needs for one account. Read-only.
+ * Archived and closed leads are left out; callbacks and visits are only the
+ * open ones (pending/rescheduled callbacks, scheduled visits).
+ */
+export async function getFollowUpQueue(accountId: string, now = new Date()): Promise<QueueItem[]> {
   await ensureSeeded();
-  const now = Date.now();
 
-  const leads = await sql<{
-    id: string;
-    name: string | null;
-    mobile: string;
-    status: string;
-    follow_up_at: string | null;
-    created_at: string;
-    updated_at: string;
-  }>(
-    `select id, name, mobile, status, follow_up_at, created_at, updated_at
-     from leads
-     where account_id=$1
-       and status not in ('converted','lost','opted_out','not_interested')
-     order by updated_at desc
-     limit 400`,
-    [accountId],
-  );
+  const [leads, callbacks, visits] = await Promise.all([
+    sql<QueueLead>(
+      `with contact as (
+         select a.lead_id,
+                max(a.created_at) as last_at,
+                max(a.created_at) filter (where a.created_at > l.created_at) as after_capture_at
+         from lead_activities a
+         join leads l on l.id = a.lead_id and l.account_id = a.account_id
+         where a.account_id = $1 and a.activity_type = any($3::text[])
+         group by a.lead_id
+       ),
+       reminder as (
+         select lead_id, max(created_at) as set_at
+         from lead_activities
+         where account_id = $1 and activity_type = 'follow_up' and meta ? 'follow_up_at'
+         group by lead_id
+       )
+       select l.id, l.name, l.mobile, l.whatsapp_number, l.status, l.source, l.intent,
+              l.interested_type, l.preferred_location, l.budget_min, l.budget_max,
+              l.follow_up_at::text as follow_up_at, l.created_at::text as created_at,
+              l.assigned_to_user_id, u.name as agent_name,
+              l.listing_id, li.title as listing_title, li.property_code, li.locality as listing_locality,
+              p.name as project_name,
+              c.last_at::text as last_contact_at,
+              c.after_capture_at::text as last_contact_after_capture_at,
+              r.set_at::text as reminder_set_at
+       from leads l
+       left join portal_users u on u.id = l.assigned_to_user_id
+       left join listings li on li.id = l.listing_id and li.account_id = l.account_id
+       left join projects p on p.id = l.project_id and p.account_id = l.account_id
+       left join contact c on c.lead_id = l.id
+       left join reminder r on r.lead_id = l.id
+       where l.account_id = $1
+         and l.archived_at is null
+         and not (l.status = any($2::text[]))
+       order by l.updated_at desc
+       limit 1000`,
+      [accountId, [...CLOSED_LEAD_STATUSES], [...CONTACT_ACTIVITY_TYPES]],
+    ),
+    sql<QueueCallback>(
+      `select id, lead_id, customer_name, phone, preferred_at::text as preferred_at, query,
+              created_at::text as created_at
+       from callback_requests
+       where account_id = $1 and status in ('pending','rescheduled')
+         and (preferred_at is null or preferred_at < now() + ($2 || ' days')::interval + interval '1 day')`,
+      [accountId, String(UPCOMING_DAYS)],
+    ),
+    sql<QueueVisit>(
+      `select v.id, v.lead_id, v.customer_name, v.customer_phone, v.scheduled_at::text as scheduled_at,
+              v.listing_id, li.title as listing_title, li.property_code, li.locality as listing_locality,
+              v.assigned_agent_id as agent_id, u.name as agent_name
+       from visits v
+       left join listings li on li.id = v.listing_id and li.account_id = v.account_id
+       left join portal_users u on u.id = v.assigned_agent_id
+       where v.account_id = $1 and v.status = 'scheduled'
+         and v.scheduled_at > now() - interval '7 days'
+         and v.scheduled_at < now() + ($2 || ' days')::interval + interval '1 day'`,
+      [accountId, String(UPCOMING_DAYS)],
+    ),
+  ]);
 
-  const callbacks = await sql<{
-    id: string;
-    lead_id: string | null;
-    preferred_at: string | null;
-    status: string;
-  }>(
-    `select id, lead_id, preferred_at, status from callback_requests
-     where account_id=$1 and status in ('pending','rescheduled')
-       and preferred_at::date = current_date`,
-    [accountId],
-  );
-
-  const visits = await sql<{
-    id: string;
-    lead_id: string | null;
-    customer_name: string;
-    scheduled_at: string;
-    status: string;
-  }>(
-    `select id, lead_id, customer_name, scheduled_at, status from visits
-     where account_id=$1 and status='scheduled'
-       and scheduled_at > now() and scheduled_at < now() + interval '48 hours'`,
-    [accountId],
-  );
-
-  const activities = await sql<{ lead_id: string; last_at: string }>(
-    `select lead_id, max(created_at)::text as last_at
-     from lead_activities where account_id=$1
-     group by lead_id`,
-    [accountId],
-  );
-  const lastAct = new Map(activities.map((a) => [a.lead_id, a.last_at]));
-
-  const recommendations: FollowUpRecommendation[] = [];
-  const seen = new Set<string>();
-
-  function push(
-    lead: (typeof leads)[0],
-    bucket: FollowUpBucket,
-    reason: string,
-    hoursOverdue = 0,
-  ) {
-    if (seen.has(`${lead.id}:${bucket}`)) return;
-    seen.add(`${lead.id}:${bucket}`);
-    const last = lastAct.get(lead.id) || null;
-    const hoursSince = last
-      ? (now - new Date(last).getTime()) / 3_600_000
-      : (now - new Date(lead.created_at).getTime()) / 3_600_000;
-    recommendations.push({
-      lead_id: lead.id,
-      name: lead.name,
-      mobile: lead.mobile,
-      status: lead.status,
-      score: null,
-      score_label: null,
-      bucket,
-      priority: computePriority({
-        bucket,
-        hoursOverdue,
-        hoursSinceActivity: hoursSince,
-      }),
-      reason,
-      next_follow_up_at: lead.follow_up_at,
-      last_activity_at: last || null,
-    });
-  }
-
-  for (const lead of leads) {
-    if (lead.follow_up_at) {
-      const due = new Date(lead.follow_up_at).getTime();
-      if (due < now) {
-        push(
-          lead,
-          "overdue",
-          `Follow-up overdue by ${Math.round((now - due) / 3_600_000)}h`,
-          (now - due) / 3_600_000,
-        );
-      } else if (due - now < 24 * 3_600_000) {
-        push(lead, "pending", "Follow-up due within 24h");
-      }
-    }
-
-    if (lead.status === "new" || !lastAct.has(lead.id)) {
-      if (lead.status === "new") {
-        push(lead, "uncontacted", "Enquiry not yet contacted");
-      }
-    }
-
-    if (lead.status === "follow_up_required" || lead.status === "interested") {
-      const lastHot = lastAct.get(lead.id);
-      if (!lastHot || now - new Date(lastHot).getTime() > 24 * 3_600_000) {
-        push(lead, "follow_up_required", "Interested / follow-up lead with no recent contact");
-      }
-    }
-
-    if (lead.status === "contacted") {
-      const last = lastAct.get(lead.id);
-      if (last && now - new Date(last).getTime() > 12 * 3_600_000) {
-        push(lead, "awaiting_customer", "Awaiting customer response");
-      }
-    }
-  }
-
-  for (const cb of callbacks) {
-    if (!cb.lead_id) continue;
-    const lead = leads.find((l) => l.id === cb.lead_id);
-    if (!lead) continue;
-    push(lead, "todays_callbacks", "Callback scheduled for today");
-  }
-
-  for (const v of visits) {
-    if (v.lead_id) {
-      const lead = leads.find((l) => l.id === v.lead_id);
-      if (lead) {
-        push(
-          lead,
-          "upcoming_visits",
-          `Site visit at ${new Date(v.scheduled_at).toLocaleString()}`,
-        );
-        continue;
-      }
-    }
-    recommendations.push({
-      lead_id: v.lead_id || v.id,
-      name: v.customer_name,
-      mobile: "",
-      status: "visit",
-      score: null,
-      score_label: null,
-      bucket: "upcoming_visits",
-      priority: 22,
-      reason: `Upcoming visit ${new Date(v.scheduled_at).toLocaleString()}`,
-      next_follow_up_at: v.scheduled_at,
-      last_activity_at: null,
-    });
-  }
-
-  recommendations.sort((a, b) => b.priority - a.priority);
-  return recommendations;
+  return buildFollowUpQueue({ leads, callbacks, visits, now });
 }
 
-export function groupFollowUps(items: FollowUpRecommendation[]) {
-  const groups: Record<FollowUpBucket, FollowUpRecommendation[]> = {
-    overdue: [],
-    todays_callbacks: [],
-    uncontacted: [],
-    follow_up_required: [],
-    awaiting_customer: [],
-    upcoming_visits: [],
-    pending: [],
-  };
-  for (const item of items) {
-    groups[item.bucket]?.push(item);
-  }
-  return groups;
+/**
+ * Flat, backwards-compatible view of the queue (one row per item).
+ * Kept for existing callers/tests; the page uses getFollowUpQueue.
+ */
+export async function getFollowUpRecommendations(accountId: string) {
+  const items = await getFollowUpQueue(accountId);
+  return items.map((it) => ({
+    lead_id: it.lead_id ?? it.primary.ref_id ?? it.key,
+    name: it.name,
+    mobile: it.phone ?? "",
+    status: it.lead_id ? (it.status ?? "") : "visit",
+    group: it.group,
+    reason: it.primary.reason,
+    due_at: it.primary.due_at,
+    last_activity_at: it.last_contact_at,
+  }));
 }
