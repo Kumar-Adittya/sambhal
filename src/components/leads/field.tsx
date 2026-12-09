@@ -13,10 +13,13 @@ export function Field({
   help,
   className,
   children,
+  hideOptional,
 }: {
   id: string;
   label: string;
   required?: boolean;
+  /** For fields that always have a value (selects with a default). */
+  hideOptional?: boolean;
   error?: string;
   help?: string;
   className?: string;
@@ -30,7 +33,7 @@ export function Field({
           <span className="ml-0.5 text-destructive" aria-hidden>
             *
           </span>
-        ) : (
+        ) : hideOptional ? null : (
           <span className="ml-1.5 text-xs font-normal text-muted-foreground">optional</span>
         )}
       </label>
