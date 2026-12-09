@@ -13,6 +13,10 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { FilterChip, FilterChipGroup } from "@/components/portal/filter-chips";
+import { PageHeader } from "@/components/portal/page-header";
+import { EmptyState } from "@/components/portal/page-states";
+import { SettingsShortcut } from "@/components/settings/settings-shortcut";
 import { QueueActions, QueueToast, type ActionTarget } from "@/components/follow-ups/queue-actions";
 import { getDealerContext } from "@/lib/session";
 import { getAccountAgents } from "@/lib/queries";
@@ -259,16 +263,11 @@ export default async function FollowUpsPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="space-y-6">
-      <QueueToast />
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold leading-8 tracking-tight text-foreground">Smart follow-ups</h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Who to call next, why, and what to do. Built from reminders, callback requests, site visits and lead
-            status in your CRM. Each lead shows once.
-          </p>
-        </div>
-      </header>
+      <PageHeader
+        title="Smart follow-ups"
+        description="Who to call next, why, and what to do. Built from reminders, callback requests, site visits and lead status. Each lead shows once."
+        actions={<SettingsShortcut section="crm" label="CRM settings" iconOnlyOnMobile />}
+      />
 
       {/* Big, plain counts — each jumps to its section */}
       <nav aria-label="Queue sections" className="grid grid-cols-3 gap-2 sm:gap-3">
@@ -301,45 +300,25 @@ export default async function FollowUpsPage({ searchParams }: { searchParams: Pr
 
       {/* Queue controls: whose queue + what kind of work. Nothing else. */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Whose follow-ups">
+        <FilterChipGroup label="Whose follow-ups">
           {viewChips.map((c) => (
-            <Link
-              key={c.key}
-              href={href({ view: c.key, type })}
-              aria-current={view === c.key ? "page" : undefined}
-              className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors",
-                view === c.key
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card text-foreground hover:bg-accent",
-              )}
-            >
+            <FilterChip key={c.key} href={href({ view: c.key, type })} active={view === c.key} count={c.count}>
               {c.label}
-              <span className={cn("tabular-nums", view === c.key ? "opacity-80" : "text-muted-foreground")}>{c.count}</span>
-            </Link>
+            </FilterChip>
           ))}
           {viewAgent ? (
-            <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-primary bg-primary px-3 text-[13px] font-medium text-primary-foreground">
+            <FilterChip href={href({ view: viewAgent.id, type })} active count={inView.length}>
               {viewAgent.name}
-              <span className="opacity-80 tabular-nums">{inView.length}</span>
-            </span>
+            </FilterChip>
           ) : null}
-        </div>
-        <div className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5" role="group" aria-label="Type of work">
+        </FilterChipGroup>
+        <FilterChipGroup label="Type of work">
           {TYPES.map((t) => (
-            <Link
-              key={t.key}
-              href={href({ view: requestedView || undefined, type: t.key })}
-              aria-current={type === t.key ? "page" : undefined}
-              className={cn(
-                "inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium transition-colors",
-                type === t.key ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
-              )}
-            >
+            <FilterChip key={t.key} href={href({ view: requestedView || undefined, type: t.key })} active={type === t.key}>
               {t.label}
-            </Link>
+            </FilterChip>
           ))}
-        </div>
+        </FilterChipGroup>
       </div>
 
       {/* Team workload: only when looking at everyone, and only work that needs doing */}
@@ -396,21 +375,19 @@ export default async function FollowUpsPage({ searchParams }: { searchParams: Pr
       ) : null}
 
       {inView.length === 0 ? (
-        <Card className="flex flex-col items-center px-6 py-14 text-center">
-          <span className="grid h-12 w-12 place-items-center rounded-full bg-success-soft text-success" aria-hidden>
-            <PartyPopper className="h-6 w-6" />
-          </span>
-          <h2 className="mt-4 text-lg font-semibold text-foreground">All caught up</h2>
-          <p className="mt-1 max-w-md text-sm text-muted-foreground">
-            No follow-ups in {viewLabel} queue for today or the next 3 days. New enquiries, callback requests and
-            reminders you set will appear here as soon as they come in.
-          </p>
-          {view !== "all" && items.length > 0 ? (
-            <Link href={href({ view: "all" })} className="mt-4 text-sm font-medium text-primary hover:underline">
-              See the team&apos;s queue ({items.length})
-            </Link>
-          ) : null}
-        </Card>
+        <EmptyState
+          icon={PartyPopper}
+          tone="success"
+          title="All caught up"
+          description={`No follow-ups in ${viewLabel} queue for today or the next 3 days. New enquiries, callback requests and reminders you set will appear here as soon as they come in.`}
+          actions={
+            view !== "all" && items.length > 0 ? (
+              <Link href={href({ view: "all" })} className="text-sm font-medium text-primary hover:underline">
+                See the team&apos;s queue ({items.length})
+              </Link>
+            ) : null
+          }
+        />
       ) : (
         <>
           {activeCount === 0 ? (
@@ -463,6 +440,8 @@ export default async function FollowUpsPage({ searchParams }: { searchParams: Pr
           </p>
         </>
       )}
+      {/* Fixed-position toast: last child so it adds no gap above the header. */}
+      <QueueToast />
     </div>
   );
 }

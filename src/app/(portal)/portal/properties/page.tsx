@@ -1,10 +1,14 @@
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Building2, Layers, Plus, SearchX } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
-import { paginate, parsePage, spGet } from "@/lib/list-query";
+import { ListPagination } from "@/components/portal/list-toolbar";
+import { FilterChip, FilterChipGroup } from "@/components/portal/filter-chips";
+import { PageHeader } from "@/components/portal/page-header";
+import { EmptyState } from "@/components/portal/page-states";
+import { PropertiesToolbar } from "@/components/properties/properties-toolbar";
+import { buildQuery, paginate, parsePage, spGet } from "@/lib/list-query";
 import { listBrands } from "@/lib/brands";
 import { INVENTORY_CSV_COLUMNS } from "@/lib/inventory/csv";
 import { getListings } from "@/lib/queries";
@@ -38,15 +42,23 @@ export default async function PropertiesPage({
     listBrands(account.id),
   ]);
 
-  const filtered = listings.filter((l) => {
-    if (status === "active" && !l.active) return false;
-    if (status === "unpublished" && l.active) return false;
-    if (status !== "all" && status !== "active" && status !== "unpublished") {
-      if (!l.active || l.availability !== status) return false;
-    }
-    if (listingType !== "all" && l.listing_type !== listingType) return false;
+  // Same status rules as before; also used for the chip counts.
+  const matchesStatus = (l: (typeof listings)[number], st: string) => {
+    if (st === "active") return l.active;
+    if (st === "unpublished") return !l.active;
+    if (st !== "all") return l.active && l.availability === st;
     return true;
-  });
+  };
+  const matchesType = (l: (typeof listings)[number]) => listingType === "all" || l.listing_type === listingType;
+  const filtered = listings.filter((l) => matchesStatus(l, status) && matchesType(l));
+  const statusViews = [
+    { value: "all", label: "All" },
+    { value: "active", label: "On website" },
+    { value: "available", label: "Available" },
+    { value: "sold", label: "Sold" },
+    { value: "rented", label: "Rented" },
+    { value: "unpublished", label: "Unpublished" },
+  ].map((v) => ({ ...v, count: listings.filter((l) => matchesType(l) && matchesStatus(l, v.value)).length }));
 
   const pageData = paginate(filtered, page, pageSize);
   const brandOptions = brands.map((b) => ({ id: b.id, name: b.name, is_default: b.is_default }));
@@ -54,74 +66,66 @@ export default async function PropertiesPage({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold leading-8 tracking-tight text-foreground">Inventory</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            {isFiltered
+      <PageHeader
+        title="Properties"
+        description={
+          q
+            ? `${plural(filtered.length, "property", "properties")} found for “${q}”`
+            : isFiltered
               ? `${filtered.length} of ${plural(listings.length, "property", "properties")}`
-              : plural(listings.length, "property", "properties")}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <SettingsShortcut section="property" label="Property settings" />
-          <Button asChild variant="ghost">
-            <Link href="/portal/brands">Brands</Link>
-          </Button>
-          <ImportInventoryButton brands={brandOptions} columns={INVENTORY_CSV_COLUMNS} />
-          <Button asChild>
-            <Link href="/portal/properties/new">
-              <Plus /> Add property
-            </Link>
-          </Button>
-        </div>
-      </div>
-
-      <ListFilters
-        action="/portal/properties"
-        searchParams={sp}
-        searchPlaceholder="Search title, locality or code"
-        filters={[
-          {
-            name: "status",
-            label: "Status",
-            options: [
-              { value: "all", label: "All statuses" },
-              { value: "active", label: "On website" },
-              { value: "available", label: "Available" },
-              { value: "sold", label: "Sold" },
-              { value: "rented", label: "Rented" },
-              { value: "unpublished", label: "Unpublished" },
-            ],
-          },
-          {
-            name: "listing_type",
-            label: "Type",
-            options: [
-              { value: "all", label: "Buy & rent" },
-              { value: "sell", label: "Sell" },
-              { value: "rent", label: "Rent" },
-            ],
-          },
-        ]}
-      />
-
-      {listings.length === 0 && !isFiltered ? (
-        <Card className="flex flex-col items-center gap-3 px-6 py-12 text-center">
-          <PropertyThumb className="h-12 w-14" />
-          <p className="text-lg font-semibold text-foreground">No properties yet</p>
-          <p className="max-w-md text-sm text-muted-foreground">
-            Add your first property by hand, or bring in your whole list from Excel or Google Sheets as a CSV file.
-          </p>
-          <div className="flex flex-wrap justify-center gap-2">
+              : plural(listings.length, "property", "properties")
+        }
+        actions={
+          <>
+            <SettingsShortcut section="property" label="Property settings" iconOnlyOnMobile />
+            <Button asChild variant="outline" className="px-3 max-sm:hidden [&_svg]:text-muted-foreground">
+              <Link href="/portal/brands">
+                <Layers aria-hidden strokeWidth={1.75} />
+                Brands &amp; projects
+              </Link>
+            </Button>
             <ImportInventoryButton brands={brandOptions} columns={INVENTORY_CSV_COLUMNS} />
             <Button asChild>
               <Link href="/portal/properties/new">
                 <Plus /> Add property
               </Link>
             </Button>
-          </div>
-        </Card>
+          </>
+        }
+      />
+
+      <div className="flex flex-col gap-3">
+        <FilterChipGroup label="Property status">
+          {statusViews.map((v) => (
+            <FilterChip
+              key={v.value}
+              href={`/portal/properties${buildQuery(sp, { status: v.value === "all" ? null : v.value, page: null })}`}
+              active={status === v.value}
+              count={v.count}
+            >
+              {v.label}
+            </FilterChip>
+          ))}
+        </FilterChipGroup>
+        <PropertiesToolbar key={`${q}|${listingType}`} searchParams={sp} />
+      </div>
+
+      {listings.length === 0 && !isFiltered ? (
+        <EmptyState
+          icon={Building2}
+          title="No properties yet"
+          description="Add your first property by hand, or bring in your whole list from Excel or Google Sheets as a CSV file."
+          actions={
+            <>
+              <ImportInventoryButton brands={brandOptions} columns={INVENTORY_CSV_COLUMNS} />
+              <Button asChild>
+                <Link href="/portal/properties/new">
+                  <Plus /> Add property
+                </Link>
+              </Button>
+            </>
+          }
+        />
       ) : (
         <Card className="overflow-hidden">
           <div className="table-wrap">
@@ -197,20 +201,22 @@ export default async function PropertiesPage({
                     </td>
                   </tr>
                 ))}
-                {pageData.rows.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-10 text-center text-muted-foreground">
-                      No properties match these filters.{" "}
-                      <Link href="/portal/properties" className="text-primary hover:underline">
-                        Clear filters
-                      </Link>
-                    </td>
-                  </tr>
-                ) : null}
               </tbody>
             </table>
           </div>
-          {pageData.total > 0 ? (
+          {pageData.total === 0 ? (
+            <EmptyState
+              size="section"
+              icon={SearchX}
+              title="No properties match"
+              description="Try another name, locality or code, or clear the filters to see every property."
+              actions={
+                <Link href="/portal/properties" className="text-sm font-medium text-primary hover:underline">
+                  Clear filters
+                </Link>
+              }
+            />
+          ) : (
             <ListPagination
               inset
               pathname="/portal/properties"
@@ -221,7 +227,7 @@ export default async function PropertiesPage({
               from={pageData.from}
               to={pageData.to}
             />
-          ) : null}
+          )}
         </Card>
       )}
     </div>
