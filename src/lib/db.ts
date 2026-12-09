@@ -190,6 +190,9 @@ export async function ensureSeeded() {
             // Local/dev: also seed Aura / NestFind / Sharma catalogue dealers.
             const { seedDemoData } = await import("./seed");
             await seedDemoData();
+            // Local/dev: Aravali Crest Realty walkthrough agency (Gurugram).
+            const { ensureWalkthroughTenant } = await import("@/lib/demo/walkthrough-tenant");
+            await ensureWalkthroughTenant();
           }
         } else {
           const { ensurePortalIntegrations } = await import("./seed");
