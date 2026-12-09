@@ -189,8 +189,21 @@ export type LeadListFilters = {
   q?: string;
   /** Agent id, or "unassigned". */
   agent?: string;
+  /** Linked property (listing) id, or "none" for leads with no property. */
+  listing?: string;
+  /**
+   * Narrow to one Insights number, so a click on a number shows exactly the leads behind it:
+   *  open    = not Converted / Lost / Not Interested / Opted out
+   *  overdue = open with a follow-up time already passed
+   *  visit   = has at least one site visit that is not cancelled
+   *  lost    = Lost or Not Interested
+   */
+  show?: LeadInsightFilter;
   archived?: boolean;
 };
+
+export const LEAD_INSIGHT_FILTERS = ["open", "overdue", "visit", "lost"] as const;
+export type LeadInsightFilter = (typeof LEAD_INSIGHT_FILTERS)[number];
 
 /** WHERE clause shared by the Leads list and the By agent numbers, so both always agree. */
 export function buildLeadFilter(accountId: string, opts: LeadListFilters) {
@@ -209,6 +222,22 @@ export function buildLeadFilter(accountId: string, opts: LeadListFilters) {
   } else if (opts.agent) {
     params.push(opts.agent);
     where += ` and l.assigned_to_user_id::text = $${params.length}`;
+  }
+  if (opts.listing === "none") {
+    where += ` and l.listing_id is null`;
+  } else if (opts.listing) {
+    params.push(opts.listing);
+    where += ` and l.listing_id::text = $${params.length}`;
+  }
+  if (opts.show) {
+    const closed = `('${CLOSED_STATUSES.join("','")}')`;
+    const lost = `('${LOST_STATUSES.join("','")}')`;
+    if (opts.show === "open") where += ` and l.status not in ${closed}`;
+    else if (opts.show === "overdue")
+      where += ` and l.status not in ${closed} and l.follow_up_at is not null and l.follow_up_at < now()`;
+    else if (opts.show === "lost") where += ` and l.status in ${lost}`;
+    else if (opts.show === "visit")
+      where += ` and exists (select 1 from visits v where v.account_id = l.account_id and v.lead_id = l.id and v.status <> 'cancelled')`;
   }
   const q = opts.q?.trim();
   if (q) {
@@ -294,9 +323,10 @@ export async function searchLeads(
   const page = Math.min(Math.max(1, opts.page), totalPages);
   const start = (page - 1) * pageSize;
   const rows = await sql<Lead>(
-    `select l.*, u.name as assignee_name
+    `select l.*, u.name as assignee_name, li.property_code, li.title as listing_title
      from leads l
      left join portal_users u on u.id = l.assigned_to_user_id
+     left join listings li on li.id = l.listing_id and li.account_id = l.account_id
      where ${where}
      order by ${opts.archived ? "l.archived_at desc" : "(l.status in ('converted','lost','not_interested')) asc, l.created_at desc"}
      limit $${params.length + 1} offset $${params.length + 2}`,
