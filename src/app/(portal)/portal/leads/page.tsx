@@ -1,26 +1,29 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { Archive, Building2, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
+import { ListPagination } from "@/components/portal/list-toolbar";
 import { PersonCell } from "@/components/portal/lead-cells";
 import { ensurePortalDemoLeads } from "@/lib/integrations/portals/demo-leads";
-import { getPortalLeadAnalytics } from "@/lib/integrations/portals/lead-analytics";
 import { ensureAssignmentRule } from "@/lib/integrations/portals/lead-assignment";
 import { PORTAL_CODES } from "@/lib/integrations/portals/types";
+import { buildQuery, parsePage, spGet } from "@/lib/list-query";
 import {
-  buildQuery,
-  parsePage,
-  spGet,
-} from "@/lib/list-query";
-import { getAccountAgents, getAgentMetrics, getLeadSummary, searchLeads } from "@/lib/queries";
+  LEAD_INSIGHT_FILTERS,
+  getAccountAgents,
+  getLeadSummary,
+  searchLeads,
+  type LeadInsightFilter,
+} from "@/lib/queries";
 import { archiveStaleLostLeads } from "@/lib/leads/manage";
+import { LEAD_BREAKDOWNS, getLeadBreakdown, type LeadBreakdown } from "@/lib/leads/insights";
 import { AddLeadButton } from "@/components/leads/add-lead-dialog";
-import { AgentPerformance } from "@/components/leads/agent-performance";
 import { DeleteForeverButton, ReactivateButton } from "@/components/leads/archived-actions";
 import { ImportLeadsButton } from "@/components/leads/import-leads-dialog";
+import { LeadInsights } from "@/components/leads/lead-insights";
+import { ActiveFilterChips, LeadsToolbar } from "@/components/leads/leads-toolbar";
 import { ARCHIVE_AFTER_DAYS } from "@/lib/crm/lead-statuses";
-import { Archive } from "lucide-react";
 import { getDealerContext } from "@/lib/session";
 import {
   LEAD_STATUS_LABEL,
@@ -35,16 +38,33 @@ import { SettingsShortcut } from "@/components/settings/settings-shortcut";
 
 const PORTAL_SOURCES = new Set<string>(PORTAL_CODES);
 
+const SHOW_LABEL: Record<LeadInsightFilter, string> = {
+  open: "Open leads",
+  overdue: "Overdue follow-ups",
+  visit: "Had a site visit",
+  lost: "Lost or not interested",
+};
+
 export default async function LeadsPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const sp = await searchParams;
+  const tab = spGet(sp, "tab") === "insights" ? "insights" : "leads";
+  const byRaw = spGet(sp, "by", "agent");
+  const by: LeadBreakdown = (LEAD_BREAKDOWNS as readonly string[]).includes(byRaw)
+    ? (byRaw as LeadBreakdown)
+    : "agent";
   const status = spGet(sp, "status", "all");
   const source = spGet(sp, "source", "all");
   const q = spGet(sp, "q");
   const agent = spGet(sp, "agent", "all");
+  const listing = spGet(sp, "listing", "all");
+  const showRaw = spGet(sp, "show");
+  const show = (LEAD_INSIGHT_FILTERS as readonly string[]).includes(showRaw)
+    ? (showRaw as LeadInsightFilter)
+    : undefined;
   const archivedView = spGet(sp, "view") === "archived";
   const { page, pageSize } = parsePage(sp);
   const { account } = await getDealerContext();
@@ -55,279 +75,149 @@ export default async function LeadsPage({
   // too so the list is always right even if the job hasn't run yet.
   await archiveStaleLostLeads({ accountId: account.id }).catch(() => null);
 
-  const listFilters = {
-    status: status !== "all" ? status : undefined,
-    source: source !== "all" ? source : undefined,
-    q,
-  };
-  const [summary, pageData, analytics, assignmentRule, agentRows, agents] = await Promise.all([
-    getLeadSummary(account.id),
+  const summaryP = getLeadSummary(account.id);
+  // Keeps the account's default assignment rule in place, as this page always has.
+  const ruleP = ensureAssignmentRule(account.id);
+
+  if (tab === "insights") {
+    const [summary, rows] = await Promise.all([summaryP, getLeadBreakdown(account.id, by), ruleP]);
+    return (
+      <div className="space-y-6">
+        <LeadsHeader
+          subtitle={`How your ${plural(summary.total, "current lead", "current leads")} are spread and how they end up`}
+          tab="insights"
+        />
+        <LeadInsights by={by} rows={rows} />
+      </div>
+    );
+  }
+
+  const [summary, pageData, agents, propertyRows] = await Promise.all([
+    summaryP,
     searchLeads(account.id, {
-      ...listFilters,
+      status: status !== "all" ? status : undefined,
+      source: source !== "all" ? source : undefined,
       agent: agent !== "all" ? agent : undefined,
+      listing: listing !== "all" ? listing : undefined,
+      show,
+      q,
       archived: archivedView,
       page,
       pageSize,
     }),
-    getPortalLeadAnalytics(account.id),
-    ensureAssignmentRule(account.id),
-    getAgentMetrics(account.id, listFilters),
     getAccountAgents(account.id),
+    getLeadBreakdown(account.id, "property"),
+    ruleP,
   ]);
-  const sources = Array.from(
-    new Set([...PORTAL_CODES, ...summary.sources]),
-  ).sort();
-
-  const pipelineValue = summary.pipelineValue;
+  const sources = Array.from(new Set([...PORTAL_CODES, ...summary.sources])).sort();
+  const properties = propertyRows
+    .filter((r) => r.key)
+    .map((r) => ({
+      value: r.key as string,
+      label: [r.code, r.label].filter(Boolean).join(" · ") || "Untitled property",
+    }));
+  const agentOptions = agents.map((a) => ({ value: a.id, label: a.name }));
 
   const views = [
     { label: "All", count: summary.total, patch: { status: null } },
-    {
-      label: "New",
-      count: summary.fresh,
-      patch: { status: "new" },
-    },
-    {
-      label: "Follow-up Required",
-      count: summary.followUp,
-      patch: { status: "follow_up_required" },
-    },
-    {
-      label: "Site Visit Scheduled",
-      count: summary.siteVisit,
-      patch: { status: "site_visit_scheduled" },
-    },
-    {
-      label: "Interested",
-      count: summary.interested,
-      patch: { status: "interested" },
-    },
-    {
-      label: "Converted",
-      count: summary.converted,
-      patch: { status: "converted" },
-    },
+    { label: "New", count: summary.fresh, patch: { status: "new" } },
+    { label: "Follow-up required", count: summary.followUp, patch: { status: "follow_up_required" } },
+    { label: "Site visit scheduled", count: summary.siteVisit, patch: { status: "site_visit_scheduled" } },
+    { label: "Interested", count: summary.interested, patch: { status: "interested" } },
+    { label: "Converted", count: summary.converted, patch: { status: "converted" } },
   ];
   const isActiveView = (patch: { status: string | null }) =>
     !archivedView && (patch.status ?? "all") === status;
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold leading-8 tracking-tight">
-            Leads
-          </h1>
-          <p className="mt-1 text-muted-foreground">
-            {plural(summary.open, "open lead", "open leads")} worth{" "}
-            {inrCompact(pipelineValue)} ·{" "}
-            {plural(summary.followUp, "follow-up required", "follow-ups required")} ·{" "}
-            {plural(
-              summary.fresh,
-              "waiting for first contact",
-              "waiting for first contact",
-            )}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <SettingsShortcut section="crm" label="CRM settings" />
-          <ImportLeadsButton />
-          <AddLeadButton agents={agents.map((a) => ({ id: a.id, name: a.name }))} />
-        </div>
-      </div>
+  const chips: Array<{ param: string; label: string }> = [];
+  if (!archivedView) {
+    if (show) chips.push({ param: "show", label: SHOW_LABEL[show] });
+    if (agent !== "all")
+      chips.push({
+        param: "agent",
+        label:
+          agent === "unassigned"
+            ? "Agent: not assigned"
+            : `Agent: ${agents.find((a) => a.id === agent)?.name || "this agent"}`,
+      });
+    if (listing !== "all")
+      chips.push({
+        param: "listing",
+        label:
+          listing === "none"
+            ? "No property linked"
+            : `Property: ${properties.find((p) => p.value === listing)?.label || "this property"}`,
+      });
+    if (source !== "all") chips.push({ param: "source", label: `Source: ${sourceLabel(source)}` });
+  }
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="p-4">
-          <p className="text-xs text-muted-foreground">Portal enquiries</p>
-          <p className="mt-1 text-2xl font-semibold tabular">
-            {analytics.portal_summary.total}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {analytics.portal_summary.conversion_rate}% converted ·{" "}
-            {analytics.portal_summary.duplicates} duplicates
-          </p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs text-muted-foreground">New vs contacted</p>
-          <p className="mt-1 text-2xl font-semibold tabular">
-            {analytics.portal_summary.new_count}
-            <span className="text-base font-normal text-muted-foreground">
-              {" "}
-              / {analytics.portal_summary.contacted}
-            </span>
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Assignment · {assignmentRule.strategy.replaceAll("_", " ")}
-          </p>
-        </Card>
-        <Card className="p-4 sm:col-span-2">
-          <p className="text-xs text-muted-foreground">Leads by portal</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {PORTAL_CODES.map((code) => {
-              const row = analytics.by_source.find((s) => s.source === code);
-              const count = row?.count ?? 0;
+  const headerCount = archivedView
+    ? plural(summary.archived, "archived lead", "archived leads")
+    : plural(summary.total, "lead", "leads");
+
+  return (
+    <div className="space-y-5">
+      <LeadsHeader
+        subtitle={headerCount}
+        tab="leads"
+        actions={
+          <>
+            <ImportLeadsButton />
+            <AddLeadButton agents={agents.map((a) => ({ id: a.id, name: a.name }))} />
+          </>
+        }
+      />
+
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <nav aria-label="Lead stages" className="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto px-1 py-0.5">
+            {views.map((v) => {
+              const active = isActiveView(v.patch);
               return (
                 <Link
-                  key={code}
-                  href={`/portal/leads${buildQuery(sp, { source: code, page: null })}`}
+                  key={v.label}
+                  href={`/portal/leads${buildQuery(sp, { ...v.patch, view: null, page: null })}`}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
-                    "rounded-md border border-border px-2.5 py-1 text-sm transition-colors hover:bg-accent",
-                    source === code && "border-primary bg-brand-soft",
+                    "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    active
+                      ? "bg-brand-soft font-medium text-brand-soft-foreground"
+                      : "text-muted-foreground hover:bg-accent hover:text-foreground",
                   )}
                 >
-                  {sourceLabel(code)}
-                  <span className="ml-1.5 tabular text-muted-foreground">{count}</span>
+                  {v.label}
+                  <span className={cn("tabular text-xs", active ? "text-brand-soft-foreground" : "text-muted-foreground")}>
+                    {v.count}
+                  </span>
                 </Link>
               );
             })}
-          </div>
-        </Card>
-      </div>
-
-      {!archivedView ? (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-          <div className="min-w-0 lg:col-span-2">
-            <AgentPerformance
-              rows={agentRows}
-              searchParams={sp}
-              activeAgent={agent}
-              statusFiltered={status !== "all"}
-            />
-          </div>
-          <Card className="p-4">
-            <p className="text-sm font-medium">By property</p>
-            <p className="text-xs text-muted-foreground">Portal enquiries per property</p>
-            <ul className="mt-3 space-y-1.5 text-sm">
-              {analytics.by_property.slice(0, 6).map((p) => (
-                <li
-                  key={p.listing_id || "none"}
-                  className="flex justify-between gap-2"
-                >
-                  <span className="truncate">
-                    {p.property_code
-                      ? `${p.property_code} · ${p.title || ""}`
-                      : "Unlinked enquiry"}
-                  </span>
-                  <span className="tabular text-muted-foreground">{p.count}</span>
-                </li>
-              ))}
-              {analytics.by_property.length === 0 ? (
-                <li className="text-muted-foreground">No portal-linked properties yet</li>
-              ) : null}
-            </ul>
-          </Card>
-        </div>
-      ) : null}
-
-      <div className="flex flex-col gap-3">
-        <nav
-          aria-label="Saved views"
-          className="-mx-1 flex gap-1 overflow-x-auto border-b border-border px-1"
-        >
-          {views.map((v) => {
-            const active = isActiveView(v.patch);
-            return (
-              <Link
-                key={v.label}
-                href={`/portal/leads${buildQuery(sp, { ...v.patch, view: null, page: null })}`}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "-mb-px inline-flex h-9 shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-sm transition-colors",
-                  active
-                    ? "border-primary font-medium text-foreground"
-                    : "border-transparent text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {v.label}
-                <span
-                  className={cn(
-                    "tabular rounded-sm px-1.5 text-xs",
-                    active
-                      ? "bg-brand-soft text-brand-soft-foreground"
-                      : "bg-muted text-muted-foreground",
-                  )}
-                >
-                  {v.count}
-                </span>
-              </Link>
-            );
-          })}
+          </nav>
           <Link
-            href={`/portal/leads${buildQuery(sp, { view: archivedView ? null : "archived", status: null, agent: null, page: null })}`}
+            href={`/portal/leads${buildQuery(sp, { view: archivedView ? null : "archived", status: null, agent: null, listing: null, show: null, page: null })}`}
             aria-current={archivedView ? "page" : undefined}
             className={cn(
-              "-mb-px ml-auto inline-flex h-9 shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-sm transition-colors",
+              "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               archivedView
-                ? "border-primary font-medium text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
+                ? "bg-brand-soft font-medium text-brand-soft-foreground"
+                : "text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
           >
             <Archive className="h-3.5 w-3.5" aria-hidden />
             Archived
-            <span
-              className={cn(
-                "tabular rounded-sm px-1.5 text-xs",
-                archivedView ? "bg-brand-soft text-brand-soft-foreground" : "bg-muted text-muted-foreground",
-              )}
-            >
-              {summary.archived}
-            </span>
+            <span className="tabular text-xs">{summary.archived}</span>
           </Link>
-        </nav>
+        </div>
 
-        <ListFilters
-          key={`${status}|${source}|${agent}|${q}`}
-          action="/portal/leads"
+        <LeadsToolbar
+          key={`${status}|${source}|${agent}|${listing}|${q}`}
           searchParams={sp}
-          searchPlaceholder="Search name, mobile, locality, external id"
-          filters={[
-            {
-              name: "status",
-              label: "Stage",
-              options: [
-                { value: "all", label: "Any stage" },
-                ...Object.entries(LEAD_STATUS_LABEL).map(([value, label]) => ({
-                  value,
-                  label,
-                })),
-              ],
-            },
-            {
-              name: "source",
-              label: "Source",
-              options: [
-                { value: "all", label: "Any source" },
-                ...sources.map((s) => ({ value: s, label: sourceLabel(s) })),
-              ],
-            },
-            {
-              name: "agent",
-              label: "Agent",
-              options: [
-                { value: "all", label: "Any agent" },
-                { value: "unassigned", label: "Not assigned" },
-                ...agents.map((a) => ({ value: a.id, label: a.name })),
-              ],
-            },
-          ]}
+          sources={sources.map((s) => ({ value: s, label: sourceLabel(s) }))}
+          agents={agentOptions}
+          properties={properties}
         />
+        <ActiveFilterChips searchParams={sp} chips={chips} />
       </div>
-
-      {!archivedView && agent !== "all" ? (
-        <p className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="rounded-md bg-brand-soft px-2.5 py-1 text-brand-soft-foreground">
-            Showing leads of{" "}
-            <b>
-              {agent === "unassigned"
-                ? "no agent (not assigned)"
-                : agents.find((a) => a.id === agent)?.name || "this agent"}
-            </b>
-          </span>
-          <Link href={`/portal/leads${buildQuery(sp, { agent: null, page: null })}`} className="text-primary hover:underline">
-            Show all agents
-          </Link>
-        </p>
-      ) : null}
 
       {archivedView ? (
         <p className="text-sm text-muted-foreground">
@@ -457,8 +347,22 @@ export default async function LeadsPage({
                         ? ` · ${inrCompact(Number(l.budget_max))}`
                         : ""}
                     </span>
-                    <span className="block text-xs text-muted-foreground">
+                    <span
+                      className="block max-w-[340px] truncate text-xs text-muted-foreground"
+                      title={
+                        l.listing_title
+                          ? `Linked property: ${[l.property_code, l.listing_title].filter(Boolean).join(" · ")}`
+                          : undefined
+                      }
+                    >
                       {l.preferred_location || "No locality"}
+                      {l.listing_id && l.property_code ? (
+                        <>
+                          {" · "}
+                          <Building2 className="mb-px inline h-3 w-3" aria-label="Linked property" />{" "}
+                          {l.property_code}
+                        </>
+                      ) : null}
                     </span>
                   </td>
                   <td>
@@ -503,6 +407,58 @@ export default async function LeadsPage({
         />
       </Card>
       )}
+    </div>
+  );
+}
+
+/** Shared page header: compact title, count line, tabs, and per-tab actions. */
+function LeadsHeader({
+  subtitle,
+  tab,
+  actions,
+}: {
+  subtitle: string;
+  tab: "leads" | "insights";
+  actions?: ReactNode;
+}) {
+  const tabs = [
+    { key: "leads", label: "Leads", href: "/portal/leads" },
+    { key: "insights", label: "Insights", href: "/portal/leads?tab=insights" },
+  ] as const;
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold leading-8 tracking-tight">
+            {tab === "insights" ? "Lead insights" : "Leads"}
+          </h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <SettingsShortcut section="crm" label="CRM settings" />
+          {actions}
+        </div>
+      </div>
+      <nav aria-label="Leads sections" className="flex gap-1 border-b border-border">
+        {tabs.map((t) => {
+          const active = t.key === tab;
+          return (
+            <Link
+              key={t.key}
+              href={t.href}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "-mb-px inline-flex h-10 items-center border-b-2 px-3 text-sm transition-colors focus-visible:rounded-t-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                active
+                  ? "border-primary font-medium text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t.label}
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 }
