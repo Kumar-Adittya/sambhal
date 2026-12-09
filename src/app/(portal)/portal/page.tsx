@@ -305,18 +305,10 @@ export default async function DashboardPage({
               <Button asChild size="sm">
                 <Link
                   href={
-                    followUpLeads.length > 0
-                      ? "/portal/leads?status=follow_up_required"
-                      : newUncontacted.length > 0
-                        ? "/portal/leads?status=new"
-                        : "/portal/callbacks"
+"/portal/follow-ups"
                   }
                 >
-                  {followUpLeads.length > 0
-                    ? "Open follow-ups"
-                    : newUncontacted.length > 0
-                      ? "Open new leads"
-                      : "Open callbacks"}
+Open Smart follow-ups
                   <ArrowRight strokeWidth={1.75} aria-hidden />
                 </Link>
               </Button>
