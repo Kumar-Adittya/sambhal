@@ -10,6 +10,9 @@ export default async function EditPropertyPage({ params }: { params: Promise<{ i
   const { account } = await getDealerContext();
   const listing = await getListing(account.id, id);
   if (!listing) notFound();
+  const { listingAttachments } = await import("@/lib/storage/listing-media-sync");
+  const attachments = await listingAttachments(account.id, listing.id).catch(() => ({ floor_plans: [], documents: [] }));
+  const { directUploadEnabled, s3Configured } = await import("@/lib/storage/config");
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -25,7 +28,12 @@ export default async function EditPropertyPage({ params }: { params: Promise<{ i
           {listing.title} · <span className="font-mono">{listing.property_code}</span>
         </p>
       </div>
-      <PropertyWizard mode="edit" initial={listing} />
+      <PropertyWizard
+        mode="edit"
+        initial={listing}
+        initialAttachments={attachments}
+        directUpload={directUploadEnabled() && s3Configured()}
+      />
     </div>
   );
 }

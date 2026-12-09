@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ImageOff, Pencil } from "lucide-react";
+import { ArrowLeft, FileText, ImageOff, Lock, Pencil } from "lucide-react";
+import { formatBytes } from "@/lib/media-rules";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -26,8 +27,10 @@ export default async function PropertyDetailPage({ params }: { params: Promise<{
   if (!l) notFound();
 
   const images = (l.images || []).filter(Boolean);
+  const { listingAttachments } = await import("@/lib/storage/listing-media-sync");
+  const files = await listingAttachments(account.id, l.id).catch(() => ({ floor_plans: [], documents: [] }));
   const price = Number(l.price);
-  const isFileVideo = l.video_url ? /^\/media\/listings\//.test(l.video_url) || /\.(mp4|webm|mov)(\?|$)/i.test(l.video_url) : false;
+  const isFileVideo = l.video_url ? /^\/media\/(listings|a)\//.test(l.video_url) || /\.(mp4|webm|mov)(\?|$)/i.test(l.video_url) : false;
   const facts: Array<[string, string | null]> = [
     ["Intent", INTENT_LABEL[l.listing_type] || l.listing_type],
     ["Type", l.property_type],
@@ -118,6 +121,46 @@ export default async function PropertyDetailPage({ params }: { params: Promise<{
                 <a href={l.video_url} target="_blank" rel="noreferrer" className="break-all text-sm text-primary hover:underline">
                   {l.video_url}
                 </a>
+              )}
+            </Card>
+          ) : null}
+
+          {files.floor_plans.length || files.documents.length ? (
+            <Card className="space-y-4 p-4">
+              {(
+                [
+                  ["Floor plans", files.floor_plans, false],
+                  ["Documents", files.documents, true],
+                ] as const
+              ).map(([title, list, isPrivate]) =>
+                list.length ? (
+                  <div key={title} className="space-y-2">
+                    <h2 className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                      {title}
+                      {isPrivate ? (
+                        <span className="inline-flex items-center gap-1 rounded-sm bg-muted px-1.5 py-0.5 text-[11px] font-normal text-muted-foreground">
+                          <Lock className="h-3 w-3" aria-hidden /> Only your team
+                        </span>
+                      ) : null}
+                    </h2>
+                    <ul className="divide-y divide-border rounded-md border border-border">
+                      {list.map((f) => (
+                        <li key={f.id}>
+                          <a
+                            href={isPrivate ? `/api/media/${f.id}/download?inline=1` : f.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center gap-2 px-3 py-2 text-sm text-foreground hover:bg-accent"
+                          >
+                            <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                            <span className="min-w-0 flex-1 truncate">{f.name || "File"}</span>
+                            <span className="text-xs text-muted-foreground">{formatBytes(f.size)}</span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null,
               )}
             </Card>
           ) : null}

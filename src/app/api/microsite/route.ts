@@ -78,13 +78,29 @@ export async function PATCH(request: Request) {
     ],
   );
 
+  if (typeof body.favicon_url === "string") {
+    await sql(`update microsite_settings set favicon_url = $2 where account_id=$1`, [
+      account.id,
+      body.favicon_url.trim() || null,
+    ]);
+  }
+
   if (body.clear_logo) {
     await sql(`update microsite_settings set logo_url = null where account_id=$1`, [
       account.id,
     ]);
   }
 
+  // File uploaded images under tenants/<slug>/microsites/main/… and delete replaced ones.
+  try {
+    const { syncMicrositeMedia } = await import("@/lib/storage/microsite-media-sync");
+    await syncMicrositeMedia({ id: account.id, slug: account.slug }, body);
+  } catch (error) {
+    console.error("[microsite] media sync failed", error instanceof Error ? error.message : error);
+  }
+
   revalidatePath("/portal/microsite");
   revalidatePath(`/site/${account.slug}`);
-  return NextResponse.json({ microsite });
+  const fresh = await sqlOne(`select * from microsite_settings where account_id=$1`, [account.id]);
+  return NextResponse.json({ microsite: fresh ?? microsite });
 }

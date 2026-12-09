@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { PropertyWizard } from "@/components/properties/property-wizard";
+import { directUploadEnabled, s3Configured } from "@/lib/storage/config";
 
 export default function NewPropertyPage() {
   return (
@@ -14,7 +15,7 @@ export default function NewPropertyPage() {
         </Link>
         <h1 className="mt-1 text-2xl font-semibold leading-8 tracking-tight text-foreground">Add property</h1>
       </div>
-      <PropertyWizard mode="create" />
+      <PropertyWizard mode="create" directUpload={directUploadEnabled() && s3Configured()} />
     </div>
   );
 }

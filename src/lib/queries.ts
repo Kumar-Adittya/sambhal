@@ -782,6 +782,7 @@ export async function getPublicDealer(slug: string) {
        m.primary_color,
        m.accent_color,
        m.banner_images,
+       m.favicon_url,
        m.contact_phone,
        m.contact_email,
        m.contact_whatsapp,

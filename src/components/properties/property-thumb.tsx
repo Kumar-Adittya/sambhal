@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Building2, Home, Store } from "lucide-react";
+import { thumbnailUrl } from "@/lib/media-rules";
 import { cn } from "@/lib/utils";
 
 /**
@@ -40,8 +41,7 @@ export function PropertyThumb({
       {showImage ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          ref={imgRef}
-          src={src as string}
+          src={thumbnailUrl(src as string)}
           alt={alt}
           loading="lazy"
           decoding="async"

@@ -17,7 +17,9 @@ export async function GET(
     id,
   ]);
   if (!listing) return NextResponse.json({ error: "not found" }, { status: 404 });
-  return NextResponse.json({ listing });
+  const { listingAttachments } = await import("@/lib/storage/listing-media-sync");
+  const attachments = await listingAttachments(account.id, id).catch(() => ({ floor_plans: [], documents: [] }));
+  return NextResponse.json({ listing, ...attachments });
 }
 
 export async function PATCH(
@@ -106,9 +108,24 @@ export async function PATCH(
     ],
   );
 
+  let mediaError: string | null = null;
+  if (listing) {
+    const { syncListingMedia, applySanitizedListingMedia } = await import("@/lib/storage/listing-media-sync");
+    try {
+      const clean = await syncListingMedia({ id: account.id, slug: account.slug }, id, body);
+      if (await applySanitizedListingMedia(account.id, id, body, clean)) {
+        if (clean.images) listing.images = clean.images;
+        if (clean.video_url !== undefined) listing.video_url = clean.video_url || null;
+      }
+    } catch (error) {
+      mediaError = "Saved, but some files couldn't be filed. Save again to retry.";
+      console.error("[listings] media sync failed", error instanceof Error ? error.message : error);
+    }
+  }
+
   revalidatePath("/portal/properties");
   revalidatePath(`/portal/properties/${id}`);
-  return NextResponse.json({ listing });
+  return NextResponse.json({ listing, ...(mediaError ? { media_warning: mediaError } : {}) });
 }
 
 export async function DELETE(
@@ -120,7 +137,13 @@ export async function DELETE(
   if (!_apiCtx.ok) return _apiCtx.response;
   const { account } = _apiCtx;
   const { id } = await params;
-  await sql(`delete from listings where account_id=$1 and id=$2`, [account.id, id]);
+  const deleted = await sql(`delete from listings where account_id=$1 and id=$2 returning id`, [account.id, id]);
+  if (deleted.length) {
+    const { deleteListingMedia } = await import("@/lib/storage/listing-media-sync");
+    await deleteListingMedia(account.id, id).catch((error) =>
+      console.error("[listings] media cleanup failed", error instanceof Error ? error.message : error),
+    );
+  }
   revalidatePath("/portal/properties");
   return NextResponse.json({ ok: true });
 }
