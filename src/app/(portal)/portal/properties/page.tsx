@@ -49,7 +49,14 @@ export default async function PropertiesPage({
     if (st !== "all") return l.active && l.availability === st;
     return true;
   };
-  const matchesType = (l: (typeof listings)[number]) => listingType === "all" || l.listing_type === listingType;
+  const matchesType = (l: (typeof listings)[number]) => {
+    if (listingType === "all") return true;
+    // Sale inventory is stored as buy (and historically sell).
+    if (listingType === "sale" || listingType === "sell" || listingType === "buy") {
+      return l.listing_type === "buy" || l.listing_type === "sell";
+    }
+    return l.listing_type === listingType;
+  };
   const filtered = listings.filter((l) => matchesStatus(l, status) && matchesType(l));
   const statusViews = [
     { value: "all", label: "All" },

@@ -18,10 +18,12 @@ export function WhatsAppFab({
 
   // Demo microsites use fictional numbers; never send visitors to wa.me.
   if (isFictionalPhone(phone)) return null;
+  const href = whatsappLink(phone, message);
+  if (!href) return null;
 
   return (
     <a
-      href={whatsappLink(phone, message)}
+      href={href}
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Chat on WhatsApp"

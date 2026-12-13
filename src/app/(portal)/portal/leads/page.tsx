@@ -64,6 +64,8 @@ export default async function LeadsPage({
   const q = spGet(sp, "q");
   const agent = spGet(sp, "agent", "all");
   const listing = spGet(sp, "listing", "all");
+  const from = spGet(sp, "from");
+  const to = spGet(sp, "to");
   const showRaw = spGet(sp, "show");
   const show = (LEAD_INSIGHT_FILTERS as readonly string[]).includes(showRaw)
     ? (showRaw as LeadInsightFilter)
@@ -71,6 +73,9 @@ export default async function LeadsPage({
   const archivedView = spGet(sp, "view") === "archived";
   const { page, pageSize } = parsePage(sp);
   const { account } = await getDealerContext();
+  const dayOk = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+  const fromDay = dayOk(from) ? from : undefined;
+  const toDay = dayOk(to) ? to : undefined;
 
   // DEMO portal samples are only for demo tenants; real accounts skip these checks.
   if (account.is_demo) await ensurePortalDemoLeads(account.slug);
@@ -104,6 +109,8 @@ export default async function LeadsPage({
       listing: listing !== "all" ? listing : undefined,
       show,
       q,
+      from: fromDay,
+      to: toDay,
       archived: archivedView,
       page,
       pageSize,
@@ -152,11 +159,32 @@ export default async function LeadsPage({
             : `Property: ${properties.find((p) => p.value === listing)?.label || "this property"}`,
       });
     if (source !== "all") chips.push({ param: "source", label: `Source: ${sourceLabel(source)}` });
+    if (fromDay || toDay) {
+      chips.push({
+        param: fromDay && toDay ? "from" : fromDay ? "from" : "to",
+        label:
+          fromDay && toDay
+            ? `Created ${fromDay} → ${toDay}`
+            : fromDay
+              ? `Created from ${fromDay}`
+              : `Created until ${toDay}`,
+      });
+    }
   }
 
+  const isFiltered =
+    Boolean(q) ||
+    status !== "all" ||
+    source !== "all" ||
+    agent !== "all" ||
+    listing !== "all" ||
+    Boolean(show) ||
+    Boolean(fromDay || toDay);
   const headerCount = archivedView
     ? plural(summary.archived, "archived lead", "archived leads")
-    : plural(summary.total, "lead", "leads");
+    : isFiltered
+      ? `${plural(pageData.total, "matching lead", "matching leads")} · ${plural(summary.total, "lead", "leads")} total`
+      : plural(summary.total, "lead", "leads");
 
   return (
     <div className="space-y-5">

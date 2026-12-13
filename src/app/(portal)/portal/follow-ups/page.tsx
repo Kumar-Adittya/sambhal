@@ -247,12 +247,13 @@ export default async function FollowUpsPage({ searchParams }: { searchParams: Pr
           : it.agent_id === view,
   );
   const shown = inView.filter((it) => matchesType(it, type));
-  const summary = summarizeQueue(inView);
+  // Summary cards must match the filtered list (type + agent view), not the unfiltered queue.
+  const summary = summarizeQueue(shown);
   const team = summarizeQueue(items);
   const viewAgent = agents.find((a) => a.id === view);
   const viewLabel =
     view === "me" ? "your" : view === "all" ? "the team's" : view === "unassigned" ? "unassigned" : `${viewAgent?.name ?? "this agent"}'s`;
-  const nextUp = inView.find((i) => i.group === "upcoming");
+  const nextUp = shown.find((i) => i.group === "upcoming");
   const activeCount = summary.now + summary.today;
 
   const viewChips = [
@@ -409,9 +410,7 @@ export default async function FollowUpsPage({ searchParams }: { searchParams: Pr
                   <h2 id={`${g.key}-title`} className="flex items-center gap-2 text-base font-semibold text-foreground">
                     <span className={cn("h-2 w-2 rounded-full", GROUP_STYLE[g.key].bar)} aria-hidden />
                     {g.title}
-                    <span className="text-sm font-normal tabular-nums text-muted-foreground">
-                      {type === "all" ? total : `${rows.length} of ${total}`}
-                    </span>
+                    <span className="text-sm font-normal tabular-nums text-muted-foreground">{total}</span>
                   </h2>
                   <p className="text-xs text-muted-foreground">{g.hint}</p>
                 </div>

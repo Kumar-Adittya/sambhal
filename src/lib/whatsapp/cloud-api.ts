@@ -26,6 +26,7 @@ export type WaSendResult =
       mode: "demo" | "live";
       delivery_status: "failed";
       error: string;
+      code?: string;
       simulated: boolean;
     };
 
@@ -36,6 +37,48 @@ type WaCreds = {
   phone_number_id?: string;
   waba_id?: string;
 };
+
+function isWhatsAppAuthError(message: string, status?: number) {
+  if (status === 401 || status === 403) return true;
+  return /authenticat|oauth|access token|session has expired|error validating/i.test(message);
+}
+
+async function markWhatsAppReauthRequired(accountId: string, detail: string) {
+  await sql(
+    `update account_wa set
+       reauth_required_at = coalesce(reauth_required_at, now()),
+       last_wa_error = $2,
+       updated_at = now()
+     where account_id=$1`,
+    [accountId, detail.slice(0, 500)],
+  ).catch(() => undefined);
+}
+
+async function failLiveSendFromGraph(input: {
+  accountId: string;
+  status: number;
+  message: string;
+}): Promise<Extract<WaSendResult, { ok: false }>> {
+  if (isWhatsAppAuthError(input.message, input.status)) {
+    await markWhatsAppReauthRequired(input.accountId, input.message);
+    return {
+      ok: false,
+      mode: "live",
+      delivery_status: "failed",
+      error:
+        "WhatsApp authentication failed. Reconnect WhatsApp in Settings and save a new access token.",
+      code: "reauth_required",
+      simulated: false,
+    };
+  }
+  return {
+    ok: false,
+    mode: "live",
+    delivery_status: "failed",
+    error: input.message,
+    simulated: false,
+  };
+}
 
 async function loadEncryptedBlob(accountId: string) {
   return sqlOne<{
@@ -806,13 +849,11 @@ export async function sendWhatsAppText(input: {
       error?: { message?: string };
     };
     if (!res.ok) {
-      return {
-        ok: false,
-        mode: "live",
-        delivery_status: "failed",
-        error: json.error?.message || `HTTP ${res.status}`,
-        simulated: false,
-      };
+      return failLiveSendFromGraph({
+        accountId: input.accountId,
+        status: res.status,
+        message: json.error?.message || `HTTP ${res.status}`,
+      });
     }
     return {
       ok: true,
@@ -1154,13 +1195,11 @@ export async function sendWhatsAppTemplate(input: {
       error?: { message?: string };
     };
     if (!res.ok) {
-      return {
-        ok: false,
-        mode: "live",
-        delivery_status: "failed",
-        error: json.error?.message || `HTTP ${res.status}`,
-        simulated: false,
-      };
+      return failLiveSendFromGraph({
+        accountId: input.accountId,
+        status: res.status,
+        message: json.error?.message || `HTTP ${res.status}`,
+      });
     }
     const providerMessageId = json.messages?.[0]?.id ?? null;
     try {

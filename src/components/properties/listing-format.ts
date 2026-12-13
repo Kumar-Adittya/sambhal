@@ -25,7 +25,7 @@ export function exactPrice(price: number | string | null | undefined, listingTyp
 
 export const INTENT_LABEL: Record<string, string> = {
   sell: "For sale",
-  buy: "Buy",
+  buy: "For sale",
   rent: "For rent",
   lease: "For lease",
 };

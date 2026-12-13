@@ -10,9 +10,10 @@ import { cn } from "@/lib/utils";
 const MANAGED = new Set(["q", "listing_type", "page"]);
 
 const TYPE_OPTIONS = [
-  { value: "all", label: "Buy & rent" },
-  { value: "sell", label: "Sell" },
-  { value: "rent", label: "Rent" },
+  { value: "all", label: "All intents" },
+  { value: "sale", label: "For sale" },
+  { value: "rent", label: "For rent" },
+  { value: "lease", label: "For lease" },
 ];
 
 /**

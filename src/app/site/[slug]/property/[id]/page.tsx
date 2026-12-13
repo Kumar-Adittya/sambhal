@@ -28,7 +28,7 @@ import {
   trackWebsiteEvent,
 } from "@/lib/queries";
 import { resolveEnquirySource } from "@/lib/integrations/portals/attribution";
-import { formatInr, isFictionalPhone } from "@/lib/utils";
+import { formatInr, formatPropertyAddress, isFictionalPhone } from "@/lib/utils";
 
 /** "2200.00" -> "2,200", "2.0" -> "2". Display only. */
 function num(value: number | string | null | undefined) {
@@ -257,7 +257,11 @@ export default async function PropertyDetailPage({
             <p className="mt-3 flex items-start gap-1.5 text-[15px] text-[var(--muted-foreground)]">
               <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <span>
-                {[listing.address, listing.locality, listing.city].filter(Boolean).join(", ")}
+                {formatPropertyAddress({
+                  address: listing.address,
+                  locality: listing.locality,
+                  city: listing.city,
+                })}
               </span>
             </p>
 

@@ -61,50 +61,80 @@ export async function POST(request: Request) {
   const brandId = body.brand_id ? String(body.brand_id) : defaultBrand?.id || null;
   const projectId = body.project_id ? String(body.project_id) : null;
 
-  const row = await sqlOne(
-    `insert into listings (
-      account_id, property_code, title, property_type, listing_type, category,
-      city, locality, address, price, negotiable, bhk, bathrooms, area, area_unit,
-      carpet_area, builtup_area, furnishing, floor_no, total_floors, amenities,
-      description, images, video_url, availability, featured, source, active,
-      brand_id, project_id, state, pincode
-    ) values (
-      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,'manual',$27,$28,$29,$30,$31
-    ) returning *`,
-    [
-      account.id,
-      property_code,
-      title,
-      String(body.property_type || "Apartment"),
-      String(body.listing_type || "sell"),
-      String(body.category || "residential"),
-      String(body.city || ""),
-      String(body.locality || ""),
-      body.address ?? null,
-      Number(body.price || 0),
-      body.negotiable !== false,
-      body.bhk != null ? Number(body.bhk) : null,
-      body.bathrooms != null ? Number(body.bathrooms) : null,
-      body.area != null ? Number(body.area) : null,
-      body.area_unit ?? "sqft",
-      body.carpet_area != null ? Number(body.carpet_area) : null,
-      body.builtup_area != null ? Number(body.builtup_area) : null,
-      body.furnishing ?? null,
-      body.floor_no ?? null,
-      body.total_floors != null ? Number(body.total_floors) : null,
-      Array.isArray(body.amenities) ? body.amenities : [],
-      body.description ?? null,
-      Array.isArray(body.images) ? body.images : [],
-      body.video_url ?? null,
-      String(body.availability || "available"),
-      Boolean(body.featured),
-      body.active !== false,
-      brandId,
-      projectId,
-      body.state ? String(body.state) : null,
-      body.pincode ? String(body.pincode) : null,
-    ],
+  const duplicate = await sqlOne<{ id: string; title: string }>(
+    `select id, title from listings where account_id=$1 and lower(property_code)=lower($2) limit 1`,
+    [account.id, property_code],
   );
+  if (duplicate) {
+    return NextResponse.json(
+      {
+        error: `Code ${property_code} is already used by ‘${duplicate.title}’. Use another code.`,
+        code: "duplicate_property_code",
+        existing_id: duplicate.id,
+      },
+      { status: 409 },
+    );
+  }
+
+  let row;
+  try {
+    row = await sqlOne(
+      `insert into listings (
+        account_id, property_code, title, property_type, listing_type, category,
+        city, locality, address, price, negotiable, bhk, bathrooms, area, area_unit,
+        carpet_area, builtup_area, furnishing, floor_no, total_floors, amenities,
+        description, images, video_url, availability, featured, source, active,
+        brand_id, project_id, state, pincode
+      ) values (
+        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,'manual',$27,$28,$29,$30,$31
+      ) returning *`,
+      [
+        account.id,
+        property_code,
+        title,
+        String(body.property_type || "Apartment"),
+        String(body.listing_type || "buy"),
+        String(body.category || "residential"),
+        String(body.city || ""),
+        String(body.locality || ""),
+        body.address ?? null,
+        Number(body.price || 0),
+        body.negotiable !== false,
+        body.bhk != null ? Number(body.bhk) : null,
+        body.bathrooms != null ? Number(body.bathrooms) : null,
+        body.area != null ? Number(body.area) : null,
+        body.area_unit ?? "sqft",
+        body.carpet_area != null ? Number(body.carpet_area) : null,
+        body.builtup_area != null ? Number(body.builtup_area) : null,
+        body.furnishing ?? null,
+        body.floor_no ?? null,
+        body.total_floors != null ? Number(body.total_floors) : null,
+        Array.isArray(body.amenities) ? body.amenities : [],
+        body.description ?? null,
+        Array.isArray(body.images) ? body.images : [],
+        body.video_url ?? null,
+        String(body.availability || "available"),
+        Boolean(body.featured),
+        body.active !== false,
+        brandId,
+        projectId,
+        body.state ? String(body.state) : null,
+        body.pincode ? String(body.pincode) : null,
+      ],
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/unique|duplicate|23505/i.test(message)) {
+      return NextResponse.json(
+        {
+          error: `Code ${property_code} is already used. Use another code.`,
+          code: "duplicate_property_code",
+        },
+        { status: 409 },
+      );
+    }
+    throw error;
+  }
 
   if (row?.id) {
     const { syncListingMedia, applySanitizedListingMedia } = await import("@/lib/storage/listing-media-sync");

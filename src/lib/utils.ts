@@ -57,9 +57,59 @@ export function isFictionalPhone(phone: string | null | undefined) {
   return national !== null && national.startsWith("0");
 }
 
+/** Normalize Indian mobiles to wa.me digits (91XXXXXXXXXX). */
+export function normalizeWhatsAppDigits(phone: string | null | undefined) {
+  let digits = String(phone ?? "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.length === 10) digits = `91${digits}`;
+  else if (digits.length === 11 && digits.startsWith("0")) digits = `91${digits.slice(1)}`;
+  else if (digits.length === 12 && digits.startsWith("91")) { /* already E.164-ish */ }
+  else if (digits.startsWith("91") && digits.length > 12) digits = digits.slice(0, 12);
+  return digits;
+}
+
 export function whatsappLink(phone: string, message: string) {
-  const digits = phone.replace(/\D/g, "");
+  const digits = normalizeWhatsAppDigits(phone);
+  if (!digits) return "";
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+/**
+ * Build a display address without repeating locality/road segments already
+ * present in the street address (common when address embeds locality).
+ */
+export function formatPropertyAddress(parts: {
+  address?: string | null;
+  locality?: string | null;
+  city?: string | null;
+  state?: string | null;
+  pincode?: string | null;
+}) {
+  const chunks: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of [parts.address, parts.locality, parts.city, parts.state, parts.pincode]) {
+    const part = String(raw ?? "").trim();
+    if (!part) continue;
+    const key = part.toLowerCase().replace(/\s+/g, " ");
+    if (seen.has(key)) continue;
+    // Skip if this segment is already contained in a previous longer chunk.
+    if ([...seen].some((s) => s.includes(key) || key.includes(s))) {
+      // Prefer the longer form already kept; skip shorter duplicates.
+      const longerExists = [...chunks].some((c) => c.toLowerCase().replace(/\s+/g, " ").includes(key));
+      if (longerExists) continue;
+      // Replace shorter prior chunk with this longer one.
+      const idx = chunks.findIndex((c) => key.includes(c.toLowerCase().replace(/\s+/g, " ")));
+      if (idx >= 0) {
+        seen.delete(chunks[idx].toLowerCase().replace(/\s+/g, " "));
+        chunks[idx] = part;
+        seen.add(key);
+        continue;
+      }
+    }
+    chunks.push(part);
+    seen.add(key);
+  }
+  return chunks.join(", ") || "";
 }
 
 export function calcQuotationTotal(input: {
@@ -74,6 +124,9 @@ export function calcQuotationTotal(input: {
   additional_charges?: number;
   taxes?: number;
   discount?: number;
+  /** Explicitly ignored — token/booking are advances, not part of consideration. */
+  token_amount?: number;
+  booking_amount?: number;
 }) {
   const base = Number(input.negotiated_price || input.property_price || 0);
   return (
@@ -88,4 +141,13 @@ export function calcQuotationTotal(input: {
     Number(input.taxes || 0) -
     Number(input.discount || 0)
   );
+}
+
+/** Remaining payable after subtracting token and booking advances from consideration total. */
+export function calcQuotationPayable(
+  total: number,
+  token_amount?: number,
+  booking_amount?: number,
+) {
+  return Math.max(0, Number(total || 0) - Number(token_amount || 0) - Number(booking_amount || 0));
 }

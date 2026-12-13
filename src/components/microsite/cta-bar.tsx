@@ -74,11 +74,19 @@ export function CtaBar({
         <Button
           type="button"
           className={cn("bg-[#25D366] text-white hover:opacity-90", btn)}
-          disabled={isFictionalPhone(phone)}
-          title={isFictionalPhone(phone) ? "WhatsApp is off on this demo site" : undefined}
+          disabled={isFictionalPhone(phone) || !whatsappLink(phone, waMessage)}
+          title={
+            isFictionalPhone(phone)
+              ? "WhatsApp is off on this demo site"
+              : !phone?.trim()
+                ? "WhatsApp number is not configured"
+                : undefined
+          }
           onClick={async () => {
+            const href = whatsappLink(phone, waMessage);
+            if (!href) return;
             await trackCta({ accountId, slug, source: "cta_whatsapp", listingId, path });
-            window.open(whatsappLink(phone, waMessage), "_blank", "noopener,noreferrer");
+            window.open(href, "_blank", "noopener,noreferrer");
           }}
         >
           <MessageCircle className="h-4 w-4 shrink-0" />

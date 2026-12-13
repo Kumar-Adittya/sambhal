@@ -191,6 +191,10 @@ export type LeadListFilters = {
   agent?: string;
   /** Linked property (listing) id, or "none" for leads with no property. */
   listing?: string;
+  /** Inclusive YYYY-MM-DD created_at lower bound (IST calendar day). */
+  from?: string;
+  /** Inclusive YYYY-MM-DD created_at upper bound (IST calendar day). */
+  to?: string;
   /**
    * Narrow to one Insights number, so a click on a number shows exactly the leads behind it:
    *  open    = not Converted / Lost / Not Interested / Opted out
@@ -245,9 +249,29 @@ export function buildLeadFilter(accountId: string, opts: LeadListFilters) {
     const literal = q.replace(/[\\%_]/g, (c) => "\\" + c);
     params.push(`%${literal}%`);
     const p = `$${params.length}`;
-    where += ` and (coalesce(l.name,'') ilike ${p} or coalesce(l.mobile,'') ilike ${p}
-      or coalesce(l.preferred_location,'') ilike ${p} or coalesce(l.email,'') ilike ${p}
-      or coalesce(l.external_lead_id,'') ilike ${p})`;
+    const digits = q.replace(/\D/g, "");
+    if (digits.length >= 5) {
+      params.push(`%${digits}%`);
+      const dp = `$${params.length}`;
+      where += ` and (coalesce(l.name,'') ilike ${p} or coalesce(l.mobile,'') ilike ${p}
+        or regexp_replace(coalesce(l.mobile,''), '\\D', '', 'g') like ${dp}
+        or regexp_replace(coalesce(l.whatsapp_number,''), '\\D', '', 'g') like ${dp}
+        or coalesce(l.preferred_location,'') ilike ${p} or coalesce(l.email,'') ilike ${p}
+        or coalesce(l.external_lead_id,'') ilike ${p})`;
+    } else {
+      where += ` and (coalesce(l.name,'') ilike ${p} or coalesce(l.mobile,'') ilike ${p}
+        or coalesce(l.preferred_location,'') ilike ${p} or coalesce(l.email,'') ilike ${p}
+        or coalesce(l.external_lead_id,'') ilike ${p})`;
+    }
+  }
+  const day = (v?: string) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  if (day(opts.from)) {
+    params.push(opts.from);
+    where += ` and (l.created_at at time zone 'Asia/Kolkata')::date >= $${params.length}::date`;
+  }
+  if (day(opts.to)) {
+    params.push(opts.to);
+    where += ` and (l.created_at at time zone 'Asia/Kolkata')::date <= $${params.length}::date`;
   }
   return { where, params };
 }

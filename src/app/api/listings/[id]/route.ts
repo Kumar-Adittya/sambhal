@@ -39,72 +39,141 @@ export async function PATCH(
   ]);
   if (!existing) return NextResponse.json({ error: "not found" }, { status: 404 });
 
+  // Explicit null/"" from the client clears the column; omitted keys keep the prior value.
+  const has = (key: string) => Object.prototype.hasOwnProperty.call(body, key);
+  const textOrKeep = (key: string) => {
+    if (!has(key)) return undefined;
+    const v = body[key];
+    if (v == null) return null;
+    const s = String(v).trim();
+    return s === "" ? null : s;
+  };
+  const numOrKeep = (key: string) => {
+    if (!has(key)) return undefined;
+    if (body[key] == null || body[key] === "") return null;
+    return Number(body[key]);
+  };
+
+  if (has("property_code")) {
+    const code = String(body.property_code || "").trim();
+    if (code) {
+      const duplicate = await sqlOne<{ id: string; title: string }>(
+        `select id, title from listings
+         where account_id=$1 and lower(property_code)=lower($2) and id<>$3::uuid
+         limit 1`,
+        [account.id, code, id],
+      );
+      if (duplicate) {
+        return NextResponse.json(
+          {
+            error: `Code ${code} is already used by ‘${duplicate.title}’. Use another code.`,
+            code: "duplicate_property_code",
+            existing_id: duplicate.id,
+          },
+          { status: 409 },
+        );
+      }
+    }
+  }
+
   const listing = await sqlOne(
     `update listings set
-      title = coalesce($3, title),
-      property_type = coalesce($4, property_type),
-      listing_type = coalesce($5, listing_type),
-      category = coalesce($6, category),
-      city = coalesce($7, city),
-      locality = coalesce($8, locality),
-      address = coalesce($9, address),
-      price = coalesce($10, price),
-      negotiable = coalesce($11, negotiable),
-      bhk = coalesce($12, bhk),
-      bathrooms = coalesce($13, bathrooms),
-      area = coalesce($14, area),
-      area_unit = coalesce($15, area_unit),
-      carpet_area = coalesce($16, carpet_area),
-      builtup_area = coalesce($17, builtup_area),
-      furnishing = coalesce($18, furnishing),
-      floor_no = coalesce($19, floor_no),
-      total_floors = coalesce($20, total_floors),
-      amenities = coalesce($21, amenities),
-      description = coalesce($22, description),
-      images = coalesce($23, images),
-      video_url = coalesce($24, video_url),
-      availability = coalesce($25, availability),
-      featured = coalesce($26, featured),
-      active = coalesce($27, active),
-      brand_id = coalesce($28::uuid, brand_id),
-      project_id = coalesce($29::uuid, project_id),
-      state = coalesce($30, state),
-      pincode = coalesce($31, pincode),
+      title = case when $3::boolean then $4 else title end,
+      property_type = case when $5::boolean then $6 else property_type end,
+      listing_type = case when $7::boolean then $8 else listing_type end,
+      category = case when $9::boolean then $10 else category end,
+      city = case when $11::boolean then $12 else city end,
+      locality = case when $13::boolean then $14 else locality end,
+      address = case when $15::boolean then $16 else address end,
+      price = case when $17::boolean then $18 else price end,
+      negotiable = case when $19::boolean then $20 else negotiable end,
+      bhk = case when $21::boolean then $22 else bhk end,
+      bathrooms = case when $23::boolean then $24 else bathrooms end,
+      area = case when $25::boolean then $26 else area end,
+      area_unit = case when $27::boolean then $28 else area_unit end,
+      carpet_area = case when $29::boolean then $30 else carpet_area end,
+      builtup_area = case when $31::boolean then $32 else builtup_area end,
+      furnishing = case when $33::boolean then $34 else furnishing end,
+      floor_no = case when $35::boolean then $36 else floor_no end,
+      total_floors = case when $37::boolean then $38 else total_floors end,
+      amenities = case when $39::boolean then $40::text[] else amenities end,
+      description = case when $41::boolean then $42 else description end,
+      images = case when $43::boolean then $44::text[] else images end,
+      video_url = case when $45::boolean then $46 else video_url end,
+      availability = case when $47::boolean then $48 else availability end,
+      featured = case when $49::boolean then $50 else featured end,
+      active = case when $51::boolean then $52 else active end,
+      brand_id = case when $53::boolean then $54::uuid else brand_id end,
+      project_id = case when $55::boolean then $56::uuid else project_id end,
+      state = case when $57::boolean then $58 else state end,
+      pincode = case when $59::boolean then $60 else pincode end,
+      property_code = case when $61::boolean then $62 else property_code end,
       updated_at = now()
      where account_id=$1 and id=$2
      returning *`,
     [
       account.id,
       id,
-      body.title ?? null,
-      body.property_type ?? null,
-      body.listing_type ?? null,
-      body.category ?? null,
-      body.city ?? null,
-      body.locality ?? null,
-      body.address ?? null,
-      body.price != null ? Number(body.price) : null,
+      has("title"),
+      textOrKeep("title") ?? null,
+      has("property_type"),
+      textOrKeep("property_type") ?? null,
+      has("listing_type"),
+      textOrKeep("listing_type") ?? null,
+      has("category"),
+      textOrKeep("category") ?? null,
+      has("city"),
+      textOrKeep("city") ?? null,
+      has("locality"),
+      textOrKeep("locality") ?? null,
+      has("address"),
+      textOrKeep("address") ?? null,
+      has("price"),
+      numOrKeep("price"),
+      has("negotiable"),
       typeof body.negotiable === "boolean" ? body.negotiable : null,
-      body.bhk != null ? Number(body.bhk) : null,
-      body.bathrooms != null ? Number(body.bathrooms) : null,
-      body.area != null ? Number(body.area) : null,
-      body.area_unit ?? null,
-      body.carpet_area != null ? Number(body.carpet_area) : null,
-      body.builtup_area != null ? Number(body.builtup_area) : null,
-      body.furnishing ?? null,
-      body.floor_no ?? null,
-      body.total_floors != null ? Number(body.total_floors) : null,
-      Array.isArray(body.amenities) ? body.amenities : null,
-      body.description ?? null,
-      Array.isArray(body.images) ? body.images : null,
-      body.video_url ?? null,
-      body.availability ?? null,
+      has("bhk"),
+      numOrKeep("bhk"),
+      has("bathrooms"),
+      numOrKeep("bathrooms"),
+      has("area"),
+      numOrKeep("area"),
+      has("area_unit"),
+      textOrKeep("area_unit") ?? null,
+      has("carpet_area"),
+      numOrKeep("carpet_area"),
+      has("builtup_area"),
+      numOrKeep("builtup_area"),
+      has("furnishing"),
+      textOrKeep("furnishing") ?? null,
+      has("floor_no"),
+      textOrKeep("floor_no") ?? null,
+      has("total_floors"),
+      numOrKeep("total_floors"),
+      has("amenities"),
+      Array.isArray(body.amenities) ? body.amenities : [],
+      has("description"),
+      textOrKeep("description") ?? null,
+      has("images"),
+      Array.isArray(body.images) ? body.images : [],
+      has("video_url"),
+      textOrKeep("video_url") ?? null,
+      has("availability"),
+      textOrKeep("availability") ?? null,
+      has("featured"),
       typeof body.featured === "boolean" ? body.featured : null,
+      has("active"),
       typeof body.active === "boolean" ? body.active : null,
+      has("brand_id"),
       body.brand_id ? String(body.brand_id) : null,
+      has("project_id"),
       body.project_id ? String(body.project_id) : null,
-      body.state ? String(body.state) : null,
-      body.pincode ? String(body.pincode) : null,
+      has("state"),
+      textOrKeep("state") ?? null,
+      has("pincode"),
+      textOrKeep("pincode") ?? null,
+      has("property_code"),
+      textOrKeep("property_code") ?? null,
     ],
   );
 

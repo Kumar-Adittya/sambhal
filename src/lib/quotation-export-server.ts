@@ -13,11 +13,12 @@ import {
 import * as XLSX from "xlsx";
 import {
   type QuotationExportInput,
+  quotationAdvanceItems,
   quotationExportRows,
   quotationLineItems,
   getQuotationTemplate,
 } from "./quotation";
-import { formatInr } from "./utils";
+import { calcQuotationPayable, formatInr } from "./utils";
 
 export function buildQuotationXlsx(q: QuotationExportInput): Buffer {
   const rows = quotationExportRows(q);
@@ -42,6 +43,8 @@ function cell(text: string, bold = false) {
 export async function buildQuotationDocx(q: QuotationExportInput): Promise<Buffer> {
   const template = getQuotationTemplate(q.template_id);
   const items = quotationLineItems(q);
+  const advances = quotationAdvanceItems(q);
+  const payable = calcQuotationPayable(q.total, q.token_amount, q.booking_amount);
   const propertyLine = [
     q.property_title,
     q.property_code ? `(${q.property_code})` : null,
@@ -50,12 +53,23 @@ export async function buildQuotationDocx(q: QuotationExportInput): Promise<Buffe
     .filter(Boolean)
     .join(" · ");
 
-  const moneyRows = items.map(
-    (item) =>
-      new TableRow({
-        children: [cell(item.label), cell(formatInr(item.amount))],
-      }),
-  );
+  const moneyRows = [
+    ...items.map(
+      (item) =>
+        new TableRow({
+          children: [cell(item.label), cell(formatInr(item.amount))],
+        }),
+    ),
+    new TableRow({
+      children: [cell("Total consideration", true), cell(formatInr(q.total), true)],
+    }),
+    ...advances.map(
+      (item) =>
+        new TableRow({
+          children: [cell(`${item.label} (advance)`), cell(formatInr(item.amount))],
+        }),
+    ),
+  ];
 
   const doc = new Document({
     sections: [
@@ -128,7 +142,7 @@ export async function buildQuotationDocx(q: QuotationExportInput): Promise<Buffe
               }),
               ...moneyRows,
               new TableRow({
-                children: [cell("Total", true), cell(formatInr(q.total), true)],
+                children: [cell("Balance payable", true), cell(formatInr(payable), true)],
               }),
             ],
           }),

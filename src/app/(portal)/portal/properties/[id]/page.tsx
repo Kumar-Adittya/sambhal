@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { PublishToggle } from "@/components/portal/publish-toggle";
 import { getListing } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
+import { formatPropertyAddress } from "@/lib/utils";
 import {
   INTENT_LABEL,
   availabilityLabel,
@@ -186,7 +187,13 @@ export default async function PropertyDetailPage({ params }: { params: Promise<{
           <Card className="p-4">
             <h2 className="text-sm font-medium text-foreground">Location</h2>
             <p className="mt-1 break-words text-sm text-foreground">
-              {[l.address, l.locality, l.city, l.state, l.pincode].filter(Boolean).join(", ") || "Not added"}
+              {formatPropertyAddress({
+                address: l.address,
+                locality: l.locality,
+                city: l.city,
+                state: l.state,
+                pincode: l.pincode,
+              }) || "Not added"}
             </p>
           </Card>
 

@@ -67,8 +67,44 @@ export async function recommendPropertiesForLead(input: {
     [input.accountId],
   );
 
+  const wantListing = (lead.listing_type || lead.intent || "").toLowerCase();
+  const wantsRent =
+    wantListing.includes("rent") || wantListing.includes("lease") || wantListing === "rental";
+  const wantsSale =
+    wantListing.includes("buy") ||
+    wantListing.includes("sale") ||
+    wantListing.includes("sell") ||
+    wantListing === "purchase";
+
+  function intentCompatible(listingType: string | null) {
+    if (!wantListing || !listingType) return true;
+    const lt = listingType.toLowerCase();
+    const isRent = lt === "rent" || lt === "lease";
+    const isSale = lt === "buy" || lt === "sell" || lt === "sale";
+    if (wantsRent && !wantsSale) return isRent;
+    if (wantsSale && !wantsRent) return isSale;
+    if (wantsRent && wantsSale) return isRent || isSale;
+    return (
+      lt.includes(wantListing) ||
+      wantListing.includes(lt) ||
+      (wantListing.includes("rent") && isRent) ||
+      ((wantListing.includes("sale") || wantListing.includes("buy")) && isSale)
+    );
+  }
+
   const matches: PropertyMatch[] = [];
   for (const listing of listings) {
+    if (!intentCompatible(listing.listing_type)) continue;
+
+    // Hard exclude clearly out-of-budget listings (more than 10% over max).
+    if (lead.budget_max != null && listing.price != null && listing.price > lead.budget_max * 1.1) {
+      continue;
+    }
+    // Hard exclude listings below min budget by more than 20% when a floor is set.
+    if (lead.budget_min != null && listing.price != null && listing.price < lead.budget_min * 0.8) {
+      continue;
+    }
+
     let score = 0;
     const reasons: string[] = [];
 
@@ -76,14 +112,14 @@ export async function recommendPropertiesForLead(input: {
       if (listing.price <= lead.budget_max) {
         score += 25;
         reasons.push("Within max budget");
-      } else if (listing.price <= lead.budget_max * 1.1) {
-        score += 10;
-        reasons.push("Near max budget (±10%)");
+      } else {
+        score += 8;
+        reasons.push("Slightly above max budget (within 10%)");
       }
     }
     if (lead.budget_min != null && listing.price != null && listing.price >= lead.budget_min) {
       score += 10;
-      reasons.push("Above min budget");
+      reasons.push("Meets min budget");
     }
 
     const loc = (lead.preferred_location || "").toLowerCase();
@@ -106,16 +142,7 @@ export async function recommendPropertiesForLead(input: {
       reasons.push("Property type match");
     }
 
-    const wantListing =
-      (lead.listing_type || lead.intent || "").toLowerCase();
-    if (
-      wantListing &&
-      listing.listing_type &&
-      (listing.listing_type.toLowerCase().includes(wantListing) ||
-        wantListing.includes(listing.listing_type.toLowerCase()) ||
-        (wantListing.includes("rent") && listing.listing_type.toLowerCase().includes("rent")) ||
-        (wantListing.includes("sale") && listing.listing_type.toLowerCase().includes("sale")))
-    ) {
+    if (wantListing && listing.listing_type) {
       score += 15;
       reasons.push("Sale/rent preference match");
     }
@@ -141,7 +168,7 @@ export async function recommendPropertiesForLead(input: {
   matches.sort((a, b) => b.match_score - a.match_score);
   return {
     lead,
-    matches: matches.slice(0, input.limit ?? 12),
+    matches: matches.slice(0, input.limit ?? 5),
   };
 }
 

@@ -17,10 +17,10 @@ export async function PATCH(
   const { id } = await params;
   const body = (await request.json()) as Record<string, unknown>;
 
-  const existing = await sqlOne(`select id, status from leads where account_id=$1 and id=$2`, [
-    account.id,
-    id,
-  ]);
+  const existing = await sqlOne<{ id: string; status: string; follow_up_at: string | null }>(
+    `select id, status, follow_up_at::text as follow_up_at from leads where account_id=$1 and id=$2`,
+    [account.id, id],
+  );
   if (!existing) return NextResponse.json({ error: "not found" }, { status: 404 });
 
   // Moving a lead to "site visit scheduled" books a real visit, so it needs a time.
@@ -140,17 +140,25 @@ export async function PATCH(
     );
   }
 
+  // Only log when the reminder actually changes — status saves re-submit the same value.
   if (body.follow_up_at) {
-    await sql(
-      `insert into lead_activities (account_id, lead_id, activity_type, body, meta)
-       values ($1,$2,'follow_up',$3,$4::jsonb)`,
-      [
-        account.id,
-        id,
-        `Follow-up reminder set for ${String(body.follow_up_at)}`,
-        JSON.stringify({ follow_up_at: body.follow_up_at }),
-      ],
-    );
+    const nextFollow = String(body.follow_up_at);
+    const prevMs = existing.follow_up_at ? Date.parse(existing.follow_up_at) : NaN;
+    const nextMs = Date.parse(nextFollow);
+    const unchanged =
+      Number.isFinite(prevMs) && Number.isFinite(nextMs) && Math.abs(prevMs - nextMs) < 1000;
+    if (!unchanged) {
+      await sql(
+        `insert into lead_activities (account_id, lead_id, activity_type, body, meta)
+         values ($1,$2,'follow_up',$3,$4::jsonb)`,
+        [
+          account.id,
+          id,
+          `Follow-up reminder set for ${formatDateTime(nextFollow)}`,
+          JSON.stringify({ follow_up_at: nextFollow }),
+        ],
+      );
+    }
   }
 
   revalidatePath("/portal/leads");

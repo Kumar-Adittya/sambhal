@@ -302,11 +302,10 @@ export type QuotationExportInput = {
 
 export function quotationLineItems(q: QuotationExportInput) {
   const template = getQuotationTemplate(q.template_id);
+  // Consideration lines only — token/booking are advances shown separately (not added into total).
   const moneyFields: QuotationFieldKey[] = [
     "property_price",
     "negotiated_price",
-    "token_amount",
-    "booking_amount",
     "brokerage",
     "registration_charges",
     "stamp_duty",
@@ -320,8 +319,6 @@ export function quotationLineItems(q: QuotationExportInput) {
   const values: Record<string, number> = {
     property_price: Number(q.property_price || 0),
     negotiated_price: Number(q.negotiated_price || 0),
-    token_amount: Number(q.token_amount || 0),
-    booking_amount: Number(q.booking_amount || 0),
     brokerage: Number(q.brokerage || 0),
     registration_charges: Number(q.registration_charges || 0),
     stamp_duty: Number(q.stamp_duty || 0),
@@ -333,13 +330,40 @@ export function quotationLineItems(q: QuotationExportInput) {
     discount: Number(q.discount || 0),
   };
 
-  return moneyFields
-    .filter((key) => template.fields.includes(key))
-    .map((key) => ({
-      key,
-      label: QUOTATION_FIELD_LABELS[key],
-      amount: values[key] || 0,
-    }));
+  // Prefer negotiated as the consideration base when both prices exist.
+  const fields = moneyFields.filter((key) => {
+    if (!template.fields.includes(key)) return false;
+    if (key === "property_price" && Number(q.negotiated_price || 0) > 0 && template.fields.includes("negotiated_price")) {
+      return false;
+    }
+    return true;
+  });
+
+  return fields.map((key) => ({
+    key,
+    label: QUOTATION_FIELD_LABELS[key],
+    amount: values[key] || 0,
+  }));
+}
+
+export function quotationAdvanceItems(q: QuotationExportInput) {
+  const template = getQuotationTemplate(q.template_id);
+  const items: { key: QuotationFieldKey; label: string; amount: number }[] = [];
+  if (template.fields.includes("token_amount") && Number(q.token_amount || 0) > 0) {
+    items.push({
+      key: "token_amount",
+      label: QUOTATION_FIELD_LABELS.token_amount,
+      amount: Number(q.token_amount || 0),
+    });
+  }
+  if (template.fields.includes("booking_amount") && Number(q.booking_amount || 0) > 0) {
+    items.push({
+      key: "booking_amount",
+      label: QUOTATION_FIELD_LABELS.booking_amount,
+      amount: Number(q.booking_amount || 0),
+    });
+  }
+  return items;
 }
 
 export function buildWhatsAppQuotationMessage(q: QuotationExportInput) {

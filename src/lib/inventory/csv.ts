@@ -290,7 +290,7 @@ export async function confirmImportJob(
     const v = row.values;
     const tx = v.transaction_type.toLowerCase();
     const listingType =
-      tx === "rent" ? "rent" : tx === "lease" ? "lease" : tx === "buy" ? "buy" : "sell";
+      tx === "rent" ? "rent" : tx === "lease" ? "lease" : "buy";
     const category = (v.category || "residential").toLowerCase().includes("commercial")
       ? "commercial"
       : "residential";

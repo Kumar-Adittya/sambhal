@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, selectClass } from "@/components/leads/field";
 import type { Listing } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { cn, formatPropertyAddress } from "@/lib/utils";
 import { AttachmentsManager, type PropertyAttachment } from "./attachments-manager";
 import { MediaManager } from "./media-manager";
 import { AVAILABILITY_OPTIONS, INTENT_LABEL, availabilityLabel, exactPrice, isMonthly, listingPrice } from "./listing-format";
@@ -78,14 +78,26 @@ type Values = {
 };
 
 const str = (v: unknown) => (v == null ? "" : String(v));
-const num = (v: string) => Number(v.replace(/,/g, ""));
+/** Parse INR with optional Indian units: "1.5 cr", "80 lakh", "45,00,000". */
+function num(v: string) {
+  const raw = v.trim().toLowerCase().replace(/[₹,\s]/g, "").replace(/^rs\.?/, "");
+  if (!raw) return Number.NaN;
+  const m = raw.match(/^(\d+(?:\.\d+)?)(l|lac|lakh|lakhs|cr|crore|crores|k)?$/);
+  if (!m) return Number.NaN;
+  const n = Number(m[1]);
+  const unit = m[2] || "";
+  if (unit.startsWith("l")) return Math.round(n * 100_000);
+  if (unit.startsWith("c")) return Math.round(n * 10_000_000);
+  if (unit === "k") return Math.round(n * 1_000);
+  return n;
+}
 
 function initialValues(l?: Partial<Listing>): Values {
   return {
     title: str(l?.title),
     property_code: str(l?.property_code),
     property_type: l?.property_type || "Apartment",
-    listing_type: l?.listing_type || "sell",
+    listing_type: l?.listing_type === "sell" ? "buy" : l?.listing_type || "buy",
     category: l?.category || "residential",
     price: l?.price != null && Number(l.price) > 0 ? String(Number(l.price)) : "",
     negotiable: l?.negotiable !== false,
@@ -110,7 +122,9 @@ function saveErrors(v: Values) {
   const e: Record<string, string> = {};
   if (!v.title.trim()) e.title = "Add a title";
   if (!v.property_code.trim()) e.property_code = "Add a property code";
-  if (v.price.trim() && (Number.isNaN(num(v.price)) || num(v.price) < 0)) e.price = "Enter the price in numbers only";
+  if (v.price.trim() && (Number.isNaN(num(v.price)) || num(v.price) < 0)) {
+    e.price = "Enter a price like 13200000, 1.32 cr, or 80 lakh";
+  }
   return e;
 }
 
@@ -237,7 +251,7 @@ export function PropertyWizard({
       property_code: v.property_code.trim(),
       title: v.title.trim(),
       property_type: v.property_type.trim() || "Apartment",
-      listing_type: v.listing_type || "sell",
+      listing_type: v.listing_type || "buy",
       category: v.category || "residential",
       city: v.city.trim(),
       locality: v.locality.trim(),
@@ -298,7 +312,7 @@ export function PropertyWizard({
       ? `${exactPrice(priceN, v.listing_type)}${isMonthly(v.listing_type) ? "" : ` · shows as ${listingPrice(priceN, v.listing_type)}`}`
       : isMonthly(v.listing_type)
         ? "Monthly rent in rupees"
-        : "Full price in rupees, e.g. 13200000 for ₹1.32 Cr";
+        : "Full price in rupees, e.g. 13200000 or 1.32 cr";
 
   return (
     <div ref={topRef} className="scroll-mt-20 space-y-5">
@@ -382,10 +396,9 @@ export function PropertyWizard({
                 </Field>
                 <Field id="listing_type" label="Intent" hideOptional>
                   <select id="listing_type" value={v.listing_type} onChange={(e) => set("listing_type")(e.target.value)} className={selectClass}>
-                    <option value="sell">Sell</option>
-                    <option value="buy">Buy</option>
-                    <option value="rent">Rent</option>
-                    <option value="lease">Lease</option>
+                    <option value="buy">For sale</option>
+                    <option value="rent">For rent</option>
+                    <option value="lease">For lease</option>
                   </select>
                 </Field>
                 <Field id="category" label="Category" hideOptional>
@@ -400,8 +413,8 @@ export function PropertyWizard({
                     id="price"
                     inputMode="decimal"
                     value={v.price}
-                    onChange={(e) => set("price")(e.target.value.replace(/[^\d.,]/g, ""))}
-                    placeholder={isMonthly(v.listing_type) ? "e.g. 78000" : "e.g. 13200000"}
+                    onChange={(e) => set("price")(e.target.value)}
+                    placeholder={isMonthly(v.listing_type) ? "e.g. 78000" : "e.g. 1.32 cr"}
                     aria-invalid={Boolean(errors.price)}
                     className="tabular"
                   />
@@ -791,7 +804,13 @@ function Review({
           {v.negotiable ? " · negotiable" : ""}
         </ReviewRow>
         <ReviewRow label="Location" onEdit={() => onEdit("location")}>
-          {[v.address, v.locality, v.city, v.state, v.pincode].filter(Boolean).join(", ") || "Not added"}
+          {formatPropertyAddress({
+            address: v.address,
+            locality: v.locality,
+            city: v.city,
+            state: v.state,
+            pincode: v.pincode,
+          }) || "Not added"}
         </ReviewRow>
         <ReviewRow label="Features" onEdit={() => onEdit("location")}>
           {[...specs, availabilityLabel(v.availability), v.featured ? "Featured" : null].filter(Boolean).join(" · ")}

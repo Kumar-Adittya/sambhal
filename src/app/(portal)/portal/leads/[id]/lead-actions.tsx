@@ -87,7 +87,8 @@ export function LeadActions({
               status: fd.get("status"),
               note: fd.get("note") || undefined,
               assigned_to_user_id: assignee === "" ? null : assignee,
-              follow_up_at: follow ? new Date(follow).toISOString() : undefined,
+              follow_up_at:
+                follow && follow !== followDefault ? new Date(follow).toISOString() : undefined,
               visit_at: visitChanged ? new Date(visitAt).toISOString() : undefined,
               visit_listing_id: visitChanged && visitListing ? visitListing : undefined,
             }),

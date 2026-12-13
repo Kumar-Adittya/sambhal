@@ -191,11 +191,12 @@ export default async function DashboardPage({
   const leadDelta = pctChange(periodLeads, prevLeads);
   const dealDelta = pctChange(periodDeals, prevDeals);
 
+  const rangeQuery = `from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`;
   const stats = [
     {
       label: "New enquiries",
       icon: UserPlus,
-      href: "/portal/leads",
+      href: `/portal/leads?${rangeQuery}`,
       value: periodLeads,
       delta: prevLeads || periodLeads ? leadDelta : null,
       context: "vs previous period",
@@ -225,7 +226,7 @@ export default async function DashboardPage({
     {
       label: "Deals closed",
       icon: Handshake,
-      href: "/portal/leads?status=converted",
+      href: `/portal/leads?status=converted&${rangeQuery}`,
       value: periodDeals,
       delta: prevDeals || periodDeals ? dealDelta : null,
       context: "vs previous period",

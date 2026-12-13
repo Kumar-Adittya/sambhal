@@ -104,23 +104,24 @@ export function MediaManager({
     [],
   );
 
-  async function startPhoto(u: Upload) {
+  /** Upload one photo; returns the URL on success so callers can preserve selection order. */
+  async function startPhoto(u: Upload): Promise<string | null> {
     const res = await uploadFile(u.file, "photo", listingId, (progress) =>
       setUploads((list) => list.map((x) => (x.id === u.id ? { ...x, progress } : x))),
     );
     if (res.ok) {
-      setImages((list) => [...list, res.url]);
       setUploads((list) => list.filter((x) => x.id !== u.id));
       URL.revokeObjectURL(u.preview);
-    } else {
-      setUploads((list) => list.map((x) => (x.id === u.id ? { ...x, error: res.error } : x)));
+      return res.url;
     }
+    setUploads((list) => list.map((x) => (x.id === u.id ? { ...x, error: res.error } : x)));
+    return null;
   }
 
   async function addPhotos(files: FileList | File[] | null | undefined) {
     if (!files) return;
     setNote(null);
-    const room = LISTING_MAX_PHOTOS - images.length - uploads.length;
+    const room = LISTING_MAX_PHOTOS - images.length - uploads.filter((u) => !u.error).length;
     const list = Array.from(files);
     const rejected: string[] = [];
     const accepted: Upload[] = [];
@@ -136,18 +137,27 @@ export function MediaManager({
     if (msgs.length) setNote(msgs.join(" "));
     if (!accepted.length) return;
     setUploads((u) => [...u, ...accepted]);
-    // Three at a time keeps phones on slow networks responsive.
-    const queue = [...accepted];
+    // Upload up to 3 at a time, but append finished URLs in the user's selection order
+    // so the first picked file stays cover (not whichever finishes first).
+    const results: (string | null)[] = Array.from({ length: accepted.length }, () => null);
+    const queue = accepted.map((u, i) => ({ u, i }));
     await Promise.all(
       Array.from({ length: Math.min(3, queue.length) }, async () => {
-        while (queue.length) await startPhoto(queue.shift() as Upload);
+        while (queue.length) {
+          const next = queue.shift()!;
+          results[next.i] = await startPhoto(next.u);
+        }
       }),
     );
+    const ordered = results.filter((url): url is string => Boolean(url));
+    if (ordered.length) setImages((imgs) => [...imgs, ...ordered]);
   }
 
   function retry(u: Upload) {
     setUploads((list) => list.map((x) => (x.id === u.id ? { ...x, error: undefined, progress: 0 } : x)));
-    void startPhoto({ ...u, error: undefined, progress: 0 });
+    void startPhoto({ ...u, error: undefined, progress: 0 }).then((url) => {
+      if (url) setImages((imgs) => [...imgs, url]);
+    });
   }
 
   function dismiss(u: Upload) {
@@ -201,7 +211,10 @@ export function MediaManager({
   }
 
   const isFileVideo = /^\/media\/(listings|a)\//.test(video) || /\.(mp4|webm|mov)(\?|$)/i.test(video);
-  const total = images.length + uploads.length;
+  // Count only saved photos + in-flight uploads — failed rows stay listed for retry but not in the quota.
+  const inFlight = uploads.filter((u) => !u.error).length;
+  const failedCount = uploads.filter((u) => u.error).length;
+  const total = images.length + inFlight;
 
   return (
     <div className="space-y-6">
@@ -218,6 +231,7 @@ export function MediaManager({
           </div>
           <span className="tabular text-xs text-muted-foreground">
             {total}/{LISTING_MAX_PHOTOS}
+            {failedCount > 0 ? ` · ${failedCount} failed` : ""}
           </span>
         </div>
 

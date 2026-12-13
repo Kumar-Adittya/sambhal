@@ -251,12 +251,17 @@ export async function getTenantEntitlements(accountId: string) {
     [accountId],
   );
 
-  const lifecycle = computeLifecycle({
+  let lifecycle = computeLifecycle({
     accountStatus: plan.account?.status,
     subscriptionStatus: plan.status,
     periodEnd: plan.currentPeriodEnd,
     hasOpenRequest: Boolean(openRequest),
   });
+  // Demo tenants without a subscriptions row still get Growth features via demo_fallback,
+  // but lifecycle would be "none" and block CSV/automations. Treat them as active unless suspended.
+  if ("demoFallback" in plan && plan.demoFallback && lifecycle === "none") {
+    lifecycle = "active";
+  }
 
   const rows: FeatureEntitlementRow[] = [];
   const effective: Record<string, boolean | number> = {};

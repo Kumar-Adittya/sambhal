@@ -17,7 +17,7 @@ import {
   type QuotationFieldKey,
   type QuotationTemplateId,
 } from "@/lib/quotation";
-import { calcQuotationTotal, formatInr, whatsappLink } from "@/lib/utils";
+import { calcQuotationPayable, calcQuotationTotal, formatInr, whatsappLink } from "@/lib/utils";
 
 type LeadOption = { id: string; label: string; name: string; phone: string };
 type ListingOption = {
@@ -141,6 +141,10 @@ export function QuotationForm({
     [listings, listingId],
   );
   const total = useMemo(() => calcQuotationTotal(values), [values]);
+  const payable = useMemo(
+    () => calcQuotationPayable(total, values.token_amount, values.booking_amount),
+    [total, values.token_amount, values.booking_amount],
+  );
   const catalog = templates.length
     ? templates
     : STANDARD_QUOTATION_TEMPLATES.map((t) => ({
@@ -508,9 +512,31 @@ export function QuotationForm({
           </label>
         )}
 
-        <div className="md:col-span-2 rounded-lg bg-[var(--brand-soft)] p-4">
-          <p className="text-sm text-[var(--muted-foreground)]">Calculated total</p>
-          <p className="text-xl font-semibold tracking-tight text-foreground">{formatInr(total)}</p>
+        <div className="md:col-span-2 space-y-2 rounded-lg bg-[var(--brand-soft)] p-4">
+          <div>
+            <p className="text-sm text-[var(--muted-foreground)]">Total consideration</p>
+            <p className="text-xl font-semibold tracking-tight text-foreground">{formatInr(total)}</p>
+            <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+              Property price plus charges, without token or booking advances.
+            </p>
+          </div>
+          {(values.token_amount > 0 || values.booking_amount > 0) && (
+            <div className="border-t border-[var(--border)] pt-2 text-sm">
+              {values.token_amount > 0 && (
+                <p className="text-[var(--muted-foreground)]">
+                  Token (advance): <span className="font-medium text-foreground">{formatInr(values.token_amount)}</span>
+                </p>
+              )}
+              {values.booking_amount > 0 && (
+                <p className="text-[var(--muted-foreground)]">
+                  Booking (advance): <span className="font-medium text-foreground">{formatInr(values.booking_amount)}</span>
+                </p>
+              )}
+              <p className="mt-1 font-medium text-foreground">
+                Balance payable: {formatInr(payable)}
+              </p>
+            </div>
+          )}
         </div>
       </section>
 
