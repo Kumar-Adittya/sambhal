@@ -44,6 +44,14 @@ export function PropertyGallery({ images, title }: { images: string[]; title: st
     "group relative block h-full w-full overflow-hidden bg-[var(--muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ms-primary)] focus-visible:ring-offset-2";
   const img = "object-cover transition duration-500 group-hover:scale-[1.02]";
 
+  if (count === 0) {
+    return (
+      <div className="flex aspect-[16/10] items-center justify-center rounded-2xl border border-dashed border-[var(--border)] bg-[var(--muted)] text-sm text-[var(--muted-foreground)]">
+        Photos will appear here once uploaded for this property
+      </div>
+    );
+  }
+
   return (
     <>
       {/* Mobile: edge-to-edge swipe strip */}

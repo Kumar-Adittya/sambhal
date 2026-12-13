@@ -14,6 +14,12 @@ import {
   MicrositeTemplatePreviewButton,
   MicrositeTemplatePreviewModal,
 } from "@/components/portal/microsite-template-preview";
+import {
+  DEFAULT_WHY_HEADING,
+  parseWhyChooseUs,
+  serializeWhyChooseUs,
+  type WhyBenefit,
+} from "@/lib/microsite/why-choose-us";
 
 const SECTION_KEYS = [
   "hero",
@@ -132,9 +138,9 @@ export function MicrositeEditor({
   const initialBanners = Array.isArray(initial.banner_images)
     ? (initial.banner_images as string[])
     : [];
-  const initialWhy = Array.isArray(initial.why_choose_us)
-    ? (initial.why_choose_us as string[])
-    : [];
+  const initialWhy = parseWhyChooseUs(
+    Array.isArray(initial.why_choose_us) ? (initial.why_choose_us as string[]) : [],
+  );
 
   const [form, setForm] = useState({
     template_id: String(initial.template_id || "luxury"),
@@ -146,7 +152,11 @@ export function MicrositeEditor({
     hero_title: String(initial.hero_title || ""),
     hero_subtitle: String(initial.hero_subtitle || ""),
     about_text: String(initial.about_text || ""),
-    why_choose_us: initialWhy.length ? initialWhy : [""],
+    why_heading: initialWhy.heading || DEFAULT_WHY_HEADING,
+    why_intro: initialWhy.intro,
+    why_items: (initialWhy.items.length
+      ? initialWhy.items
+      : [{ title: "", body: "" }]) as WhyBenefit[],
     testimonials: initialTestimonials.length
       ? initialTestimonials
       : [{ name: "", text: "", city: "" }],
@@ -211,7 +221,11 @@ export function MicrositeEditor({
         clear_logo: !form.logo_url.trim(),
         favicon_url: form.favicon_url.trim(),
         banner_images: form.banner_images.map((u) => u.trim()).filter(Boolean),
-        why_choose_us: form.why_choose_us.map((u) => u.trim()).filter(Boolean),
+        why_choose_us: serializeWhyChooseUs({
+          heading: form.why_heading,
+          intro: form.why_intro,
+          items: form.why_items,
+        }),
         testimonials: form.testimonials
           .map((t) => ({
             name: t.name.trim(),
@@ -503,42 +517,81 @@ export function MicrositeEditor({
             </div>
           </div>
 
-          <div className="space-y-2">
-            <Label>Why choose us</Label>
-            {form.why_choose_us.map((item, idx) => (
-              <div key={`why-${idx}`} className="flex gap-2">
-                <Input
-                  value={item}
-                  onChange={(e) => {
-                    const next = [...form.why_choose_us];
-                    next[idx] = e.target.value;
-                    set("why_choose_us", next);
-                  }}
-                  placeholder={`Point ${idx + 1}`}
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    set(
-                      "why_choose_us",
-                      form.why_choose_us.filter((_, i) => i !== idx),
-                    )
-                  }
+          <div className="space-y-3">
+            <div>
+              <Label>Why choose us</Label>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Heading, short intro, and benefit title/body pairs shown on the published microsite.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="why_heading">Section heading</Label>
+              <Input
+                id="why_heading"
+                value={form.why_heading}
+                onChange={(e) => set("why_heading", e.target.value)}
+                placeholder={DEFAULT_WHY_HEADING}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="why_intro">Short description</Label>
+              <textarea
+                id="why_intro"
+                className={`min-h-20 ${textareaClass}`}
+                value={form.why_intro}
+                onChange={(e) => set("why_intro", e.target.value)}
+                placeholder="One or two sentences on what sets you apart"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Benefits</Label>
+              {form.why_items.map((item, idx) => (
+                <div
+                  key={`why-${idx}`}
+                  className="grid gap-2 rounded-md border border-border p-3 md:grid-cols-[1fr_1.4fr_auto]"
                 >
-                  Remove
-                </Button>
-              </div>
-            ))}
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={() => set("why_choose_us", [...form.why_choose_us, ""])}
-            >
-              Add point
-            </Button>
+                  <Input
+                    value={item.title}
+                    onChange={(e) => {
+                      const next = [...form.why_items];
+                      next[idx] = { ...next[idx], title: e.target.value };
+                      set("why_items", next);
+                    }}
+                    placeholder="Benefit title"
+                  />
+                  <Input
+                    value={item.body}
+                    onChange={(e) => {
+                      const next = [...form.why_items];
+                      next[idx] = { ...next[idx], body: e.target.value };
+                      set("why_items", next);
+                    }}
+                    placeholder="Short supporting line"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      set(
+                        "why_items",
+                        form.why_items.filter((_, i) => i !== idx),
+                      )
+                    }
+                  >
+                    Remove
+                  </Button>
+                </div>
+              ))}
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => set("why_items", [...form.why_items, { title: "", body: "" }])}
+              >
+                Add benefit
+              </Button>
+            </div>
           </div>
 
           <div className="space-y-2">

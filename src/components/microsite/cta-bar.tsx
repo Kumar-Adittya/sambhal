@@ -140,7 +140,7 @@ export function CtaBar({
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-4 sm:items-center">
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 text-[var(--ms-ink)] shadow-xl">
             <div className="mb-4 flex items-center justify-between gap-3">
               <h3 className="font-display text-xl text-[var(--ms-ink)]">
                 {open === "visit" && "Schedule a site visit"}

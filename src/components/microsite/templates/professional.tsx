@@ -4,6 +4,7 @@ import type { Listing, PublicDealer } from "@/lib/types";
 import { CtaBar } from "../cta-bar";
 import { DealerContactSection, dealerPhone } from "../dealer-contact";
 import { ListingCard } from "../listing-card";
+import { WhyChooseUsSection } from "../why-choose-us";
 
 export function ProfessionalTemplate({
   dealer,
@@ -15,7 +16,6 @@ export function ProfessionalTemplate({
   const phone = dealerPhone(dealer);
   const residential = listings.filter((l) => l.category === "residential").slice(0, 4);
   const commercial = listings.filter((l) => l.category === "commercial").slice(0, 4);
-  const why = dealer.why_choose_us || [];
   const testimonials = dealer.testimonials || [];
   const hero =
     dealer.banner_images?.[0] ||
@@ -77,17 +77,11 @@ export function ProfessionalTemplate({
             <p className="mt-3 text-sm leading-relaxed text-[var(--muted-foreground)]">
               {dealer.about_text || dealer.description}
             </p>
-            <ul className="mt-5 space-y-2">
-              {why.map((item) => (
-                <li key={item} className="flex gap-2 text-sm">
-                  <span className="mt-1 h-2 w-2 rounded-full bg-[var(--ms-accent)]" />
-                  {item}
-                </li>
-              ))}
-            </ul>
           </div>
         </div>
       </section>
+
+      <WhyChooseUsSection dealer={dealer} tone="light" />
 
       <section className="mx-auto max-w-6xl px-5 py-12">
         <h2 className="font-display text-3xl">Property categories</h2>

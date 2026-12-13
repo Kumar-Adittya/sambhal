@@ -3,6 +3,7 @@ import type { Listing, PublicDealer } from "@/lib/types";
 import { CtaBar } from "../cta-bar";
 import { DealerContactSection, dealerPhone } from "../dealer-contact";
 import { ListingCard } from "../listing-card";
+import { WhyChooseUsSection } from "../why-choose-us";
 
 export function MarketplaceTemplate({
   dealer,
@@ -86,6 +87,8 @@ export function MarketplaceTemplate({
           ))}
         </div>
       </section>
+
+      <WhyChooseUsSection dealer={dealer} tone="light" />
 
       <section className="border-y border-[var(--border)] bg-white py-12">
         <div className="mx-auto max-w-6xl px-5">

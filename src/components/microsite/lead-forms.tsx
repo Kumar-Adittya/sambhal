@@ -167,7 +167,7 @@ export function EnquiryForm({
           id="enq-msg"
           name="message"
           rows={3}
-          className="w-full rounded-md border border-[var(--border)] px-3 py-2 text-sm"
+          className="w-full rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm text-[var(--ms-ink)] placeholder:text-[var(--muted-foreground)]"
           placeholder="Tell us what you're looking for"
         />
       </div>
@@ -249,7 +249,7 @@ export function CallbackForm({
           id="cb-query"
           name="query"
           rows={3}
-          className="w-full rounded-md border border-[var(--border)] px-3 py-2 text-sm"
+          className="w-full rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm text-[var(--ms-ink)] placeholder:text-[var(--muted-foreground)]"
         />
       </div>
       <ConsentField checked={consent} onChange={setConsent} />
@@ -339,7 +339,7 @@ export function SiteVisitForm({
           id="sv-notes"
           name="notes"
           rows={2}
-          className="w-full rounded-md border border-[var(--border)] px-3 py-2 text-sm"
+          className="w-full rounded-md border border-[var(--border)] bg-white px-3 py-2 text-sm text-[var(--ms-ink)] placeholder:text-[var(--muted-foreground)]"
           placeholder="Any preferences for the visit?"
         />
       </div>

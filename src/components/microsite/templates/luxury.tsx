@@ -4,6 +4,7 @@ import type { Listing, PublicDealer } from "@/lib/types";
 import { CtaBar } from "../cta-bar";
 import { DealerContactSection, dealerPhone } from "../dealer-contact";
 import { ListingCard } from "../listing-card";
+import { WhyChooseUsSection } from "../why-choose-us";
 
 export function LuxuryTemplate({
   dealer,
@@ -20,7 +21,6 @@ export function LuxuryTemplate({
     "https://images.unsplash.com/photo-1613490493576-7fde63acd811?w=1600&q=80";
   const phone = dealerPhone(dealer);
   const testimonials = dealer.testimonials || [];
-  const why = dealer.why_choose_us || [];
 
   return (
     <div className="bg-[#0a0a0a] text-[#f4efe6]">
@@ -122,19 +122,11 @@ export function LuxuryTemplate({
             <p className="mt-6 max-w-lg text-base leading-relaxed text-white/75">
               {dealer.about_text || dealer.description}
             </p>
-            {why.length > 0 && (
-              <ul className="mt-8 space-y-3">
-                {why.map((item) => (
-                  <li key={item} className="flex items-start gap-3 text-sm text-white/80">
-                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ms-accent)]" />
-                    {item}
-                  </li>
-                ))}
-              </ul>
-            )}
           </div>
         </div>
       </section>
+
+      <WhyChooseUsSection dealer={dealer} tone="dark" />
 
       {testimonials.length > 0 && (
         <section className="px-5 py-20 md:px-10">

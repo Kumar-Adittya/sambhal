@@ -114,9 +114,8 @@ export default async function PropertyDetailPage({
     .filter((l) => l.id !== listing.id)
     .slice(0, 3);
 
-  const images = listing.images?.length
-    ? listing.images
-    : ["https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=1200&q=80"];
+  // Only real listing photos — never a shared stock fallback (that made every empty listing look identical).
+  const images = Array.isArray(listing.images) ? listing.images.filter(Boolean) : [];
   const { listTenantFiles, toClientAsset } = await import("@/lib/storage/media-service");
   const floorPlans = (
     await listTenantFiles(dealer.account_id, {
