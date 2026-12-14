@@ -90,6 +90,52 @@ export async function upsertLeadFromWhatsApp(input: {
   return lead;
 }
 
+async function sendAutomatedReply(input: {
+  accountId: string;
+  conversationId: string;
+  toWaId: string;
+  text: string;
+  forceDemo?: boolean;
+  connectionId?: string | null;
+  phoneNumberId?: string | null;
+  escalate?: boolean;
+}) {
+  const send = await sendWhatsAppText({
+    accountId: input.accountId,
+    toWaId: input.toWaId,
+    body: input.text,
+    forceDemo: input.forceDemo,
+    connectionId: input.connectionId,
+    phoneNumberId: input.phoneNumberId,
+  });
+
+  await sql(
+    `insert into conversation_messages
+       (conversation_id, account_id, direction, body, is_automated,
+        delivery_status, provider_message_id, error_message)
+     values ($1,$2,'outbound',$3,true,$4,$5,$6)`,
+    [
+      input.conversationId,
+      input.accountId,
+      input.text,
+      send.delivery_status,
+      send.ok && "provider_message_id" in send ? send.provider_message_id : null,
+      send.ok ? null : "error" in send ? send.error : null,
+    ],
+  );
+  await sql(
+    `update conversations set last_message_at=now() where account_id=$1 and id=$2`,
+    [input.accountId, input.conversationId],
+  );
+
+  return {
+    skipped: false as const,
+    reply: input.text,
+    escalate: Boolean(input.escalate),
+    delivery_status: send.delivery_status,
+  };
+}
+
 /** Auto-reply when bot is active; no-op during HUMAN_TAKEOVER. */
 export async function maybeAutoBotReply(input: {
   accountId: string;
@@ -132,18 +178,65 @@ export async function maybeAutoBotReply(input: {
     [input.accountId, input.conversationId],
   );
 
-  const { getOutsideHoursReply } = await import("@/lib/whatsapp/agent-routing");
+  const { assignConversation, getOutsideHoursReply } = await import(
+    "@/lib/whatsapp/agent-routing"
+  );
+
+  // Outside working hours → configured offline message (no agent assign).
   const outsideHoursText = await getOutsideHoursReply(input.accountId);
-  const reply = outsideHoursText
-    ? { ok: true as const, text: outsideHoursText, escalate: false }
-    : await generateBotReply({
-        accountId: input.accountId,
-        accountSlug: input.accountSlug,
-        conversationId: input.conversationId,
-        leadId: input.leadId,
-        customerText: input.customerText,
-        recentMessages: recent.reverse(),
-      });
+  if (outsideHoursText) {
+    return sendAutomatedReply({
+      accountId: input.accountId,
+      conversationId: input.conversationId,
+      toWaId: input.toWaId,
+      forceDemo: input.forceDemo,
+      connectionId,
+      phoneNumberId,
+      text: outsideHoursText,
+      escalate: false,
+    });
+  }
+
+  // Auto-assign to a checked-in agent when the thread is still unassigned.
+  const convState = await sqlOne<{ assigned_to_user_id: string | null }>(
+    `select assigned_to_user_id from conversations where account_id=$1 and id=$2`,
+    [input.accountId, input.conversationId],
+  );
+
+  let queueFallback: string | null = null;
+  if (!convState?.assigned_to_user_id) {
+    const routed = await assignConversation({
+      accountId: input.accountId,
+      conversationId: input.conversationId,
+      leadId: input.leadId,
+    });
+    if (!routed.assigned && "fallback_message" in routed && routed.fallback_message) {
+      queueFallback = String(routed.fallback_message);
+    }
+  }
+
+  // No checked-in agents (checkout / break / capacity) → queue fallback.
+  if (queueFallback) {
+    return sendAutomatedReply({
+      accountId: input.accountId,
+      conversationId: input.conversationId,
+      toWaId: input.toWaId,
+      forceDemo: input.forceDemo,
+      connectionId,
+      phoneNumberId,
+      text: queueFallback,
+      escalate: false,
+    });
+  }
+
+  const reply = await generateBotReply({
+    accountId: input.accountId,
+    accountSlug: input.accountSlug,
+    conversationId: input.conversationId,
+    leadId: input.leadId,
+    customerText: input.customerText,
+    recentMessages: recent.reverse(),
+  });
 
   if (!reply.ok) {
     return { skipped: true as const, reason: reply.reason };
@@ -168,38 +261,14 @@ export async function maybeAutoBotReply(input: {
     );
   }
 
-  const send = await sendWhatsAppText({
+  return sendAutomatedReply({
     accountId: input.accountId,
+    conversationId: input.conversationId,
     toWaId: input.toWaId,
-    body: reply.text,
     forceDemo: input.forceDemo,
     connectionId,
     phoneNumberId,
-  });
-
-  await sql(
-    `insert into conversation_messages
-       (conversation_id, account_id, direction, body, is_automated,
-        delivery_status, provider_message_id, error_message)
-     values ($1,$2,'outbound',$3,true,$4,$5,$6)`,
-    [
-      input.conversationId,
-      input.accountId,
-      reply.text,
-      send.delivery_status,
-      send.ok && "provider_message_id" in send ? send.provider_message_id : null,
-      send.ok ? null : "error" in send ? send.error : null,
-    ],
-  );
-  await sql(
-    `update conversations set last_message_at=now() where account_id=$1 and id=$2`,
-    [input.accountId, input.conversationId],
-  );
-
-  return {
-    skipped: false as const,
-    reply: reply.text,
+    text: reply.text,
     escalate: reply.escalate,
-    delivery_status: send.delivery_status,
-  };
+  });
 }

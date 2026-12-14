@@ -229,6 +229,20 @@ export async function PATCH(request: Request) {
        where account_id=$1 and id=$2`,
       [account.id, body.conversation_id, body.assigned_to_user_id ?? null],
     );
+    if (body.assigned_to_user_id && body.assigned_to_user_id !== prev) {
+      try {
+        const { notifyChatAssigned } = await import("@/lib/notifications");
+        await notifyChatAssigned({
+          accountId: account.id,
+          userId: String(body.assigned_to_user_id),
+          conversationId: body.conversation_id,
+          leadId: conv.lead_id,
+          detail: "Manually assigned in Inbox.",
+        });
+      } catch {
+        /* ignore */
+      }
+    }
     await recordConversationAudit({
       accountId: account.id,
       conversationId: body.conversation_id,

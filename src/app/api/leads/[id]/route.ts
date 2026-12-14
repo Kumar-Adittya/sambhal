@@ -105,6 +105,23 @@ export async function PATCH(
         JSON.stringify({ assigned_to_user_id: assignedTo, strategy: "manual" }),
       ],
     );
+    if (assignedTo) {
+      try {
+        const { notifyLeadAssigned } = await import("@/lib/notifications");
+        const leadName =
+          lead && typeof lead === "object" && "name" in lead
+            ? String((lead as { name?: string }).name || "")
+            : null;
+        await notifyLeadAssigned({
+          accountId: account.id,
+          userId: assignedTo,
+          leadId: id,
+          leadName,
+        });
+      } catch {
+        /* ignore */
+      }
+    }
   }
 
   if (visitAt) {

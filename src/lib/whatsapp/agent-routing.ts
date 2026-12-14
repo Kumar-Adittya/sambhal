@@ -247,6 +247,19 @@ export async function assignConversation(input: {
     ],
   );
 
+  try {
+    const { notifyChatAssigned } = await import("@/lib/notifications");
+    await notifyChatAssigned({
+      accountId: input.accountId,
+      userId: agent.id,
+      conversationId: input.conversationId,
+      leadId: input.leadId ?? null,
+      detail: `Assigned via ${strategy.replaceAll("_", " ")}.`,
+    });
+  } catch {
+    /* notifications must never block routing */
+  }
+
   return { assigned: true as const, agent, strategy };
 }
 

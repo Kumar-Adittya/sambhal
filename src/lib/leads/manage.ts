@@ -274,6 +274,20 @@ export async function createManualLead(input: {
     });
   }
 
+  if (agent?.id) {
+    try {
+      const { notifyLeadAssigned } = await import("@/lib/notifications");
+      await notifyLeadAssigned({
+        accountId: input.accountId,
+        userId: agent.id,
+        leadId: id,
+        leadName: v.name,
+      });
+    } catch {
+      /* never block lead create */
+    }
+  }
+
   await recordConsent({
     accountId: input.accountId,
     leadId: id,

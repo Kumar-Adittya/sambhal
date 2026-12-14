@@ -5,14 +5,16 @@ import { cookies } from "next/headers";
 import { PortalNavDrawer, PortalSidebar } from "@/components/portal/sidebar";
 import { SIDEBAR_COOKIE } from "@/components/portal/nav-config";
 import { AccountSwitcher } from "@/components/portal/account-switcher";
-import { LogoutButton } from "@/components/portal/logout-button";
+import { HeaderAgentMenu } from "@/components/portal/header-agent-menu";
+import { HeaderNotifications } from "@/components/portal/header-notifications";
 import { NavProgress } from "@/components/portal/nav-progress";
 import { RouteLoaderOverlay } from "@/components/portal/route-loader";
 import { SoftGetForm } from "@/components/portal/soft-get-form";
 import { ThemeToggle } from "@/components/portal/theme-toggle";
 import { getDealerContext } from "@/lib/session";
 import { getTenantEntitlements } from "@/lib/billing/tenant-entitlements";
-import { sql } from "@/lib/db";
+import { sql, sqlOne } from "@/lib/db";
+import type { AgentAvailability } from "@/lib/whatsapp/agent-routing";
 import PortalLoading from "./loading";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +31,13 @@ export default async function PortalLayout({ children }: { children: React.React
       )
     : [];
   const entitlements = await getTenantEntitlements(account.id);
+  const presence = account.id
+    ? await sqlOne<{ agent_availability: AgentAvailability }>(
+        `select coalesce(agent_availability,'available') as agent_availability
+         from portal_users where id=$1`,
+        [user.id],
+      )
+    : null;
   // Sidebar preference is a plain UI cookie; reading it here means the first paint already
   // matches what the user chose (no flash and no hydration mismatch).
   const sidebarCollapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === "collapsed";
@@ -101,7 +110,11 @@ export default async function PortalLayout({ children }: { children: React.React
               View microsite
             </Link>
             <ThemeToggle />
-            <LogoutButton />
+            <HeaderNotifications />
+            <HeaderAgentMenu
+              userName={user.name || user.email}
+              initialAvailability={presence?.agent_availability || "available"}
+            />
           </div>
         </header>
         <main className="relative flex-1 px-4 py-6 md:px-6">
