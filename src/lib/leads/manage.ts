@@ -110,6 +110,46 @@ export async function resolveAgent(accountId: string, agentId: string | null | u
   );
 }
 
+export async function resolveQuotation(accountId: string, quotationId: string | null | undefined) {
+  if (!quotationId) return null;
+  return sqlOne<{
+    id: string;
+    quotation_number: string;
+    lead_id: string | null;
+  }>(
+    `select id, quotation_number, lead_id from quotations where id::text = $1 and account_id = $2`,
+    [String(quotationId), accountId],
+  );
+}
+
+/**
+ * Set the lead's primary linked quotation (quotations.lead_id).
+ * Clears lead_id on the previous primary when it differs.
+ */
+export async function linkLeadQuotation(input: {
+  accountId: string;
+  leadId: string;
+  quotationId: string | null;
+  previousQuotationId?: string | null;
+}) {
+  const nextId = input.quotationId || null;
+  const prevId = input.previousQuotationId || null;
+  if (prevId && prevId !== nextId) {
+    await sql(
+      `update quotations set lead_id = null, updated_at = now()
+       where account_id=$1 and id=$2 and lead_id=$3`,
+      [input.accountId, prevId, input.leadId],
+    );
+  }
+  if (nextId) {
+    await sql(
+      `update quotations set lead_id=$3, updated_at=now()
+       where account_id=$1 and id=$2`,
+      [input.accountId, nextId, input.leadId],
+    );
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Create                                                              */
 /* ------------------------------------------------------------------ */
@@ -200,6 +240,9 @@ export async function createManualLead(input: {
   if (input.raw.listing_id && !listing) errors.listing_id = "This property was not found in your inventory";
   const agent = await resolveAgent(input.accountId, input.raw.assigned_to_user_id as string | null);
   if (input.raw.assigned_to_user_id && !agent) errors.assigned_to_user_id = "Pick an active agent";
+  const wantQuotation = input.raw.quotation_id ? String(input.raw.quotation_id) : null;
+  const quotation = await resolveQuotation(input.accountId, wantQuotation);
+  if (wantQuotation && !quotation) errors.quotation_id = "This quotation was not found";
 
   if (!checked.ok || Object.keys(errors).length > 0) return { ok: false, status: 400, errors };
   const v = checked.value;
@@ -222,6 +265,14 @@ export async function createManualLead(input: {
       activityMeta: { via: "manual_form", actor_user_id: input.actor.id, duplicate_override: Boolean(input.allowDuplicate) },
     }),
   );
+
+  if (quotation?.id) {
+    await linkLeadQuotation({
+      accountId: input.accountId,
+      leadId: id,
+      quotationId: quotation.id,
+    });
+  }
 
   await recordConsent({
     accountId: input.accountId,

@@ -25,12 +25,17 @@ function moneyFields(body: Record<string, unknown>, existing?: Record<string, un
   };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   await ensureSeeded();
   const _apiCtx = await getApiDealerContext();
   if (!_apiCtx.ok) return _apiCtx.response;
   const { account } = _apiCtx;
-  const quotations = await getQuotations(account.id);
+  const url = new URL(request.url);
+  const q = url.searchParams.get("q") || undefined;
+  const limit = url.searchParams.get("limit")
+    ? Number(url.searchParams.get("limit"))
+    : undefined;
+  const quotations = await getQuotations(account.id, { q, limit });
   return NextResponse.json({ quotations });
 }
 

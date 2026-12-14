@@ -11,7 +11,14 @@ import { recordConsent } from "@/lib/privacy/consent";
 import { formatInr } from "@/lib/utils";
 import { sourceLabel } from "@/lib/ui-format";
 import { cleanMobile, emailKey, phoneKey, validateLeadInput } from "./lead-input";
-import { findDuplicateLeads, resolveListing, type DuplicateMatch } from "./manage";
+import {
+  findDuplicateLeads,
+  linkLeadQuotation,
+  resolveListing,
+  resolveQuotation,
+  type DuplicateMatch,
+} from "./manage";
+import { getLeadLinkedQuotation } from "@/lib/queries";
 
 /** Fields the Edit details form can change, with the label shown on the timeline. */
 export const EDITABLE_LEAD_FIELDS = [
@@ -97,7 +104,7 @@ export function describeChange(c: LeadChange, names: { listing?: Record<string, 
 }
 
 export type UpdateLeadResult =
-  | { ok: true; changes: LeadChange[] }
+  | { ok: true; changes: LeadChange[]; quotationChanged?: boolean }
   | { ok: false; status: 400; errors: Record<string, string> }
   | { ok: false; status: 404 | 409; error: "not_found" | "merged" }
   | { ok: false; status: 409; error: "possible_duplicate"; duplicates: DuplicateMatch[] };
@@ -137,8 +144,23 @@ export async function updateLeadDetails(input: {
   const listing = await resolveListing(input.accountId, wantListing);
   if (wantListing && !listing) errors.listing_id = "This property was not found in your inventory";
 
+  const wantQuotation =
+    input.raw.quotation_id === null || input.raw.quotation_id === ""
+      ? null
+      : input.raw.quotation_id
+        ? String(input.raw.quotation_id)
+        : undefined;
+  const quotation =
+    wantQuotation === undefined ? undefined : await resolveQuotation(input.accountId, wantQuotation);
+  if (wantQuotation && !quotation) errors.quotation_id = "This quotation was not found";
+
   if (!checked.ok || Object.keys(errors).length > 0) return { ok: false, status: 400, errors };
   const v = checked.value;
+
+  const currentLinked = await getLeadLinkedQuotation(input.accountId, lead.id);
+  const nextQuotationId =
+    wantQuotation === undefined ? currentLinked?.id ?? null : quotation?.id ?? null;
+  const quotationChanged = (currentLinked?.id ?? null) !== nextQuotationId;
 
   const next: EditableLead = {
     name: v.name,
@@ -157,7 +179,7 @@ export async function updateLeadDetails(input: {
     consent: v.consent,
   };
   const changes = diffLeadDetails(lead, next);
-  if (changes.length === 0) return { ok: true, changes };
+  if (changes.length === 0 && !quotationChanged) return { ok: true, changes, quotationChanged: false };
 
   // Only check the contact keys that changed: duplicates that already existed
   // are shown on the lead page and must not block other fixes.
@@ -186,41 +208,48 @@ export async function updateLeadDetails(input: {
   }
 
   const lines = changes.map((c) => describeChange(c, { listing: titles }));
+  if (quotationChanged) {
+    const fromLabel = currentLinked?.quotation_number || "empty";
+    const toLabel = quotation?.quotation_number || (nextQuotationId ? "a quotation" : "empty");
+    lines.push(`Quotation: ${fromLabel} → ${toLabel}`);
+  }
   const body = [input.actor.name ? `Changed by ${input.actor.name}` : null, ...lines].filter(Boolean).join("\n");
 
   await withTransaction(async (tx) => {
-    await tx.sql(
-      `update leads set
-         name=$3, mobile=$4, whatsapp_number=$5, email=$6, interested_type=$7,
-         preferred_location=$8, budget_min=$9, budget_max=$10, intent=$11, source=$12,
-         source_channel = case when source is distinct from $12 then $12 else source_channel end,
-         external_lead_id=$13, message=$14, listing_id=$15, consent=$16,
-         brand_id = case when $17::boolean then coalesce($18::uuid, brand_id) else brand_id end,
-         project_id = case when $17::boolean and $15::uuid is not null then $19::uuid else project_id end,
-         updated_at = now()
-       where account_id=$1 and id=$2`,
-      [
-        input.accountId,
-        lead.id,
-        next.name,
-        next.mobile,
-        next.whatsapp_number ?? next.mobile,
-        next.email,
-        next.interested_type,
-        next.preferred_location,
-        next.budget_min,
-        next.budget_max,
-        next.intent,
-        next.source,
-        next.external_lead_id,
-        next.message,
-        next.listing_id,
-        next.consent,
-        listingChanged,
-        listing?.brand_id ?? null,
-        listing?.project_id ?? null,
-      ],
-    );
+    if (changes.length > 0) {
+      await tx.sql(
+        `update leads set
+           name=$3, mobile=$4, whatsapp_number=$5, email=$6, interested_type=$7,
+           preferred_location=$8, budget_min=$9, budget_max=$10, intent=$11, source=$12,
+           source_channel = case when source is distinct from $12 then $12 else source_channel end,
+           external_lead_id=$13, message=$14, listing_id=$15, consent=$16,
+           brand_id = case when $17::boolean then coalesce($18::uuid, brand_id) else brand_id end,
+           project_id = case when $17::boolean and $15::uuid is not null then $19::uuid else project_id end,
+           updated_at = now()
+         where account_id=$1 and id=$2`,
+        [
+          input.accountId,
+          lead.id,
+          next.name,
+          next.mobile,
+          next.whatsapp_number ?? next.mobile,
+          next.email,
+          next.interested_type,
+          next.preferred_location,
+          next.budget_min,
+          next.budget_max,
+          next.intent,
+          next.source,
+          next.external_lead_id,
+          next.message,
+          next.listing_id,
+          next.consent,
+          listingChanged,
+          listing?.brand_id ?? null,
+          listing?.project_id ?? null,
+        ],
+      );
+    }
     await tx.sql(
       `insert into lead_activities (account_id, lead_id, activity_type, body, meta)
        values ($1,$2,'details_edited',$3,$4::jsonb)`,
@@ -228,10 +257,24 @@ export async function updateLeadDetails(input: {
         input.accountId,
         lead.id,
         body,
-        JSON.stringify({ actor_user_id: input.actor.id, changes, duplicate_override: Boolean(input.allowDuplicate) }),
+        JSON.stringify({
+          actor_user_id: input.actor.id,
+          changes,
+          quotation_id: nextQuotationId,
+          duplicate_override: Boolean(input.allowDuplicate),
+        }),
       ],
     );
   });
+
+  if (quotationChanged) {
+    await linkLeadQuotation({
+      accountId: input.accountId,
+      leadId: lead.id,
+      quotationId: nextQuotationId,
+      previousQuotationId: currentLinked?.id ?? null,
+    });
+  }
 
   // A new number, or consent ticked now, gets its own consent record.
   const consentNow = next.consent && (!lead.consent || phoneKey(next.mobile) !== phoneKey(lead.mobile));
@@ -249,5 +292,5 @@ export async function updateLeadDetails(input: {
     }).catch(() => null);
   }
 
-  return { ok: true, changes };
+  return { ok: true, changes, quotationChanged };
 }

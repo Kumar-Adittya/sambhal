@@ -410,11 +410,36 @@ export async function getMicrosite(accountId: string) {
   ]);
 }
 
-export async function getQuotations(accountId: string) {
+export async function getQuotations(
+  accountId: string,
+  opts?: { q?: string; limit?: number },
+) {
   await ensureSeeded();
-  return sql<Quotation>(
-    `select * from quotations where account_id=$1 order by created_at desc`,
-    [accountId],
+  const params: unknown[] = [accountId];
+  let where = `where q.account_id=$1`;
+  if (opts?.q?.trim()) {
+    params.push(`%${opts.q.trim()}%`);
+    where += ` and (
+      q.quotation_number ilike $${params.length}
+      or coalesce(q.recipient_name,'') ilike $${params.length}
+      or coalesce(l.title,'') ilike $${params.length}
+    )`;
+  }
+  const limit = Math.min(Math.max(opts?.limit ?? 100, 1), 200);
+  params.push(limit);
+  return sql<
+    Quotation & {
+      listing_title: string | null;
+      recipient_name: string | null;
+    }
+  >(
+    `select q.*, l.title as listing_title
+     from quotations q
+     left join listings l on l.id = q.listing_id and l.account_id = q.account_id
+     ${where}
+     order by q.updated_at desc
+     limit $${params.length}`,
+    params,
   );
 }
 
@@ -424,6 +449,29 @@ export async function getQuotation(accountId: string, id: string) {
     accountId,
     id,
   ]);
+}
+
+/** Most recently updated quotation linked to this lead (primary linked quotation). */
+export async function getLeadLinkedQuotation(accountId: string, leadId: string) {
+  await ensureSeeded();
+  return sqlOne<{
+    id: string;
+    quotation_number: string;
+    status: string;
+    total: number | null;
+    recipient_name: string | null;
+    validity_date: string | null;
+    listing_title: string | null;
+  }>(
+    `select q.id, q.quotation_number, q.status, q.total, q.recipient_name,
+            q.validity_date::text as validity_date, l.title as listing_title
+     from quotations q
+     left join listings l on l.id = q.listing_id and l.account_id = q.account_id
+     where q.account_id=$1 and q.lead_id=$2
+     order by q.updated_at desc
+     limit 1`,
+    [accountId, leadId],
+  );
 }
 
 export async function getVisits(accountId: string) {

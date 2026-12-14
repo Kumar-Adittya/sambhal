@@ -21,6 +21,7 @@ import { sourceLabel } from "@/lib/ui-format";
 import { cn } from "@/lib/utils";
 import { Field, selectClass } from "./field";
 import { PropertyPicker, type PickedProperty } from "./property-picker";
+import { QuotationPicker, type PickedQuotation } from "./quotation-picker";
 import { DuplicateList, type DuplicateItem } from "./duplicate-list";
 
 type Agent = { id: string; name: string };
@@ -61,6 +62,7 @@ function AddLeadForm({ agents, onDone }: { agents: Agent[]; onDone: () => void }
   const [v, setV] = useState({ ...EMPTY });
   const [consent, setConsent] = useState(false);
   const [property, setProperty] = useState<PickedProperty | null>(null);
+  const [quotation, setQuotation] = useState<PickedQuotation | null>(null);
   const [more, setMore] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -116,6 +118,7 @@ function AddLeadForm({ agents, onDone }: { agents: Agent[]; onDone: () => void }
       ...v,
       consent,
       listing_id: property?.id ?? null,
+      quotation_id: quotation?.id ?? null,
       assigned_to_user_id: v.assigned_to_user_id || null,
       allow_duplicate: allowDuplicate,
     };
@@ -212,6 +215,14 @@ function AddLeadForm({ agents, onDone }: { agents: Agent[]; onDone: () => void }
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id="lead-property" label="Property" error={err("listing_id")} className="sm:col-span-2">
               <PropertyPicker id="lead-property" value={property} onChange={setProperty} invalid={!!errors.listing_id} />
+            </Field>
+            <Field id="lead-quotation" label="Quotation" error={err("quotation_id")} className="sm:col-span-2">
+              <QuotationPicker
+                id="lead-quotation"
+                value={quotation}
+                onChange={setQuotation}
+                invalid={!!errors.quotation_id}
+              />
             </Field>
             <Field id="lead-status" label="Stage" error={err("status")}>
               <select id="lead-status" className={selectClass} value={v.status} onChange={set("status")}>

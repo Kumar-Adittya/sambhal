@@ -6,6 +6,7 @@ import {
   getAccountAgents,
   getLead,
   getLeadActivities,
+  getLeadLinkedQuotation,
   getLeadOpenVisit,
   getListings,
 } from "@/lib/queries";
@@ -20,6 +21,7 @@ import { ARCHIVE_AFTER_DAYS } from "@/lib/crm/lead-statuses";
 import { AlertTriangle, Archive, CheckCircle2 } from "lucide-react";
 import { PropertyMatches } from "./property-matches";
 import { EditLeadButton } from "@/components/leads/edit-lead-dialog";
+import { LinkedPropertyCell, LinkedQuotationCell } from "@/components/leads/lead-linked-refs";
 
 export default async function LeadDetailPage({
   params,
@@ -33,7 +35,7 @@ export default async function LeadDetailPage({
   const { account } = await getDealerContext();
   const lead = await getLead(account.id, id);
   if (!lead) notFound();
-  const [activities, agents, listings, nextVisit, duplicates] = await Promise.all([
+  const [activities, agents, listings, nextVisit, duplicates, linkedQuotation] = await Promise.all([
     getLeadActivities(account.id, id),
     getAccountAgents(account.id),
     getListings(account.id, { limit: 200 }),
@@ -45,6 +47,7 @@ export default async function LeadDetailPage({
           { mobile: lead.mobile, email: lead.email, external_lead_id: lead.external_lead_id },
           lead.id,
         ),
+    getLeadLinkedQuotation(account.id, id),
   ]);
 
   return (
@@ -151,6 +154,12 @@ export default async function LeadDetailPage({
                   listing_id: lead.listing_id,
                   listing_title: lead.listing_title ?? null,
                   property_code: lead.property_code ?? null,
+                  quotation_id: linkedQuotation?.id ?? null,
+                  quotation_number: linkedQuotation?.quotation_number ?? null,
+                  quotation_status: linkedQuotation?.status ?? null,
+                  quotation_total: linkedQuotation?.total ?? null,
+                  quotation_recipient_name: linkedQuotation?.recipient_name ?? null,
+                  quotation_listing_title: linkedQuotation?.listing_title ?? null,
                 }}
               />
             ) : null}
@@ -166,11 +175,21 @@ export default async function LeadDetailPage({
             </div>
             <div>
               <p className="text-muted-foreground">Linked property</p>
-              <p className="font-medium">
-                {lead.listing_title
-                  ? `${lead.property_code || ""} · ${lead.listing_title}`
-                  : lead.listing_id || "—"}
-              </p>
+              <LinkedPropertyCell
+                property={
+                  lead.listing_id
+                    ? {
+                        id: lead.listing_id,
+                        title: lead.listing_title ?? null,
+                        property_code: lead.property_code ?? null,
+                      }
+                    : null
+                }
+              />
+            </div>
+            <div>
+              <p className="text-muted-foreground">Linked quotation</p>
+              <LinkedQuotationCell quotation={linkedQuotation} />
             </div>
             <div>
               <p className="text-muted-foreground">Intent</p>

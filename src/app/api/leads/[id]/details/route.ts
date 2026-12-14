@@ -40,14 +40,18 @@ export async function PATCH(
     return NextResponse.json({ error: result.error }, { status: result.status });
   }
 
-  if (result.changes.length > 0) {
+  const changed = [
+    ...result.changes.map((c) => c.field),
+    ...(result.quotationChanged ? (["quotation_id"] as const) : []),
+  ];
+  if (changed.length > 0) {
     logInfo("leads.details_edited", {
       account_id: ctx.account.id,
       lead_id: id,
-      fields: result.changes.map((c) => c.field),
+      fields: changed,
     });
     revalidatePath("/portal/leads");
     revalidatePath(`/portal/leads/${id}`);
   }
-  return NextResponse.json({ ok: true, changed: result.changes.map((c) => c.field) });
+  return NextResponse.json({ ok: true, changed });
 }

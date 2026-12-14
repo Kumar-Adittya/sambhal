@@ -21,6 +21,7 @@ import { sourceLabel } from "@/lib/ui-format";
 import { cn } from "@/lib/utils";
 import { Field, selectClass } from "./field";
 import { PropertyPicker, type PickedProperty } from "./property-picker";
+import { QuotationPicker, type PickedQuotation } from "./quotation-picker";
 import { DuplicateList, type DuplicateItem } from "./duplicate-list";
 
 export type EditableLeadProps = {
@@ -41,6 +42,12 @@ export type EditableLeadProps = {
   listing_id: string | null;
   listing_title: string | null;
   property_code: string | null;
+  quotation_id?: string | null;
+  quotation_number?: string | null;
+  quotation_status?: string | null;
+  quotation_total?: number | string | null;
+  quotation_recipient_name?: string | null;
+  quotation_listing_title?: string | null;
 };
 
 /** 8000000 → "80 lakh", 12000000 → "1.2 cr": the way dealers write budgets. */
@@ -117,6 +124,18 @@ function EditLeadForm({ lead, onDone }: { lead: EditableLeadProps; onDone: () =>
         }
       : null,
   );
+  const [quotation, setQuotation] = useState<PickedQuotation | null>(
+    lead.quotation_id
+      ? {
+          id: lead.quotation_id,
+          quotation_number: lead.quotation_number || "Quotation",
+          status: lead.quotation_status || "draft",
+          total: lead.quotation_total != null ? Number(lead.quotation_total) : null,
+          recipient_name: lead.quotation_recipient_name || null,
+          listing_title: lead.quotation_listing_title || null,
+        }
+      : null,
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -137,7 +156,8 @@ function EditLeadForm({ lead, onDone }: { lead: EditableLeadProps; onDone: () =>
   const dirty =
     (Object.keys(v) as (keyof Values)[]).some((k) => v[k] !== start.current[k]) ||
     consent !== Boolean(lead.consent) ||
-    (property?.id ?? null) !== (lead.listing_id ?? null);
+    (property?.id ?? null) !== (lead.listing_id ?? null) ||
+    (quotation?.id ?? null) !== (lead.quotation_id ?? null);
 
   // Live duplicate hint, only for the contact details that were changed.
   useEffect(() => {
@@ -189,6 +209,7 @@ function EditLeadForm({ lead, onDone }: { lead: EditableLeadProps; onDone: () =>
       ...v,
       consent,
       listing_id: property?.id ?? null,
+      quotation_id: quotation?.id ?? null,
       allow_duplicate: allowDuplicate,
     };
     const check = validateLeadInput(payload, { defaultSource: lead.source });
@@ -296,6 +317,14 @@ function EditLeadForm({ lead, onDone }: { lead: EditableLeadProps; onDone: () =>
           <Section title="What they want">
             <Field id="lead-property" label="Property" error={err("listing_id")} className="sm:col-span-2">
               <PropertyPicker id="lead-property" value={property} onChange={setProperty} invalid={!!errors.listing_id} />
+            </Field>
+            <Field id="lead-quotation" label="Quotation" error={err("quotation_id")} className="sm:col-span-2">
+              <QuotationPicker
+                id="lead-quotation"
+                value={quotation}
+                onChange={setQuotation}
+                invalid={!!errors.quotation_id}
+              />
             </Field>
             <Field id="lead-intent" label="Looking to" error={err("intent")}>
               <select id="lead-intent" className={selectClass} value={v.intent} onChange={set("intent")}>
