@@ -168,7 +168,7 @@ export async function recommendPropertiesForLead(input: {
   matches.sort((a, b) => b.match_score - a.match_score);
   return {
     lead,
-    matches: matches.slice(0, input.limit ?? 5),
+    matches: matches.slice(0, input.limit ?? 2),
   };
 }
 

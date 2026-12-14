@@ -887,16 +887,46 @@ export async function mergeLeads(input: {
     const snapshot = Object.fromEntries(MERGE_FIELDS.map((f) => [f, other[f] ?? null]));
     const keptBefore = Object.fromEntries(MERGE_FIELDS.map((f) => [f, keep[f] ?? null]));
     const by = input.actor.name ? ` by ${input.actor.name}` : "";
+    const choiceLines = MERGE_FIELDS.filter((f) => {
+      const a = keptBefore[f];
+      const b = snapshot[f];
+      return String(a ?? "") !== String(b ?? "");
+    }).map((f) => {
+      const took = (input.choices?.[f] || (emptyish(keep[f]) ? "merge" : "keep")) === "merge" ? "duplicate" : "this lead";
+      return `• ${f.replaceAll("_", " ")}: kept from ${took}`;
+    });
+    const movedLine =
+      moved.length > 0
+        ? `Moved linked records: ${moved.join(", ")}.`
+        : "No extra linked records needed moving.";
+    const keepBody = [
+      `Merged duplicate "${String(other.name)}" (${String(other.mobile)}) into this lead${by}.`,
+      `Duplicates by mobile were combined into one enquiry.`,
+      ...(choiceLines.length ? ["Field choices:", ...choiceLines] : []),
+      movedLine,
+    ].join("\n");
+    const otherBody = [
+      `Merged into "${String(finalValues.name)}"${by}.`,
+      `This enquiry is archived; history now lives on the kept lead.`,
+    ].join("\n");
     await tx.sql(
       `insert into lead_activities (account_id, lead_id, activity_type, body, meta)
        values ($1,$2,'merged',$3,$4::jsonb), ($1,$5,'merged',$6,$7::jsonb)`,
       [
         input.accountId,
         keep.id,
-        `Merged duplicate "${String(other.name)}" into this lead${by}`,
-        JSON.stringify({ merged_lead_id: other.id, merged_values: snapshot, kept_values_before: keptBefore, choices: input.choices || {}, moved, skipped, actor_user_id: input.actor.id }),
+        keepBody,
+        JSON.stringify({
+          merged_lead_id: other.id,
+          merged_values: snapshot,
+          kept_values_before: keptBefore,
+          choices: input.choices || {},
+          moved,
+          skipped,
+          actor_user_id: input.actor.id,
+        }),
         other.id,
-        `Merged into "${String(finalValues.name)}"${by}`,
+        otherBody,
         JSON.stringify({ merged_into_id: keep.id, actor_user_id: input.actor.id }),
       ],
     );

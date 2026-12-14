@@ -42,11 +42,7 @@ export default async function LeadDetailPage({
     getLeadOpenVisit(account.id, id),
     lead.merged_into_id
       ? Promise.resolve([])
-      : findDuplicateLeads(
-          account.id,
-          { mobile: lead.mobile, email: lead.email, external_lead_id: lead.external_lead_id },
-          lead.id,
-        ),
+      : findDuplicateLeads(account.id, { mobile: lead.mobile }, lead.id),
     getLeadLinkedQuotation(account.id, id),
   ]);
 
@@ -117,11 +113,12 @@ export default async function LeadDetailPage({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-warning" aria-hidden />
-              Possible duplicates
+              {duplicates.length} duplicate{duplicates.length === 1 ? "" : "s"} by mobile
             </CardTitle>
             <p className="text-sm text-muted-foreground">
-              {duplicates.length === 1 ? "Another lead has" : `${duplicates.length} other leads have`} the same phone,
-              email or portal ID. Review and merge to keep one clean record.
+              {duplicates.length === 1
+                ? "Another lead uses the same mobile number. Review and merge into one record."
+                : `${duplicates.length} other leads use the same mobile number (${lead.mobile}). Merge them into one clean enquiry.`}
             </p>
           </CardHeader>
           <CardContent>
@@ -283,6 +280,7 @@ export default async function LeadDetailPage({
       <Card>
         <CardHeader>
           <CardTitle>Property recommendations</CardTitle>
+          <p className="text-sm text-muted-foreground">Top 2 inventory matches for this lead.</p>
         </CardHeader>
         <CardContent>
           <PropertyMatches leadId={lead.id} />
@@ -302,8 +300,17 @@ export default async function LeadDetailPage({
             <p className="text-sm text-muted-foreground">No activities yet.</p>
           ) : (
             activities.map((a) => (
-              <div key={a.id} className="border-l-2 border-primary pl-3">
-                <p className="text-sm font-medium capitalize">{a.activity_type.replaceAll("_", " ")}</p>
+              <div
+                key={a.id}
+                className={
+                  a.activity_type === "merged"
+                    ? "rounded-md border border-border bg-muted/40 px-3 py-2"
+                    : "border-l-2 border-primary pl-3"
+                }
+              >
+                <p className="text-sm font-medium capitalize">
+                  {a.activity_type === "merged" ? "Lead merged" : a.activity_type.replaceAll("_", " ")}
+                </p>
                 <p className="whitespace-pre-line text-sm text-muted-foreground">{a.body}</p>
                 <p className="text-xs text-muted-foreground">{formatDateTime(a.created_at)}</p>
               </div>

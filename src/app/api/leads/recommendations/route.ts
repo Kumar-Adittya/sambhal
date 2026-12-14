@@ -21,6 +21,7 @@ export async function GET(request: Request) {
     accountId: account.id,
     leadId,
     accountSlug: account.slug,
+    limit: 2,
   });
   return NextResponse.json(result);
 }

@@ -17,7 +17,7 @@ export function PropertyMatches({ leadId }: { leadId: string }) {
       try {
         const res = await fetch(`/api/leads/recommendations?lead_id=${leadId}`);
         const data = await res.json();
-        if (!cancelled) setMatches(data.matches || []);
+        if (!cancelled) setMatches((data.matches || []).slice(0, 2));
       } finally {
         if (!cancelled) setLoading(false);
       }
