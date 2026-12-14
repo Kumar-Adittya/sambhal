@@ -1,40 +1,46 @@
 import { NextResponse } from "next/server";
 import { ensureSeeded } from "@/lib/db";
-import { getApiDealerContext } from "@/lib/session";
-import { updateTeamAgent } from "@/lib/team/agents";
+import { getApiTenantAdminContext } from "@/lib/session";
+import { updateTeamMember } from "@/lib/team/members";
+import type { AgentAvailability } from "@/lib/whatsapp/agent-routing";
 
+/** PATCH /api/team/:id — same updates as PATCH /api/team with userId. */
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
   await ensureSeeded();
-  const ctx = await getApiDealerContext();
+  const ctx = await getApiTenantAdminContext();
   if (!ctx.ok) return ctx.response;
-  const { account, user } = ctx;
   const { id } = await context.params;
   const body = (await request.json().catch(() => ({}))) as {
     name?: string;
     active?: boolean;
+    isRoutingAgent?: boolean;
     is_routing_agent?: boolean;
-    agent_availability?: string;
+    availability?: AgentAvailability;
+    agent_availability?: AgentAvailability;
     password?: string;
   };
 
-  const result = await updateTeamAgent({
-    accountId: account.id,
-    agentId: id,
-    actorUserId: user.id,
-    patch: {
-      name: body.name,
-      active: body.active,
-      is_routing_agent: body.is_routing_agent,
-      agent_availability: body.agent_availability,
-      password: body.password,
-    },
+  const result = await updateTeamMember({
+    accountId: ctx.account.id,
+    userId: id,
+    actorUserId: ctx.user.id,
+    name: body.name,
+    active: body.active,
+    isRoutingAgent:
+      typeof body.isRoutingAgent === "boolean"
+        ? body.isRoutingAgent
+        : typeof body.is_routing_agent === "boolean"
+          ? body.is_routing_agent
+          : undefined,
+    availability: body.availability || body.agent_availability,
+    password: body.password,
   });
 
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: 400 });
   }
-  return NextResponse.json({ ok: true, agent: result.agent });
+  return NextResponse.json({ ok: true, member: result.member });
 }
