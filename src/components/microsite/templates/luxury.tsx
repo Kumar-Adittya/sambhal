@@ -88,9 +88,9 @@ export function LuxuryTemplate({
           </div>
           <Link
             href={`/site/${dealer.slug}/search`}
-            className="text-sm text-[var(--ms-accent)] underline-offset-4 hover:underline"
+            className="text-sm font-medium text-[var(--ms-accent)] underline-offset-4 hover:underline"
           >
-            View all residences
+            View all
           </Link>
         </div>
         <div className="grid gap-6 md:grid-cols-3">

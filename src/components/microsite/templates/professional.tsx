@@ -104,7 +104,15 @@ export function ProfessionalTemplate({
 
       <section id="listings" className="mx-auto max-w-6xl space-y-10 px-5 pb-12">
         <div>
-          <h2 className="font-display text-3xl">Residential listings</h2>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h2 className="font-display text-3xl">Residential listings</h2>
+            <Link
+              href={`/site/${dealer.slug}/search?category=residential`}
+              className="text-sm font-medium text-[var(--ms-primary)] hover:underline"
+            >
+              View all
+            </Link>
+          </div>
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             {residential.map((l) => (
               <ListingCard key={l.id} listing={l} slug={dealer.slug} variant="professional" />
@@ -113,7 +121,15 @@ export function ProfessionalTemplate({
         </div>
         {commercial.length > 0 && (
           <div>
-            <h2 className="font-display text-3xl">Commercial listings</h2>
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <h2 className="font-display text-3xl">Commercial listings</h2>
+              <Link
+                href={`/site/${dealer.slug}/search?category=commercial`}
+                className="text-sm font-medium text-[var(--ms-primary)] hover:underline"
+              >
+                View all
+              </Link>
+            </div>
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
               {commercial.map((l) => (
                 <ListingCard key={l.id} listing={l} slug={dealer.slug} variant="professional" />
@@ -121,6 +137,16 @@ export function ProfessionalTemplate({
             </div>
           </div>
         )}
+        {listings.length > 0 ? (
+          <div className="text-center">
+            <Link
+              href={`/site/${dealer.slug}/search`}
+              className="inline-flex rounded-md border border-[var(--ms-primary)] px-5 py-2.5 text-sm font-medium text-[var(--ms-primary)] hover:bg-[var(--ms-primary)] hover:text-white"
+            >
+              View all properties
+            </Link>
+          </div>
+        ) : null}
       </section>
 
       {testimonials.length > 0 && (

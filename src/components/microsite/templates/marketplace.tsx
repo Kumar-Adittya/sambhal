@@ -79,7 +79,12 @@ export function MarketplaceTemplate({
       <section className="mx-auto max-w-6xl px-5 py-12">
         <div className="mb-6 flex items-end justify-between">
           <h2 className="font-display text-3xl">Featured properties</h2>
-          <Link href={`/site/${dealer.slug}/search`} className="text-sm text-[var(--ms-primary)]">See all</Link>
+          <Link
+            href={`/site/${dealer.slug}/search`}
+            className="text-sm font-medium text-[var(--ms-primary)] hover:underline"
+          >
+            View all
+          </Link>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {(featured.length ? featured : listings.slice(0, 6)).map((l) => (
@@ -108,7 +113,15 @@ export function MarketplaceTemplate({
       </section>
 
       <section className="mx-auto max-w-6xl px-5 py-12">
-        <h2 className="font-display text-3xl">Recently added</h2>
+        <div className="mb-6 flex items-end justify-between gap-3">
+          <h2 className="font-display text-3xl">Recently added</h2>
+          <Link
+            href={`/site/${dealer.slug}/search`}
+            className="text-sm font-medium text-[var(--ms-primary)] hover:underline"
+          >
+            View all
+          </Link>
+        </div>
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {latest.map((l) => (
             <ListingCard key={l.id} listing={l} slug={dealer.slug} variant="marketplace" />
