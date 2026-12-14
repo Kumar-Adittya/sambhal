@@ -24,8 +24,8 @@ export const getCurrentAccount = cache(async () => {
   const user = await getSessionUser();
   const jar = await cookies();
 
-  // Dealer admins are locked to their tenant (architecture: account_id isolation)
-  if (user?.role === "dealer_admin" && user.account_id) {
+  // Dealer admins and agents are locked to their tenant (architecture: account_id isolation)
+  if ((user?.role === "dealer_admin" || user?.role === "agent") && user.account_id) {
     return sqlOne<Account>(
       `select id, slug, product_name, status, owner_email, is_demo, subscription_plan, subscription_status
        from accounts where id = $1`,
@@ -74,7 +74,7 @@ export type DealerApiContext = {
 export async function getApiDealerContext(): Promise<ApiResult<DealerApiContext>> {
   const user = await getSessionUser();
   if (!user) return apiUnauthorized();
-  if (user.role !== "dealer_admin" && user.role !== "super_admin") {
+  if (user.role !== "dealer_admin" && user.role !== "super_admin" && user.role !== "agent") {
     return apiForbidden({ role: user.role });
   }
   const account = await getCurrentAccount();
@@ -92,6 +92,16 @@ export async function getApiSuperAdminContext(): Promise<ApiResult<DealerApiCont
   if (!ctx.ok) return ctx;
   if (ctx.user.role !== "super_admin") {
     return apiForbidden();
+  }
+  return ctx;
+}
+
+/** Tenant owner/admin only (not inbox agents). */
+export async function getApiTenantAdminContext(): Promise<ApiResult<DealerApiContext>> {
+  const ctx = await getApiDealerContext();
+  if (!ctx.ok) return ctx;
+  if (ctx.user.role !== "dealer_admin" && ctx.user.role !== "super_admin") {
+    return apiForbidden({ role: ctx.user.role });
   }
   return ctx;
 }

@@ -1,4 +1,6 @@
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
+import { ensureTeamAndBotHoursSchema } from "@/lib/team/schema";
+import { isWithinCallingHours } from "@/lib/voice/compliance";
 
 export type AgentAvailability =
   | "available"
@@ -9,6 +11,22 @@ export type AgentAvailability =
 
 export type RoutingStrategy = "round_robin" | "workload" | "weighted" | "manual";
 
+export type WorkingHours = {
+  start?: string;
+  end?: string;
+  days?: number[];
+};
+
+export type RoutingConfig = {
+  strategy: RoutingStrategy;
+  fallback_message: string | null;
+  notify_admin_on_queue: boolean;
+  timezone: string;
+  working_hours_enabled: boolean;
+  working_hours: WorkingHours;
+  outside_hours_message: string | null;
+};
+
 export type RoutingAgent = {
   id: string;
   name: string;
@@ -18,20 +36,58 @@ export type RoutingAgent = {
   active_count: number;
 };
 
+const DEFAULT_OUTSIDE_HOURS =
+  "Thanks for messaging us. Our team is currently offline. We will reply during working hours.";
+
 export async function ensureRoutingConfig(accountId: string) {
   await ensureSeeded();
+  await ensureTeamAndBotHoursSchema();
   await sql(
     `insert into agent_routing_config (account_id) values ($1)
      on conflict (account_id) do nothing`,
     [accountId],
   );
-  return sqlOne<{
+  const row = await sqlOne<{
     strategy: RoutingStrategy;
     fallback_message: string | null;
     notify_admin_on_queue: boolean;
-  }>(`select strategy, fallback_message, notify_admin_on_queue from agent_routing_config where account_id=$1`, [
-    accountId,
-  ]);
+    timezone: string | null;
+    working_hours_enabled: boolean | null;
+    working_hours: WorkingHours | string | null;
+    outside_hours_message: string | null;
+  }>(
+    `select strategy, fallback_message, notify_admin_on_queue,
+            timezone, working_hours_enabled, working_hours, outside_hours_message
+     from agent_routing_config where account_id=$1`,
+    [accountId],
+  );
+  if (!row) return null;
+  const hours =
+    typeof row.working_hours === "string"
+      ? (JSON.parse(row.working_hours) as WorkingHours)
+      : row.working_hours || { start: "09:00", end: "19:00", days: [1, 2, 3, 4, 5, 6] };
+  return {
+    strategy: row.strategy,
+    fallback_message: row.fallback_message,
+    notify_admin_on_queue: row.notify_admin_on_queue,
+    timezone: row.timezone || "Asia/Kolkata",
+    working_hours_enabled: Boolean(row.working_hours_enabled),
+    working_hours: hours,
+    outside_hours_message: row.outside_hours_message,
+  } satisfies RoutingConfig;
+}
+
+/** When working hours are enabled and now is outside the window, return the fallback text. */
+export async function getOutsideHoursReply(accountId: string, now = new Date()) {
+  const config = await ensureRoutingConfig(accountId);
+  if (!config?.working_hours_enabled) return null;
+  const inside = isWithinCallingHours({
+    now,
+    timezone: config.timezone,
+    hours: config.working_hours,
+  });
+  if (inside) return null;
+  return (config.outside_hours_message || DEFAULT_OUTSIDE_HOURS).trim() || DEFAULT_OUTSIDE_HOURS;
 }
 
 export async function listEligibleAgents(accountId: string): Promise<RoutingAgent[]> {
@@ -200,6 +256,10 @@ export async function updateRoutingConfig(
     strategy?: RoutingStrategy;
     fallback_message?: string | null;
     notify_admin_on_queue?: boolean;
+    timezone?: string;
+    working_hours_enabled?: boolean;
+    working_hours?: WorkingHours | null;
+    outside_hours_message?: string | null;
   },
 ) {
   await ensureSeeded();
@@ -209,6 +269,10 @@ export async function updateRoutingConfig(
        strategy=coalesce($2, strategy),
        fallback_message=coalesce($3, fallback_message),
        notify_admin_on_queue=coalesce($4, notify_admin_on_queue),
+       timezone=coalesce($5, timezone),
+       working_hours_enabled=coalesce($6, working_hours_enabled),
+       working_hours=coalesce($7::jsonb, working_hours),
+       outside_hours_message=coalesce($8, outside_hours_message),
        updated_at=now()
      where account_id=$1
      returning *`,
@@ -217,6 +281,12 @@ export async function updateRoutingConfig(
       patch.strategy ?? null,
       patch.fallback_message ?? null,
       patch.notify_admin_on_queue ?? null,
+      patch.timezone?.trim() || null,
+      typeof patch.working_hours_enabled === "boolean" ? patch.working_hours_enabled : null,
+      patch.working_hours ? JSON.stringify(patch.working_hours) : null,
+      patch.outside_hours_message !== undefined
+        ? patch.outside_hours_message
+        : null,
     ],
   );
 }

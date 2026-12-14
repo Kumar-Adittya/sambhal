@@ -84,6 +84,15 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
         inline: true,
       },
       {
+        key: "team",
+        title: "Team agents",
+        description: "Create agent logins for WhatsApp inbox and chat handling.",
+        href: "/portal/team",
+        keywords: ["agent", "user", "inbox", "credentials", "staff"],
+        roles: ["dealer_admin", "super_admin"],
+        saves: "Create agent on Team page",
+      },
+      {
         key: "onboarding",
         title: "Onboarding wizard",
         description:
@@ -128,10 +137,20 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
       {
         key: "wa-bot",
         title: "Bot & routing",
-        description: "Bot on/off, language, tone, instructions, business introduction and agent handover.",
+        description:
+          "Bot on/off, language, tone, instructions, agent handover, working hours and outside-hours fallback message.",
         href: "/portal/whatsapp/bot",
         feature: "whatsapp_bot",
-        keywords: ["auto reply", "handover", "ai", "prompt", "routing"],
+        keywords: [
+          "auto reply",
+          "handover",
+          "ai",
+          "prompt",
+          "routing",
+          "working hours",
+          "fallback",
+          "offline",
+        ],
         saves: "Save button",
       },
       {

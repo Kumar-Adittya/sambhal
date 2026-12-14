@@ -1,8 +1,19 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+
+const DAY_LABELS: { value: number; label: string }[] = [
+  { value: 1, label: "Mon" },
+  { value: 2, label: "Tue" },
+  { value: 3, label: "Wed" },
+  { value: 4, label: "Thu" },
+  { value: 5, label: "Fri" },
+  { value: 6, label: "Sat" },
+  { value: 0, label: "Sun" },
+];
 
 type Props = {
   initialConfig: {
@@ -17,6 +28,10 @@ type Props = {
     strategy: string;
     fallback_message: string;
     notify_admin_on_queue: boolean;
+    timezone: string;
+    working_hours_enabled: boolean;
+    working_hours: { start: string; end: string; days: number[] };
+    outside_hours_message: string;
   };
   agents: Array<{
     id: string;
@@ -38,13 +53,19 @@ export function WaBotSettingsForm({ initialConfig, initialRouting, agents }: Pro
   const [strategy, setStrategy] = useState(initialRouting.strategy || "round_robin");
   const [fallback, setFallback] = useState(initialRouting.fallback_message || "");
   const [notifyAdmin, setNotifyAdmin] = useState(initialRouting.notify_admin_on_queue);
+  const [timezone, setTimezone] = useState(initialRouting.timezone || "Asia/Kolkata");
+  const [hoursEnabled, setHoursEnabled] = useState(initialRouting.working_hours_enabled);
+  const [start, setStart] = useState(initialRouting.working_hours.start || "09:00");
+  const [end, setEnd] = useState(initialRouting.working_hours.end || "19:00");
+  const [days, setDays] = useState<number[]>(initialRouting.working_hours.days || [1, 2, 3, 4, 5, 6]);
+  const [outsideMsg, setOutsideMsg] = useState(initialRouting.outside_hours_message || "");
 
   function saveBot() {
     setMessage(null);
     startTransition(async () => {
       const res = await fetch("/api/whatsapp/bot", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-requested-with": "sambhal" },
         body: JSON.stringify({
           section: "bot",
           enabled,
@@ -69,12 +90,16 @@ export function WaBotSettingsForm({ initialConfig, initialRouting, agents }: Pro
     startTransition(async () => {
       const res = await fetch("/api/whatsapp/bot", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-requested-with": "sambhal" },
         body: JSON.stringify({
           section: "routing",
           strategy,
           fallback_message: fallback || null,
           notify_admin_on_queue: notifyAdmin,
+          timezone,
+          working_hours_enabled: hoursEnabled,
+          working_hours: { start, end, days },
+          outside_hours_message: outsideMsg || null,
         }),
       });
       const json = (await res.json()) as { ok?: boolean; error?: string };
@@ -82,8 +107,12 @@ export function WaBotSettingsForm({ initialConfig, initialRouting, agents }: Pro
         setMessage(json.error || "routing_save_failed");
         return;
       }
-      setMessage("Routing settings saved.");
+      setMessage("Routing & working hours saved.");
     });
+  }
+
+  function toggleDay(day: number) {
+    setDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day].sort()));
   }
 
   return (
@@ -181,12 +210,82 @@ export function WaBotSettingsForm({ initialConfig, initialRouting, agents }: Pro
             />
             Notify admin when queue builds
           </label>
+
+          <div className="border-t border-[var(--border)] pt-3 space-y-3">
+            <p className="font-medium">Working hours</p>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={hoursEnabled}
+                onChange={(e) => setHoursEnabled(e.target.checked)}
+              />
+              Enforce working hours for bot replies
+            </label>
+            <label className="block space-y-1">
+              <span>Timezone</span>
+              <input
+                className="w-full rounded border border-[var(--border)] bg-transparent px-3 py-2"
+                value={timezone}
+                onChange={(e) => setTimezone(e.target.value)}
+                placeholder="Asia/Kolkata"
+              />
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block space-y-1">
+                <span>Start</span>
+                <input
+                  type="time"
+                  className="w-full rounded border border-[var(--border)] bg-transparent px-3 py-2"
+                  value={start}
+                  onChange={(e) => setStart(e.target.value)}
+                />
+              </label>
+              <label className="block space-y-1">
+                <span>End</span>
+                <input
+                  type="time"
+                  className="w-full rounded border border-[var(--border)] bg-transparent px-3 py-2"
+                  value={end}
+                  onChange={(e) => setEnd(e.target.value)}
+                />
+              </label>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {DAY_LABELS.map((d) => (
+                <label key={d.value} className="flex items-center gap-1 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={days.includes(d.value)}
+                    onChange={() => toggleDay(d.value)}
+                  />
+                  {d.label}
+                </label>
+              ))}
+            </div>
+            <label className="block space-y-1">
+              <span>Non-working hours message</span>
+              <textarea
+                className="min-h-20 w-full rounded border border-[var(--border)] bg-transparent px-3 py-2"
+                value={outsideMsg}
+                onChange={(e) => setOutsideMsg(e.target.value)}
+                placeholder="Sent automatically when a customer messages outside working hours"
+              />
+            </label>
+          </div>
+
           <Button type="button" disabled={pending} onClick={saveRouting}>
             Save routing
           </Button>
 
           <div className="border-t border-[var(--border)] pt-3">
             <p className="mb-2 font-medium">Eligible agents</p>
+            <p className="mb-2 text-xs text-[var(--muted-foreground)]">
+              Create agent logins on{" "}
+              <Link href="/portal/team" className="underline text-[var(--primary)]">
+                Team
+              </Link>
+              .
+            </p>
             {agents.length === 0 ? (
               <p className="text-[var(--muted-foreground)]">No available agents right now.</p>
             ) : (

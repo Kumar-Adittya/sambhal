@@ -6,7 +6,7 @@ import { LoginScreen } from "./login-form";
 function safeNext(next: string | undefined, role: PortalRole) {
   if (!next || !next.startsWith("/") || next.startsWith("//")) return null;
   if (role === "super_admin" && (next.startsWith("/admin") || next.startsWith("/portal"))) return next;
-  if (role === "dealer_admin" && next.startsWith("/portal")) return next;
+  if ((role === "dealer_admin" || role === "agent") && next.startsWith("/portal")) return next;
   return null;
 }
 

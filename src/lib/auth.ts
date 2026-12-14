@@ -8,7 +8,7 @@ import { hashPassword, verifyPassword } from "@/lib/password";
 export const AUTH_COOKIE = "sambhal_session";
 export const DEMO_ACCOUNT_COOKIE = "sambhal_account_slug";
 
-export type PortalRole = "dealer_admin" | "super_admin";
+export type PortalRole = "dealer_admin" | "super_admin" | "agent";
 
 export type SessionUser = {
   id: string;
@@ -158,10 +158,17 @@ export async function requireUser(opts?: { role?: PortalRole | PortalRole[] }) {
 }
 
 export function signedInAppPath(role: PortalRole) {
-  return role === "super_admin" ? "/admin" : "/portal";
+  if (role === "super_admin") return "/admin";
+  if (role === "agent") return "/portal/inbox";
+  return "/portal";
 }
 
 export async function requireDealerAccess() {
+  return requireUser({ role: ["dealer_admin", "super_admin", "agent"] });
+}
+
+/** Owner / tenant admin only — not inbox agents. */
+export async function requireTenantAdmin() {
   return requireUser({ role: ["dealer_admin", "super_admin"] });
 }
 

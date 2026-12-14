@@ -54,6 +54,22 @@ export async function PATCH(request: Request) {
   }
 
   if (section === "routing") {
+    if (user.role === "agent") {
+      return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    }
+    const hoursRaw = body.working_hours;
+    const workingHours =
+      hoursRaw && typeof hoursRaw === "object"
+        ? {
+            start: String((hoursRaw as { start?: string }).start || "09:00"),
+            end: String((hoursRaw as { end?: string }).end || "19:00"),
+            days: Array.isArray((hoursRaw as { days?: unknown }).days)
+              ? ((hoursRaw as { days: unknown[] }).days
+                  .map((d) => Number(d))
+                  .filter((d) => d >= 0 && d <= 6) as number[])
+              : [1, 2, 3, 4, 5, 6],
+          }
+        : undefined;
     const row = await updateRoutingConfig(account.id, {
       strategy: body.strategy ? (String(body.strategy) as RoutingStrategy) : undefined,
       fallback_message:
@@ -65,6 +81,18 @@ export async function PATCH(request: Request) {
       notify_admin_on_queue:
         typeof body.notify_admin_on_queue === "boolean"
           ? body.notify_admin_on_queue
+          : undefined,
+      timezone: body.timezone ? String(body.timezone) : undefined,
+      working_hours_enabled:
+        typeof body.working_hours_enabled === "boolean"
+          ? body.working_hours_enabled
+          : undefined,
+      working_hours: workingHours,
+      outside_hours_message:
+        body.outside_hours_message !== undefined
+          ? body.outside_hours_message
+            ? String(body.outside_hours_message)
+            : null
           : undefined,
     });
     return NextResponse.json({ ok: true, routing: row });

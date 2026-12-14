@@ -11,7 +11,11 @@ import { WaBotSettingsForm } from "./bot-settings-form";
  * Reuses existing /api/whatsapp/bot and bot engine; does not duplicate runtime logic.
  */
 export default async function WhatsAppBotPage() {
-  const { account } = await getDealerContext();
+  const { account, user } = await getDealerContext();
+  if (user.role === "agent") {
+    const { redirect } = await import("next/navigation");
+    redirect("/portal/inbox");
+  }
   const gate = await canUseFeature(account.id, "whatsapp_bot");
   if (!gate.allowed) {
     return <FeatureLocked featureLabel="WhatsApp Bot" featureKey="whatsapp_bot" />;
@@ -62,6 +66,18 @@ export default async function WhatsAppBotPage() {
           strategy: routing?.strategy || "round_robin",
           fallback_message: routing?.fallback_message || "",
           notify_admin_on_queue: Boolean(routing?.notify_admin_on_queue),
+          timezone: routing?.timezone || "Asia/Kolkata",
+          working_hours_enabled: Boolean(routing?.working_hours_enabled),
+          working_hours: {
+            start: routing?.working_hours?.start || "09:00",
+            end: routing?.working_hours?.end || "19:00",
+            days: routing?.working_hours?.days?.length
+              ? routing.working_hours.days
+              : [1, 2, 3, 4, 5, 6],
+          },
+          outside_hours_message:
+            routing?.outside_hours_message ||
+            "Thanks for messaging us. Our team is currently offline. We will reply during working hours.",
         }}
         agents={agents.map((a) => ({
           id: a.id,

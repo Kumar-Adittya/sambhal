@@ -132,14 +132,18 @@ export async function maybeAutoBotReply(input: {
     [input.accountId, input.conversationId],
   );
 
-  const reply = await generateBotReply({
-    accountId: input.accountId,
-    accountSlug: input.accountSlug,
-    conversationId: input.conversationId,
-    leadId: input.leadId,
-    customerText: input.customerText,
-    recentMessages: recent.reverse(),
-  });
+  const { getOutsideHoursReply } = await import("@/lib/whatsapp/agent-routing");
+  const outsideHoursText = await getOutsideHoursReply(input.accountId);
+  const reply = outsideHoursText
+    ? { ok: true as const, text: outsideHoursText, escalate: false }
+    : await generateBotReply({
+        accountId: input.accountId,
+        accountSlug: input.accountSlug,
+        conversationId: input.conversationId,
+        leadId: input.leadId,
+        customerText: input.customerText,
+        recentMessages: recent.reverse(),
+      });
 
   if (!reply.ok) {
     return { skipped: true as const, reason: reply.reason };

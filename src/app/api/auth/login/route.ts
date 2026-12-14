@@ -4,6 +4,7 @@ import {
   createSession,
   DEMO_ACCOUNT_COOKIE,
   sessionCookieOptions,
+  signedInAppPath,
 } from "@/lib/auth";
 import { verifyPassword } from "@/lib/password";
 import { ensureSeeded, sqlOne } from "@/lib/db";
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
       id: string;
       email: string;
       name: string;
-      role: "dealer_admin" | "super_admin";
+      role: "dealer_admin" | "super_admin" | "agent";
       account_id: string | null;
       password_hash: string;
       active: boolean;
@@ -51,8 +52,7 @@ export async function POST(request: Request) {
     logInfo("auth.login_ok", { user_id: user.id, role: user.role });
 
     const { token, expires } = await createSession(user.id, user.email);
-    const redirectTo =
-      user.role === "super_admin" ? "/admin" : "/portal";
+    const redirectTo = signedInAppPath(user.role);
 
     const res = NextResponse.json({
       ok: true,
@@ -62,7 +62,7 @@ export async function POST(request: Request) {
     });
     res.cookies.set(AUTH_COOKIE, token, sessionCookieOptions(expires));
 
-    if (user.role === "dealer_admin" && user.slug) {
+    if ((user.role === "dealer_admin" || user.role === "agent") && user.slug) {
       res.cookies.set(DEMO_ACCOUNT_COOKIE, user.slug, {
         httpOnly: true,
         sameSite: "lax",

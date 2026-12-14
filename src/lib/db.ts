@@ -225,6 +225,8 @@ export async function ensureSeeded() {
         await ensureInboxSchema();
         const { ensurePasswordResetSchema } = await import("@/lib/auth/password-reset");
         await ensurePasswordResetSchema();
+        const { ensureTeamAndBotHoursSchema } = await import("@/lib/team/schema");
+        await ensureTeamAndBotHoursSchema();
         // Call campaigns mock data for demo/pilot tenants (idempotent; no PSTN).
         const { ensureVoiceDemoForDemoAccounts } = await import("@/lib/voice/seed-demo");
         await ensureVoiceDemoForDemoAccounts();
