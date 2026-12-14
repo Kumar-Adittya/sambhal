@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { MicrositeSiteFooter } from "@/components/microsite/site-footer";
 import { WhatsAppFab } from "@/components/microsite/whatsapp-fab";
 import { dealerPhone } from "@/components/microsite/dealer-contact";
 import { getPublicDealer } from "@/lib/queries";
@@ -45,6 +46,7 @@ export default async function MicrositeLayout({
       }
     >
       {children}
+      <MicrositeSiteFooter />
       <WhatsAppFab phone={phone} businessName={dealer.business_name} />
     </div>
   );

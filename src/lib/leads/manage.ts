@@ -895,9 +895,12 @@ export async function mergeLeads(input: {
       const took = (input.choices?.[f] || (emptyish(keep[f]) ? "merge" : "keep")) === "merge" ? "duplicate" : "this lead";
       return `• ${f.replaceAll("_", " ")}: kept from ${took}`;
     });
+    const movedSummary = Object.entries(moved)
+      .map(([tbl, n]) => `${tbl} (${n})`)
+      .join(", ");
     const movedLine =
-      moved.length > 0
-        ? `Moved linked records: ${moved.join(", ")}.`
+      Object.keys(moved).length > 0
+        ? `Moved linked records: ${movedSummary}.`
         : "No extra linked records needed moving.";
     const keepBody = [
       `Merged duplicate "${String(other.name)}" (${String(other.mobile)}) into this lead${by}.`,

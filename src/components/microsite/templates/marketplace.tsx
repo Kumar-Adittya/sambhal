@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Listing, PublicDealer } from "@/lib/types";
+import { CityFilterSelect } from "../city-filter-select";
 import { CtaBar } from "../cta-bar";
 import { DealerContactSection, dealerPhone } from "../dealer-contact";
 import { ListingCard } from "../listing-card";
@@ -57,7 +58,12 @@ export function MarketplaceTemplate({
             action={`/site/${dealer.slug}/search`}
             className="mt-8 grid gap-2 rounded-xl bg-white p-3 text-[var(--ms-ink)] shadow-lg md:grid-cols-[1.2fr_1fr_1fr_auto]"
           >
-            <input name="city" placeholder="City" defaultValue={dealer.city || ""} className="h-11 rounded-md border border-[var(--border)] px-3 text-sm" />
+            <CityFilterSelect
+              name="city"
+              value=""
+              extraCities={[dealer.city, ...listings.map((l) => l.city)]}
+              className="h-11 rounded-md border border-[var(--border)] bg-white px-3 text-sm"
+            />
             <input name="locality" placeholder="Locality" className="h-11 rounded-md border border-[var(--border)] px-3 text-sm" />
             <select name="listing_type" className="h-11 rounded-md border border-[var(--border)] px-3 text-sm" defaultValue="buy">
               <option value="buy">Buy</option>

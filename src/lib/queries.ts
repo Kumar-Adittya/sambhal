@@ -891,7 +891,11 @@ export async function getPublicListings(
     where += ` and ${clause.replace("?", `$${params.length}`)}`;
   };
 
-  add("city ilike ?", filters?.city ? `%${filters.city}%` : undefined);
+  // Exact city match (case-insensitive) so dropdown filters don't partial-match other cities.
+  if (filters?.city?.trim()) {
+    params.push(filters.city.trim());
+    where += ` and lower(trim(city)) = lower(trim($${params.length}))`;
+  }
   add("locality ilike ?", filters?.locality ? `%${filters.locality}%` : undefined);
   add("property_type ilike ?", filters?.property_type ? `%${filters.property_type}%` : undefined);
   add("listing_type = ?", filters?.listing_type);

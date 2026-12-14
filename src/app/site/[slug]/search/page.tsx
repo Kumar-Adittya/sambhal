@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CityFilterSelect } from "@/components/microsite/city-filter-select";
 import { ListingCard } from "@/components/microsite/listing-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,7 +41,12 @@ export default async function MicrositeSearchPage({
     sort: one(sp.sort),
   };
 
-  const listings = await getPublicListings(dealer.account_id, filters);
+  const [listings, inventoryForCities] = await Promise.all([
+    getPublicListings(dealer.account_id, filters),
+    // Unfiltered inventory so the city dropdown keeps every listing city, not only the filtered set.
+    getPublicListings(dealer.account_id),
+  ]);
+  const inventoryCities = inventoryForCities.map((l) => l.city);
   await trackWebsiteEvent({
     accountId: dealer.account_id,
     eventType: "page_view",
@@ -75,7 +81,12 @@ export default async function MicrositeSearchPage({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="city">City</Label>
-              <Input id="city" name="city" defaultValue={filters.city || dealer.city || ""} />
+              <CityFilterSelect
+                id="city"
+                name="city"
+                value={filters.city}
+                extraCities={[dealer.city, ...inventoryCities]}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="locality">Locality</Label>
@@ -209,7 +220,9 @@ export default async function MicrositeSearchPage({
               {listings.length} propert{listings.length === 1 ? "y" : "ies"}
             </h2>
             <p className="text-sm text-[var(--muted-foreground)]">
-              Matching your filters in {dealer.city || "this market"}
+              {filters.city
+                ? `Matching your filters in ${filters.city}`
+                : "Matching your filters across all cities"}
             </p>
           </div>
           {listings.length === 0 ? (
