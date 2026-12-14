@@ -280,9 +280,12 @@ export function WaBotSettingsForm({ initialConfig, initialRouting, agents }: Pro
           <div className="border-t border-[var(--border)] pt-3">
             <p className="mb-2 font-medium">Eligible agents</p>
             <p className="mb-2 text-xs text-[var(--muted-foreground)]">
-              Create agent logins on{" "}
-              <Link href="/portal/team" className="underline text-[var(--primary)]">
-                Team
+              Create agent logins in{" "}
+              <Link
+                href="/portal/settings?section=whatsapp"
+                className="underline text-[var(--primary)]"
+              >
+                Settings → WhatsApp & messaging
               </Link>
               .
             </p>

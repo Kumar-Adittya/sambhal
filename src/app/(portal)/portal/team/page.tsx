@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getDealerContext } from "@/lib/session";
 import { listTeamMembers } from "@/lib/team/members";
@@ -15,12 +16,17 @@ export default async function TeamPage() {
     <div className="space-y-6 animate-rise">
       <div>
         <p className="text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]">
-          Workspace
+          WhatsApp · Settings
         </p>
-        <h1 className="font-display text-3xl text-[var(--foreground)]">Team</h1>
+        <h1 className="font-display text-3xl text-[var(--foreground)]">Team agents</h1>
         <p className="text-[var(--muted-foreground)]">
           Create agent logins for WhatsApp inbox and chat handling. Agents sign in with their own
           email and password.
+        </p>
+        <p className="mt-2 text-sm">
+          <Link href="/portal/settings?section=whatsapp" className="text-[var(--primary)] underline">
+            ← WhatsApp & messaging settings
+          </Link>
         </p>
       </div>
       <TeamMembersPanel

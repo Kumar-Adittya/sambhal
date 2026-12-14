@@ -108,14 +108,6 @@ export const NAV_GROUPS: NavGroup[] = [
         match: "exact",
         roles: ["dealer_admin", "super_admin"],
       },
-      {
-        key: "team",
-        href: "/portal/team",
-        label: "Team",
-        icon: UsersRound,
-        roles: ["dealer_admin", "super_admin"],
-        settings: "workspace",
-      },
     ],
   },
   {

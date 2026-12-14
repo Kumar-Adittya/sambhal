@@ -84,15 +84,6 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
         inline: true,
       },
       {
-        key: "team",
-        title: "Team agents",
-        description: "Create agent logins for WhatsApp inbox and chat handling.",
-        href: "/portal/team",
-        keywords: ["agent", "user", "inbox", "credentials", "staff"],
-        roles: ["dealer_admin", "super_admin"],
-        saves: "Create agent on Team page",
-      },
-      {
         key: "onboarding",
         title: "Onboarding wizard",
         description:
@@ -106,7 +97,7 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
   {
     key: "whatsapp",
     label: "WhatsApp & messaging",
-    description: "Connection, phone lines, templates and bot behaviour.",
+    description: "Connection, phone lines, templates, bot behaviour and inbox agents.",
     icon: Smartphone,
     entries: [
       {
@@ -117,6 +108,16 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
         href: "/portal/whatsapp",
         feature: "whatsapp_inbox",
         keywords: ["waba", "meta", "embedded signup", "reconnect", "webhook", "token", "cloud api", "diagnostics"],
+      },
+      {
+        key: "team",
+        title: "Team agents",
+        description: "Create agent logins for WhatsApp inbox and chat handling.",
+        href: "/portal/team",
+        feature: "whatsapp_inbox",
+        keywords: ["agent", "user", "inbox", "credentials", "staff", "team"],
+        roles: ["dealer_admin", "super_admin"],
+        saves: "Create agent on Team page",
       },
       {
         key: "wa-lines",
