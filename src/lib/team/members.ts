@@ -34,16 +34,19 @@ export async function listTeamMembers(accountId: string): Promise<TeamMember[]> 
   );
 }
 
-export async function createAgentMember(input: {
+export async function createTeamMember(input: {
   accountId: string;
   name: string;
   email: string;
   password: string;
+  /** Agent handles inbox; Owner is a full dealer_admin. */
+  role?: "agent" | "dealer_admin";
   isRoutingAgent?: boolean;
 }) {
   await ensureSeeded();
   await ensureTeamAndBotHoursSchema();
 
+  const role = input.role === "dealer_admin" ? "dealer_admin" : "agent";
   const name = input.name.trim();
   const email = input.email.trim().toLowerCase();
   const passwordError = validateNewPassword(input.password);
@@ -54,21 +57,35 @@ export async function createAgentMember(input: {
   const existing = await sqlOne(`select id from portal_users where lower(email)=$1`, [email]);
   if (existing) return { ok: false as const, error: "Email is already in use" };
 
+  // Owners are not WhatsApp routing agents by default; agents opt in via the checkbox.
+  const routing = role === "agent" ? input.isRoutingAgent !== false : false;
+
   const row = await sqlOne<TeamMember>(
     `insert into portal_users
        (email, name, password_hash, role, account_id, active,
         agent_availability, routing_weight, is_routing_agent, max_active_conversations)
-     values ($1,$2,$3,'agent',$4,true,'available',1,$5,20)
+     values ($1,$2,$3,$4,$5,true,'available',1,$6,20)
      returning id, email, name, role, active,
        coalesce(is_routing_agent,true) as is_routing_agent,
        coalesce(agent_availability,'available') as agent_availability,
        coalesce(routing_weight,1) as routing_weight,
        coalesce(max_active_conversations,20) as max_active_conversations,
        created_at::text as created_at`,
-    [email, name, hashPassword(input.password), input.accountId, input.isRoutingAgent !== false],
+    [email, name, hashPassword(input.password), role, input.accountId, routing],
   );
-  if (!row) return { ok: false as const, error: "Could not create agent" };
+  if (!row) return { ok: false as const, error: "Could not create user" };
   return { ok: true as const, member: row };
+}
+
+/** @deprecated Prefer createTeamMember */
+export async function createAgentMember(input: {
+  accountId: string;
+  name: string;
+  email: string;
+  password: string;
+  isRoutingAgent?: boolean;
+}) {
+  return createTeamMember({ ...input, role: "agent" });
 }
 
 export async function updateTeamMember(input: {
@@ -89,13 +106,19 @@ export async function updateTeamMember(input: {
     [input.accountId, input.userId],
   );
   if (!member) return { ok: false as const, error: "Member not found" };
+  // Never lock yourself out.
   if (member.role === "dealer_admin" && input.active === false && input.userId === input.actorUserId) {
-    return { ok: false as const, error: "You cannot deactivate your own admin account" };
+    return { ok: false as const, error: "You cannot deactivate your own owner account" };
   }
-  // Agents may only be fully managed; never demote/deactivate other admins via agent tooling.
-  if (member.role === "dealer_admin" && input.userId !== input.actorUserId) {
-    if (input.active === false) {
-      return { ok: false as const, error: "Cannot deactivate another owner admin from Team" };
+  // Keep at least one active owner on the account.
+  if (member.role === "dealer_admin" && input.active === false) {
+    const others = await sqlOne<{ n: number }>(
+      `select count(*)::int as n from portal_users
+       where account_id=$1 and role='dealer_admin' and active=true and id<>$2`,
+      [input.accountId, input.userId],
+    );
+    if (!others?.n) {
+      return { ok: false as const, error: "Keep at least one active owner on this account" };
     }
   }
 

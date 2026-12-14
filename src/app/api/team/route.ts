@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ensureSeeded } from "@/lib/db";
 import { getApiTenantAdminContext } from "@/lib/session";
-import { createAgentMember, listTeamMembers, updateTeamMember } from "@/lib/team/members";
+import { createTeamMember, listTeamMembers, updateTeamMember } from "@/lib/team/members";
 import type { AgentAvailability } from "@/lib/whatsapp/agent-routing";
 
 export async function GET() {
@@ -21,14 +21,19 @@ export async function POST(request: Request) {
     name?: string;
     email?: string;
     password?: string;
+    role?: string;
     isRoutingAgent?: boolean;
   };
 
-  const result = await createAgentMember({
+  const roleRaw = String(body.role || "agent");
+  const role = roleRaw === "owner" || roleRaw === "dealer_admin" ? "dealer_admin" : "agent";
+
+  const result = await createTeamMember({
     accountId: ctx.account.id,
     name: String(body.name || ""),
     email: String(body.email || ""),
     password: String(body.password || ""),
+    role,
     isRoutingAgent: body.isRoutingAgent !== false,
   });
 

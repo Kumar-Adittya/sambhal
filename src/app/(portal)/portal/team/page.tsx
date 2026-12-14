@@ -27,10 +27,11 @@ export default async function TeamPage() {
         <p className="text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]">
           WhatsApp · Settings
         </p>
-        <h1 className="font-display text-3xl text-[var(--foreground)]">Team agents</h1>
+        <h1 className="font-display text-3xl text-[var(--foreground)]">Team</h1>
         <p className="text-[var(--muted-foreground)]">
-          Create agent logins for WhatsApp inbox and chat handling. Use Modules on each agent to
-          choose what they can open — only within what Super Admin granted this dealership.
+          Add owners or agents. Owners can deactivate any owner or agent (except themselves). Use
+          Modules on agents to choose what they can open — within what Super Admin granted this
+          dealership.
         </p>
         <p className="mt-2 text-sm">
           <Link href="/portal/settings?section=whatsapp" className="text-[var(--primary)] underline">

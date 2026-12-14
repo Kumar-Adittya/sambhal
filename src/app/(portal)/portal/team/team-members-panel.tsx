@@ -17,6 +17,8 @@ type Member = {
   agent_availability: string;
 };
 
+type UserType = "agent" | "owner";
+
 export function TeamMembersPanel({
   initialMembers,
   currentUserId,
@@ -32,9 +34,10 @@ export function TeamMembersPanel({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [userType, setUserType] = useState<UserType>("agent");
   const [routing, setRouting] = useState(true);
 
-  function createAgent(e: React.FormEvent) {
+  function createUser(e: React.FormEvent) {
     e.preventDefault();
     setMessage(null);
     setError(null);
@@ -45,7 +48,13 @@ export function TeamMembersPanel({
           "Content-Type": "application/json",
           "x-requested-with": "sambhal",
         },
-        body: JSON.stringify({ name, email, password, isRoutingAgent: routing }),
+        body: JSON.stringify({
+          name,
+          email,
+          password,
+          role: userType,
+          isRoutingAgent: userType === "agent" ? routing : false,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -56,7 +65,10 @@ export function TeamMembersPanel({
       setName("");
       setEmail("");
       setPassword("");
-      setMessage(`Created ${data.member.email} — they can sign in now.`);
+      setUserType("agent");
+      setRouting(true);
+      const kind = (data.member as Member).role === "dealer_admin" ? "Owner" : "Agent";
+      setMessage(`Created ${kind.toLowerCase()} ${data.member.email} — they can sign in now.`);
     });
   }
 
@@ -86,23 +98,40 @@ export function TeamMembersPanel({
     <div className="grid gap-4 lg:grid-cols-2">
       <Card>
         <CardHeader>
-          <CardTitle>Add agent</CardTitle>
+          <CardTitle>Add user</CardTitle>
         </CardHeader>
         <CardContent>
-          <form onSubmit={createAgent} className="space-y-3">
+          <form onSubmit={createUser} className="space-y-3">
             <div className="space-y-1.5">
-              <Label htmlFor="agent_name">Name</Label>
+              <Label htmlFor="user_type">User type</Label>
+              <select
+                id="user_type"
+                value={userType}
+                onChange={(e) => setUserType(e.target.value as UserType)}
+                className="flex h-10 w-full rounded-md border border-border bg-background px-3 text-sm"
+              >
+                <option value="agent">Agent</option>
+                <option value="owner">Owner</option>
+              </select>
+              <p className="text-xs text-muted-foreground">
+                {userType === "owner"
+                  ? "Owners get full dealer admin access and can manage the team."
+                  : "Agents use inbox and modules you grant them."}
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="user_name">Name</Label>
               <Input
-                id="agent_name"
+                id="user_name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="agent_email">Email</Label>
+              <Label htmlFor="user_email">Email</Label>
               <Input
-                id="agent_email"
+                id="user_email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -110,9 +139,9 @@ export function TeamMembersPanel({
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="agent_password">Temp password</Label>
+              <Label htmlFor="user_password">Temp password</Label>
               <Input
-                id="agent_password"
+                id="user_password"
                 type="password"
                 minLength={8}
                 value={password}
@@ -120,18 +149,20 @@ export function TeamMembersPanel({
                 required
               />
             </div>
-            <label className="flex items-center gap-2 text-sm text-[var(--muted-foreground)]">
-              <input
-                type="checkbox"
-                checked={routing}
-                onChange={(e) => setRouting(e.target.checked)}
-              />
-              Include in WhatsApp inbox routing
-            </label>
+            {userType === "agent" ? (
+              <label className="flex items-center gap-2 text-sm text-[var(--muted-foreground)]">
+                <input
+                  type="checkbox"
+                  checked={routing}
+                  onChange={(e) => setRouting(e.target.checked)}
+                />
+                Include in WhatsApp inbox routing
+              </label>
+            ) : null}
             {error ? <p className="text-sm text-red-600">{error}</p> : null}
             {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
             <Button type="submit" disabled={pending}>
-              {pending ? "Saving…" : "Create agent"}
+              {pending ? "Saving…" : userType === "owner" ? "Create owner" : "Create agent"}
             </Button>
           </form>
         </CardContent>
@@ -145,39 +176,49 @@ export function TeamMembersPanel({
           {members.length === 0 ? (
             <p className="text-[var(--muted-foreground)]">No members yet.</p>
           ) : (
-            members.map((m) => (
-              <div
-                key={m.id}
-                className="rounded-md border border-[var(--border)] p-3 space-y-2"
-              >
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <div>
-                    <p className="font-medium text-foreground">{m.name}</p>
-                    <p className="text-xs text-[var(--muted-foreground)]">{m.email}</p>
+            members.map((m) => {
+              const isSelf = m.id === currentUserId;
+              const isOwner = m.role === "dealer_admin";
+              return (
+                <div
+                  key={m.id}
+                  className="space-y-2 rounded-md border border-[var(--border)] p-3"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div>
+                      <p className="font-medium text-foreground">{m.name}</p>
+                      <p className="text-xs text-[var(--muted-foreground)]">{m.email}</p>
+                    </div>
+                    <p className="text-xs text-[var(--muted-foreground)]">
+                      {isOwner ? "Owner" : "Agent"}
+                      {isSelf ? " · you" : ""}
+                      {m.active ? "" : " · inactive"}
+                    </p>
                   </div>
-                  <p className="text-xs text-[var(--muted-foreground)]">
-                    {m.role === "dealer_admin" ? "Owner" : "Agent"}
-                    {m.active ? "" : " · inactive"}
-                  </p>
-                </div>
-                {m.role === "agent" ? (
                   <div className="flex flex-wrap gap-2">
+                    {!isOwner ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={pending}
+                        onClick={() =>
+                          patchMember(m.id, { isRoutingAgent: !m.is_routing_agent })
+                        }
+                      >
+                        {m.is_routing_agent ? "Routing on" : "Routing off"}
+                      </Button>
+                    ) : null}
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      disabled={pending}
-                      onClick={() =>
-                        patchMember(m.id, { isRoutingAgent: !m.is_routing_agent })
+                      disabled={pending || (isSelf && m.active)}
+                      title={
+                        isSelf && m.active
+                          ? "You cannot deactivate your own account"
+                          : undefined
                       }
-                    >
-                      {m.is_routing_agent ? "Routing on" : "Routing off"}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={pending}
                       onClick={() => patchMember(m.id, { active: !m.active })}
                     >
                       {m.active ? "Deactivate" : "Activate"}
@@ -194,28 +235,28 @@ export function TeamMembersPanel({
                     >
                       Reset password
                     </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={pending}
-                      onClick={() => setAccessFor(accessFor?.id === m.id ? null : m)}
-                    >
-                      {accessFor?.id === m.id ? "Hide modules" : "Modules"}
-                    </Button>
+                    {!isOwner ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={pending}
+                        onClick={() => setAccessFor(accessFor?.id === m.id ? null : m)}
+                      >
+                        {accessFor?.id === m.id ? "Hide modules" : "Modules"}
+                      </Button>
+                    ) : null}
                   </div>
-                ) : m.id === currentUserId ? (
-                  <p className="text-xs text-[var(--muted-foreground)]">You (owner admin)</p>
-                ) : null}
-                {accessFor?.id === m.id ? (
-                  <AgentAccessEditor
-                    userId={m.id}
-                    agentName={m.name}
-                    onClose={() => setAccessFor(null)}
-                  />
-                ) : null}
-              </div>
-            ))
+                  {accessFor?.id === m.id ? (
+                    <AgentAccessEditor
+                      userId={m.id}
+                      agentName={m.name}
+                      onClose={() => setAccessFor(null)}
+                    />
+                  ) : null}
+                </div>
+              );
+            })
           )}
         </CardContent>
       </Card>
