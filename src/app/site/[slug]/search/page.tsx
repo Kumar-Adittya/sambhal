@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CityFilterSelect } from "@/components/microsite/city-filter-select";
 import { ListingCard } from "@/components/microsite/listing-card";
+import { SiteBrand } from "@/components/microsite/site-brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -59,12 +60,13 @@ export default async function MicrositeSearchPage({
     <div className="min-h-screen bg-[var(--background)]">
       <header className="border-b border-[var(--border)] bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 md:px-6">
-          <div>
-            <Link href={`/site/${slug}`} className="font-display text-xl text-[var(--ms-primary)]">
-              {dealer.business_name}
-            </Link>
-            <p className="text-xs text-[var(--muted-foreground)]">Advanced property search</p>
-          </div>
+          <SiteBrand
+            href={`/site/${slug}`}
+            name={dealer.business_name}
+            logoUrl={dealer.logo_url}
+            subtitle="Advanced property search"
+            nameClassName="text-xl md:text-xl"
+          />
           <Link href={`/site/${slug}`} className="text-sm text-[var(--muted-foreground)] hover:text-[var(--ms-primary)]">
             Home
           </Link>

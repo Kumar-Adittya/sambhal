@@ -4,6 +4,7 @@ import type { Listing, PublicDealer } from "@/lib/types";
 import { CtaBar } from "../cta-bar";
 import { DealerContactSection, dealerPhone } from "../dealer-contact";
 import { ListingCard } from "../listing-card";
+import { SiteBrand } from "../site-brand";
 import { WhyChooseUsSection } from "../why-choose-us";
 
 export function LuxuryTemplate({
@@ -25,14 +26,13 @@ export function LuxuryTemplate({
   return (
     <div className="bg-[#0a0a0a] text-[#f4efe6]">
       <header className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-5 py-5 md:px-10">
-        <div>
-          <p className="font-display text-2xl tracking-wide text-white md:text-3xl">
-            {dealer.business_name}
-          </p>
-          <p className="text-xs uppercase tracking-[0.25em] text-[var(--ms-accent)]">
-            {dealer.city || "Private residences"}
-          </p>
-        </div>
+        <SiteBrand
+          tone="dark"
+          name={dealer.business_name}
+          logoUrl={dealer.logo_url}
+          subtitle={dealer.city || "Private residences"}
+          nameClassName="tracking-wide md:text-3xl"
+        />
         <nav className="hidden gap-6 text-sm text-white/80 md:flex">
           <a href="#collections" className="hover:text-white">
             Collections

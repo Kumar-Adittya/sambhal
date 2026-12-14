@@ -21,6 +21,7 @@ import { dealerPhone } from "@/components/microsite/dealer-contact";
 import { EnquiryForm } from "@/components/microsite/lead-forms";
 import { ListingCard } from "@/components/microsite/listing-card";
 import { PropertyGallery } from "@/components/microsite/property-gallery";
+import { SiteBrand } from "@/components/microsite/site-brand";
 import {
   getPublicDealer,
   getPublicListing,
@@ -190,18 +191,12 @@ export default async function PropertyDetailPage({
     <div className="min-h-screen bg-[var(--background)] pb-28 lg:pb-20">
       <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-white/85 backdrop-blur supports-[backdrop-filter]:bg-white/70">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 md:px-6">
-          <Link href={`/site/${slug}`} className="flex min-w-0 items-center gap-2.5">
-            {dealer.logo_url ? (
-              <Image
-                src={dealer.logo_url}
-                alt=""
-                width={32}
-                height={32}
-                className="h-8 w-8 shrink-0 rounded-md object-cover"
-              />
-            ) : null}
-            <span className="truncate font-display text-xl text-[var(--ms-primary)]">{dealer.business_name}</span>
-          </Link>
+          <SiteBrand
+            href={`/site/${slug}`}
+            name={dealer.business_name}
+            logoUrl={dealer.logo_url}
+            nameClassName="text-xl md:text-xl"
+          />
           <Link
             href={`/site/${slug}/search`}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-[var(--muted-foreground)] transition hover:bg-[var(--muted)] hover:text-[var(--ms-ink)]"

@@ -13,10 +13,12 @@ export type MediaModule =
   | "whatsapp"
   | "general";
 
-export type MediaKind = "image" | "video" | "document" | "icon";
+export type MediaKind = "image" | "logo" | "video" | "document" | "icon";
 
 export const MEDIA_TYPES: Record<MediaKind, Record<string, string>> = {
   image: { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" },
+  // Microsite site logo: PNG or JPEG/JPG only (no WebP).
+  logo: { "image/jpeg": "jpg", "image/png": "png" },
   // Favicons: PNG or ICO. SVG is never accepted anywhere (it can carry script).
   icon: { "image/png": "png", "image/x-icon": "ico", "image/vnd.microsoft.icon": "ico" },
   video: { "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" },
@@ -30,6 +32,7 @@ export const MEDIA_TYPES: Record<MediaKind, Record<string, string>> = {
 
 export const MEDIA_ACCEPT: Record<MediaKind, string> = {
   image: ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp",
+  logo: ".png,.jpg,.jpeg,image/png,image/jpeg",
   icon: ".png,.ico,image/png,image/x-icon",
   video: ".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime",
   document: ".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp",
@@ -41,6 +44,7 @@ export const MEDIA_ACCEPT: Record<MediaKind, string> = {
  */
 export const MEDIA_MAX_BYTES: Record<MediaKind, number> = {
   image: 8 * 1024 * 1024,
+  logo: 8 * 1024 * 1024,
   icon: 1 * 1024 * 1024,
   video: 9 * 1024 * 1024,
   document: 9 * 1024 * 1024,
@@ -49,6 +53,7 @@ export const MEDIA_MAX_BYTES: Record<MediaKind, number> = {
 /** Sizes when the browser uploads straight to the bucket with a presigned URL (OBJECT_STORAGE_DIRECT_UPLOAD=1). */
 export const MEDIA_MAX_BYTES_DIRECT: Record<MediaKind, number> = {
   image: 15 * 1024 * 1024,
+  logo: 15 * 1024 * 1024,
   icon: 1 * 1024 * 1024,
   video: 200 * 1024 * 1024,
   document: 50 * 1024 * 1024,
@@ -70,7 +75,7 @@ export const MEDIA_ROLES: Record<
     video: { kind: "video", folder: "videos", visibility: "public" },
   },
   microsites: {
-    logo: { kind: "image", folder: "branding/logo", visibility: "public" },
+    logo: { kind: "logo", folder: "branding/logo", visibility: "public" },
     favicon: { kind: "icon", folder: "branding/favicon", visibility: "public" },
     banner: { kind: "image", folder: "banners", visibility: "public" },
     banner_mobile: { kind: "image", folder: "banners/mobile", visibility: "public" },

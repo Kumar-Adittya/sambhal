@@ -4,6 +4,7 @@ import { CityFilterSelect } from "../city-filter-select";
 import { CtaBar } from "../cta-bar";
 import { DealerContactSection, dealerPhone } from "../dealer-contact";
 import { ListingCard } from "../listing-card";
+import { SiteBrand } from "../site-brand";
 import { WhyChooseUsSection } from "../why-choose-us";
 
 export function MarketplaceTemplate({
@@ -25,10 +26,11 @@ export function MarketplaceTemplate({
     <div className="bg-[#f5f7fb] text-[var(--ms-ink)]">
       <header className="border-b border-[var(--border)] bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
-          <div>
-            <p className="font-display text-2xl text-[var(--ms-primary)]">{dealer.business_name}</p>
-            <p className="text-xs text-[var(--muted-foreground)]">{dealer.city} marketplace</p>
-          </div>
+          <SiteBrand
+            name={dealer.business_name}
+            logoUrl={dealer.logo_url}
+            subtitle={dealer.city ? `${dealer.city} marketplace` : "Marketplace"}
+          />
           <nav className="hidden gap-5 text-sm md:flex">
             <Link href={`/site/${dealer.slug}/search?listing_type=buy`}>Buy</Link>
             <Link href={`/site/${dealer.slug}/search?listing_type=rent`}>Rent</Link>

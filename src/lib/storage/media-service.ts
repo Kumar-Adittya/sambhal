@@ -154,6 +154,7 @@ function sameFamily(declared: string, actual: string) {
 
 const KIND_HINT: Record<MediaKind, string> = {
   image: "Use a JPG, PNG or WebP image. iPhone HEIC photos need to be saved as JPG first.",
+  logo: "Use a PNG or JPEG/JPG image for the logo.",
   icon: "Use a PNG or ICO icon.",
   video: "Use an MP4, WebM or MOV video.",
   document: "Use a PDF, JPG, PNG or WebP file.",

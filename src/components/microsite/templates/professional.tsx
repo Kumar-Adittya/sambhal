@@ -4,6 +4,7 @@ import type { Listing, PublicDealer } from "@/lib/types";
 import { CtaBar } from "../cta-bar";
 import { DealerContactSection, dealerPhone } from "../dealer-contact";
 import { ListingCard } from "../listing-card";
+import { SiteBrand } from "../site-brand";
 import { WhyChooseUsSection } from "../why-choose-us";
 
 export function ProfessionalTemplate({
@@ -31,10 +32,11 @@ export function ProfessionalTemplate({
       ) : null}
       <header className="border-b border-[var(--border)] bg-[#fcfbf8]">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
-          <div>
-            <p className="font-display text-2xl text-[var(--ms-primary)]">{dealer.business_name}</p>
-            <p className="text-xs text-[var(--muted-foreground)]">Property dealer · {dealer.city}</p>
-          </div>
+          <SiteBrand
+            name={dealer.business_name}
+            logoUrl={dealer.logo_url}
+            subtitle={dealer.city ? `Property dealer · ${dealer.city}` : "Property dealer"}
+          />
           <div className="hidden items-center gap-4 text-sm md:flex">
             <a href="#about">About</a>
             <a href="#listings">Listings</a>

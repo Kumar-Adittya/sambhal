@@ -186,10 +186,16 @@ export function MicrositeEditor({
     apply: (url: string) => void,
   ) {
     if (!file) return;
-    const kind = role === "favicon" ? "icon" : "image";
+    const kind = role === "favicon" ? "icon" : role === "logo" ? "logo" : "image";
     const type = file.type || mimeFromFileName(file.name) || "";
     if (!(type in MEDIA_TYPES[kind])) {
-      setError(role === "favicon" ? "Use a PNG or ICO file for the favicon." : "Use a JPG, PNG or WebP image.");
+      setError(
+        role === "favicon"
+          ? "Use a PNG or ICO file for the favicon."
+          : role === "logo"
+            ? "Use a PNG or JPEG/JPG image for the logo."
+            : "Use a JPG, PNG or WebP image.",
+      );
       return;
     }
     if (file.size > MEDIA_MAX_BYTES[kind]) {
@@ -350,7 +356,10 @@ export function MicrositeEditor({
         >
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label>Logo URL</Label>
+              <Label>Site logo</Label>
+              <p className="text-xs text-muted-foreground">
+                Shows on the top-left of your microsite header. PNG, JPEG or JPG only.
+              </p>
               <Input
                 value={form.logo_url}
                 onChange={(e) => set("logo_url", e.target.value)}
@@ -358,7 +367,7 @@ export function MicrositeEditor({
               />
               <Input
                 type="file"
-                accept={MEDIA_ACCEPT.image}
+                accept={MEDIA_ACCEPT.logo}
                 disabled={"logo" in uploading}
                 onChange={(e) => {
                   void onPickImage(e.target.files?.[0] || null, "logo", "logo", (url) =>
