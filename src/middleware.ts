@@ -45,6 +45,7 @@ export function middleware(request: NextRequest) {
   const requestId = correlationId(request);
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-request-id", requestId);
+  requestHeaders.set("x-sambhal-pathname", pathname);
 
   const isApi = pathname.startsWith("/api/");
   if (isApi) {

@@ -22,6 +22,8 @@ type SidebarProps = {
   role?: PortalRole;
   /** Effective boolean entitlements (plan ⊕ overrides). */
   features?: Record<string, boolean | number>;
+  /** Hierarchical module ACL (superadmin → dealer → agent). */
+  modules?: Record<string, boolean>;
 };
 
 function NavPendingDot() {
@@ -36,7 +38,7 @@ function NavPendingDot() {
 }
 
 /** Visible groups, the active item, and a pending state that clears on any URL change. */
-function usePortalNav({ role, features }: Pick<SidebarProps, "role" | "features">) {
+function usePortalNav({ role, features, modules }: Pick<SidebarProps, "role" | "features" | "modules">) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const tab = searchParams.get("tab");
@@ -51,10 +53,11 @@ function usePortalNav({ role, features }: Pick<SidebarProps, "role" | "features"
 
   const groups = useMemo<NavGroup[]>(
     () =>
-      NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => itemVisible(i, role, features)) })).filter(
-        (g) => g.items.length > 0,
-      ),
-    [role, features],
+      NAV_GROUPS.map((g) => ({
+        ...g,
+        items: g.items.filter((i) => itemVisible(i, role, features, modules)),
+      })).filter((g) => g.items.length > 0),
+    [role, features, modules],
   );
 
   const activeKey = useMemo(
@@ -193,9 +196,10 @@ export function PortalSidebar({
   businessName,
   role,
   features,
+  modules,
   initialCollapsed = false,
 }: SidebarProps & { initialCollapsed?: boolean }) {
-  const nav = usePortalNav({ role, features });
+  const nav = usePortalNav({ role, features, modules });
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [tooltip, setTooltip] = useState<TooltipState>(null);
   const [isLg, setIsLg] = useState(true);
@@ -287,8 +291,8 @@ export function PortalSidebar({
 }
 
 /** Header menu button + accessible navigation drawer, used below lg (tablet and mobile). */
-export function PortalNavDrawer({ businessName, role, features }: SidebarProps) {
-  const nav = usePortalNav({ role, features });
+export function PortalNavDrawer({ businessName, role, features, modules }: SidebarProps) {
+  const nav = usePortalNav({ role, features, modules });
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const pathname = usePathname();

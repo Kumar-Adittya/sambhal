@@ -421,6 +421,13 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: ShieldCheck,
         roles: ["super_admin"],
       },
+      {
+        key: "admin-access",
+        href: "/admin/access",
+        label: "Module access",
+        icon: Shield,
+        roles: ["super_admin"],
+      },
     ],
   },
 ];
@@ -450,8 +457,10 @@ export function itemVisible(
   item: NavItem,
   role: PortalRole | undefined,
   features: Record<string, boolean | number> | undefined,
+  modules?: Record<string, boolean>,
 ) {
   if (item.roles && !(role && item.roles.includes(role))) return false;
+  if (modules && item.key in modules && !modules[item.key]) return false;
   return featureEnabled(features, item.feature);
 }
 

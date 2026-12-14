@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { canAccessModule, getEffectiveModuleAccess } from "@/lib/access/acl";
 import { getDealerContext } from "@/lib/session";
 import { listTeamMembers } from "@/lib/team/members";
 import { TeamMembersPanel } from "./team-members-panel";
@@ -8,6 +9,14 @@ export default async function TeamPage() {
   const { account, user } = await getDealerContext();
   if (user.role === "agent") {
     redirect("/portal/inbox");
+  }
+  const modules = await getEffectiveModuleAccess({
+    accountId: account.id,
+    userId: user.id,
+    role: user.role,
+  });
+  if (!canAccessModule(modules, "team")) {
+    redirect("/portal/settings");
   }
 
   const members = await listTeamMembers(account.id);
@@ -20,8 +29,8 @@ export default async function TeamPage() {
         </p>
         <h1 className="font-display text-3xl text-[var(--foreground)]">Team agents</h1>
         <p className="text-[var(--muted-foreground)]">
-          Create agent logins for WhatsApp inbox and chat handling. Agents sign in with their own
-          email and password.
+          Create agent logins for WhatsApp inbox and chat handling. Use Modules on each agent to
+          choose what they can open — only within what Super Admin granted this dealership.
         </p>
         <p className="mt-2 text-sm">
           <Link href="/portal/settings?section=whatsapp" className="text-[var(--primary)] underline">

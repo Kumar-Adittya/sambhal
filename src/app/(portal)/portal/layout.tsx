@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Globe, Search } from "lucide-react";
 import { Suspense } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { PortalNavDrawer, PortalSidebar } from "@/components/portal/sidebar";
 import { SIDEBAR_COOKIE } from "@/components/portal/nav-config";
 import { AccountSwitcher } from "@/components/portal/account-switcher";
@@ -11,6 +12,7 @@ import { NavProgress } from "@/components/portal/nav-progress";
 import { RouteLoaderOverlay } from "@/components/portal/route-loader";
 import { SoftGetForm } from "@/components/portal/soft-get-form";
 import { ThemeToggle } from "@/components/portal/theme-toggle";
+import { assertPathAllowed, getEffectiveModuleAccess } from "@/lib/access/acl";
 import { getDealerContext } from "@/lib/session";
 import { getTenantEntitlements } from "@/lib/billing/tenant-entitlements";
 import { sql, sqlOne } from "@/lib/db";
@@ -31,6 +33,15 @@ export default async function PortalLayout({ children }: { children: React.React
       )
     : [];
   const entitlements = await getTenantEntitlements(account.id);
+  const modules = await getEffectiveModuleAccess({
+    accountId: account.id,
+    userId: user.id,
+    role: user.role,
+  });
+  const pathname = (await headers()).get("x-sambhal-pathname") || "/portal";
+  const gate = assertPathAllowed(pathname, modules);
+  if (!gate.ok) redirect(gate.redirectTo);
+
   const presence = account.id
     ? await sqlOne<{ agent_availability: AgentAvailability }>(
         `select coalesce(agent_availability,'available') as agent_availability
@@ -58,6 +69,7 @@ export default async function PortalLayout({ children }: { children: React.React
             businessName={businessName}
             role={user.role}
             features={featureFlags}
+            modules={modules}
             initialCollapsed={sidebarCollapsed}
           />
         </Suspense>
@@ -66,7 +78,12 @@ export default async function PortalLayout({ children }: { children: React.React
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border bg-background/90 px-4 backdrop-blur md:px-6">
           <div className="flex min-w-0 items-center gap-2 text-sm">
             <Suspense fallback={null}>
-              <PortalNavDrawer businessName={businessName} role={user.role} features={featureFlags} />
+              <PortalNavDrawer
+                businessName={businessName}
+                role={user.role}
+                features={featureFlags}
+                modules={modules}
+              />
             </Suspense>
             <Link href="/portal" prefetch className="font-semibold tracking-tight text-foreground md:hidden">
               Sambhaal

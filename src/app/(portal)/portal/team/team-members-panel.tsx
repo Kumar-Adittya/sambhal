@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { AgentAccessEditor } from "@/components/portal/agent-access-editor";
 
 type Member = {
   id: string;
@@ -24,6 +25,7 @@ export function TeamMembersPanel({
   currentUserId: string;
 }) {
   const [members, setMembers] = useState(initialMembers);
+  const [accessFor, setAccessFor] = useState<Member | null>(null);
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -192,9 +194,25 @@ export function TeamMembersPanel({
                     >
                       Reset password
                     </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={pending}
+                      onClick={() => setAccessFor(accessFor?.id === m.id ? null : m)}
+                    >
+                      {accessFor?.id === m.id ? "Hide modules" : "Modules"}
+                    </Button>
                   </div>
                 ) : m.id === currentUserId ? (
                   <p className="text-xs text-[var(--muted-foreground)]">You (owner admin)</p>
+                ) : null}
+                {accessFor?.id === m.id ? (
+                  <AgentAccessEditor
+                    userId={m.id}
+                    agentName={m.name}
+                    onClose={() => setAccessFor(null)}
+                  />
                 ) : null}
               </div>
             ))

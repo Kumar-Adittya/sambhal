@@ -83,6 +83,9 @@ export default async function AdminPage({
           <Link href="/admin/entitlements" className="text-[var(--primary)] underline">
             Entitlements
           </Link>
+          <Link href="/admin/access" className="text-[var(--primary)] underline">
+            Module access
+          </Link>
           <Link href="/admin/communications/meta" className="text-[var(--primary)] underline">
             Meta platform
           </Link>
