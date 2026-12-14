@@ -22,6 +22,7 @@ export function isCsrfExemptPath(pathname: string): boolean {
   // Public auth + registration (no session cookie CSRF surface for login itself)
   if (pathname === "/api/auth/login") return true;
   if (pathname === "/api/auth/password-reset") return true;
+  if (pathname === "/api/auth/password-reset/confirm") return true;
   if (pathname === "/api/register") return true;
   if (pathname === "/api/demo/ensure-pilot") return true;
   // Public microsite enquiry / analytics — tenant via slug only

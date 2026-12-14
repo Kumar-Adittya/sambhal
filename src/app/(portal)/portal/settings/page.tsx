@@ -8,6 +8,7 @@ import { getTenantEntitlements } from "@/lib/billing/tenant-entitlements";
 import { SettingsCenter, UnsavedChangesGuard } from "@/components/settings/settings-center";
 import { isSettingsSection } from "@/components/settings/settings-catalog";
 import { SettingsProfileForm } from "./settings-form";
+import { ChangePasswordForm } from "./change-password-form";
 
 /**
  * Settings Center. Same data reads as before; the page now groups every existing setting by
@@ -143,6 +144,19 @@ export default async function SettingsPage({
                     }}
                   />
                 </UnsavedChangesGuard>
+              </CardContent>
+            </Card>
+          ),
+          password: (
+            <Card>
+              <CardHeader>
+                <CardTitle>Password</CardTitle>
+                <p className="text-sm text-muted-foreground">
+                  Change your sign-in password. Use this after logging in with a temporary password.
+                </p>
+              </CardHeader>
+              <CardContent>
+                <ChangePasswordForm />
               </CardContent>
             </Card>
           ),

@@ -75,6 +75,15 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
         inline: true,
       },
       {
+        key: "password",
+        title: "Password",
+        description: "Change the password used to sign in to the portal (including after a temporary password).",
+        href: "/portal/settings?section=workspace#password",
+        keywords: ["password", "login", "security", "temp", "reset"],
+        saves: "Update password button",
+        inline: true,
+      },
+      {
         key: "onboarding",
         title: "Onboarding wizard",
         description:

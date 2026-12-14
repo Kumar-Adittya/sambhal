@@ -223,6 +223,8 @@ export async function ensureSeeded() {
         // long-lived PGlite / unmigrated Postgres do not break message queries.
         const { ensureInboxSchema } = await import("@/lib/inbox/schema");
         await ensureInboxSchema();
+        const { ensurePasswordResetSchema } = await import("@/lib/auth/password-reset");
+        await ensurePasswordResetSchema();
         // Call campaigns mock data for demo/pilot tenants (idempotent; no PSTN).
         const { ensureVoiceDemoForDemoAccounts } = await import("@/lib/voice/seed-demo");
         await ensureVoiceDemoForDemoAccounts();

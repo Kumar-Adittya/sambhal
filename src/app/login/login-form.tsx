@@ -68,7 +68,15 @@ function LoginForm({ showBootstrapHints }: { showBootstrapHints?: boolean }) {
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="password">Password</Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="password">Password</Label>
+              <Link
+                href="/login/forgot-password"
+                className="text-xs text-[var(--muted-foreground)] underline hover:text-foreground"
+              >
+                Forgot password?
+              </Link>
+            </div>
             <Input
               id="password"
               type="password"

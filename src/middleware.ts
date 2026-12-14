@@ -19,6 +19,7 @@ function isPublicApi(pathname: string, method: string): boolean {
   if (pathname === "/api/health" && m === "GET") return true;
   if (pathname === "/api/auth/login" && m === "POST") return true;
   if (pathname === "/api/auth/password-reset" && m === "POST") return true;
+  if (pathname === "/api/auth/password-reset/confirm" && m === "POST") return true;
   if (pathname === "/api/auth/me" && m === "GET") return true;
   if (pathname === "/api/auth/logout" && (m === "POST" || m === "GET")) return true;
   if (pathname === "/api/register" && (m === "GET" || m === "POST")) return true;
