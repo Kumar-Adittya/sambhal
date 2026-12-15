@@ -3,20 +3,27 @@ import { notFound } from "next/navigation";
 import { QuotationForm } from "@/components/forms/quotation-form";
 import { QuotationActions } from "@/components/quotations/quotation-actions";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { ArrowLeft, Lock, Pencil } from "lucide-react";
+import { PageHeader } from "@/components/portal/page-header";
+import { QuotationDocument } from "@/components/quotations/quotation-document";
+import { quotationStatus, templateGuide } from "@/components/quotations/template-guide";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
 import { STANDARD_QUOTATION_TEMPLATES, type QuotationExportInput } from "@/lib/quotation";
 import { getLeads, getListings, getQuotation } from "@/lib/queries";
 import { getDealerContext } from "@/lib/session";
-import { formatInr } from "@/lib/utils";
+import { formatDate, formatInr } from "@/lib/utils";
 
 export default async function QuotationDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await ensureSeeded();
   const { id } = await params;
+  const editing = (await searchParams).edit === "1";
   const { account, profile } = await getDealerContext();
   const quotation = await getQuotation(account.id, id);
   if (!quotation) notFound();
@@ -111,62 +118,129 @@ export default async function QuotationDetailPage({
     dealer_phone: profile?.whatsapp_number || profile?.mobile,
   };
 
-  return (
-    <div className="space-y-4 animate-rise">
-      <div>
-        <Link href="/portal/quotations" className="text-sm text-[var(--muted-foreground)] hover:underline">
-          ← Quotations
-        </Link>
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold leading-8 tracking-tight text-foreground">
-            {quotation.quotation_number}
-          </h1>
-          <Badge>{quotation.status}</Badge>
-          <span className="text-lg font-semibold tracking-tight text-foreground">
-            {formatInr(Number(quotation.total))}
-          </span>
+  const guide = templateGuide(quotation.template_id);
+  const st = quotationStatus(quotation.status);
+  const formProps = {
+    dealerName: profile?.business_name || undefined,
+    dealerPhone: profile?.whatsapp_number || profile?.mobile || undefined,
+    leads: leads.map((l) => ({
+      id: l.id,
+      label: `${l.name} · ${l.whatsapp_number || l.mobile}`,
+      name: l.name,
+      phone: l.whatsapp_number || l.mobile,
+    })),
+    listings: listings.map((l) => ({
+      id: l.id,
+      label: `${l.property_code} · ${l.title}`,
+      price: Number(l.price),
+      title: l.title,
+      property_code: l.property_code,
+      locality: l.locality,
+      city: l.city,
+      property_type: l.property_type,
+      bhk: l.bhk,
+      area: l.area,
+      area_unit: l.area_unit,
+    })),
+    templates,
+  };
+
+  if (editing) {
+    return (
+      <div className="space-y-5 animate-rise">
+        <div className="space-y-2">
+          <BackLink href={`/portal/quotations/${quotation.id}`}>{quotation.quotation_number}</BackLink>
+          <PageHeader
+            title={`Edit ${quotation.quotation_number}`}
+            description="Jump to any step to change it. Your changes are saved only when you press Save."
+          />
         </div>
+        <QuotationForm
+          mode="edit"
+          initial={quotation as unknown as Record<string, unknown>}
+          cancelHref={`/portal/quotations/${quotation.id}`}
+          {...formProps}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5 animate-rise">
+      <div className="space-y-2">
+        <BackLink href="/portal/quotations">Quotations</BackLink>
+        <PageHeader
+          title={
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {quotation.quotation_number}
+              <Badge tone={st.tone}>{st.label}</Badge>
+            </span>
+          }
+          description={[
+            guide.short,
+            quotation.recipient_name ? `for ${quotation.recipient_name}` : null,
+            `created ${formatDate(quotation.created_at)}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          actions={
+            <Button asChild variant="outline">
+              <Link href={`/portal/quotations/${quotation.id}?edit=1`}>
+                <Pencil /> Edit quotation
+              </Link>
+            </Button>
+          }
+        />
       </div>
 
-      <QuotationActions
-        quotationId={quotation.id}
-        exportPayload={exportPayload}
-        initialPhone={quotation.recipient_whatsapp || undefined}
-      />
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="font-display">Edit quotation</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <QuotationForm
-            mode="edit"
-            initial={quotation as unknown as Record<string, unknown>}
-            dealerName={profile?.business_name || undefined}
-            dealerPhone={profile?.whatsapp_number || profile?.mobile || undefined}
-            leads={leads.map((l) => ({
-              id: l.id,
-              label: `${l.name} · ${l.whatsapp_number || l.mobile}`,
-              name: l.name,
-              phone: l.whatsapp_number || l.mobile,
-            }))}
-            listings={listings.map((l) => ({
-              id: l.id,
-              label: `${l.property_code} · ${l.title}`,
-              price: Number(l.price),
-              title: l.title,
-              property_code: l.property_code,
-              locality: l.locality,
-              city: l.city,
-              property_type: l.property_type,
-              bhk: l.bhk,
-              area: l.area,
-              area_unit: l.area_unit,
-            }))}
-            templates={templates}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 rounded-xl bg-muted p-2 sm:p-4">
+          <QuotationDocument data={{ ...exportPayload, created_at: quotation.created_at }} />
+        </div>
+        <div className="order-first space-y-4 lg:order-none lg:sticky lg:top-20">
+          <QuotationActions
+            quotationId={quotation.id}
+            exportPayload={exportPayload}
+            initialPhone={quotation.recipient_whatsapp || undefined}
           />
-        </CardContent>
-      </Card>
+          <dl className="divide-y divide-border rounded-xl border border-border bg-card text-sm">
+            <div className="flex justify-between gap-3 px-4 py-2.5">
+              <dt className="text-muted-foreground">All-in total</dt>
+              <dd className="font-semibold tabular-nums text-foreground">{formatInr(Number(quotation.total))}</dd>
+            </div>
+            <div className="flex justify-between gap-3 px-4 py-2.5">
+              <dt className="text-muted-foreground">Valid till</dt>
+              <dd className="text-foreground">{formatDate(quotation.validity_date)}</dd>
+            </div>
+            <div className="flex justify-between gap-3 px-4 py-2.5">
+              <dt className="text-muted-foreground">Stage</dt>
+              <dd className="text-right text-foreground">
+                {st.label}
+                {st.help ? <span className="block text-xs text-muted-foreground">{st.help}</span> : null}
+              </dd>
+            </div>
+          </dl>
+          {quotation.dealer_notes ? (
+            <div className="rounded-xl border border-dashed border-border p-4 text-sm">
+              <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <Lock className="h-3.5 w-3.5" aria-hidden /> Private note
+              </p>
+              <p className="mt-1 whitespace-pre-line text-foreground">{quotation.dealer_notes}</p>
+            </div>
+          ) : null}
+        </div>
+      </div>
     </div>
+  );
+}
+
+function BackLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className="inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> {children}
+    </Link>
   );
 }

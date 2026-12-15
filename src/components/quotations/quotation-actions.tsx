@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { FileText, Loader2, Send, Sheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,33 +30,38 @@ export function QuotationActions({
   }
 
   return (
-    <div className="space-y-4 rounded-lg border border-[var(--border)] p-4">
+    <div className="space-y-4 rounded-xl border border-border bg-card p-4">
       <div>
-        <h2 className="text-lg font-semibold tracking-tight text-foreground">Send & download</h2>
-        <p className="text-sm text-[var(--muted-foreground)]">
-          Open WhatsApp with a ready message, or download Excel / Word copies.
+        <h2 className="text-base font-semibold tracking-tight text-foreground">Send to buyer</h2>
+        <p className="text-sm text-muted-foreground">
+          Opens WhatsApp with a ready message and marks the quote as sent.
         </p>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
-        <div>
+      <div className="space-y-2">
+        <div className="space-y-1.5">
           <Label htmlFor="wa_phone">WhatsApp number</Label>
           <Input
             id="wa_phone"
+            type="tel"
+            inputMode="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            placeholder="9198XXXXXXXX"
+            placeholder="+91 98XXX XXXXX"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "wa_phone-error" : undefined}
           />
         </div>
         <Button
           type="button"
+          className="w-full"
           disabled={pending}
           onClick={() =>
             start(async () => {
               setError(null);
               const digits = phone.replace(/\D/g, "");
               if (!digits) {
-                setError("Enter a WhatsApp number.");
+                setError("Enter the buyer's WhatsApp number.");
                 return;
               }
               await fetch(`/api/quotations/${quotationId}`, {
@@ -75,19 +81,27 @@ export function QuotationActions({
             })
           }
         >
-          Open WhatsApp
+          {pending ? <Loader2 className="animate-spin" /> : <Send />}
+          Send on WhatsApp
         </Button>
+        {error ? (
+          <p id="wa_phone-error" className="text-xs text-destructive" role="alert">
+            {error}
+          </p>
+        ) : null}
       </div>
 
-      {error && <p className="text-sm text-destructive">{error}</p>}
-
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" onClick={() => download("xlsx")}>
-          Download Excel
-        </Button>
-        <Button type="button" variant="outline" onClick={() => download("docx")}>
-          Download Word
-        </Button>
+      <div className="space-y-2 border-t border-border pt-4">
+        <p className="text-sm font-medium text-foreground">Download a copy</p>
+        <div className="grid grid-cols-2 gap-2">
+          <Button type="button" variant="outline" onClick={() => download("docx")}>
+            <FileText /> Word
+          </Button>
+          <Button type="button" variant="outline" onClick={() => download("xlsx")}>
+            <Sheet /> Excel
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">Downloads use a standard table layout for every template.</p>
       </div>
     </div>
   );
