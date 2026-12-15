@@ -88,13 +88,13 @@ const MONEY_UI: Partial<Record<MoneyKey, { label: string; help?: string }>> = {
   negotiated_price: { label: "Offer price", help: "The price you are quoting to this buyer." },
   token_amount: { label: "Token amount", help: "Paid upfront to hold the property." },
   booking_amount: { label: "Booking amount", help: "Paid after the token, usually within a few days." },
-  brokerage: { label: "Brokerage" },
-  registration_charges: { label: "Registration" },
-  stamp_duty: { label: "Stamp duty" },
+  brokerage: { label: "Brokerage", help: "Usually 1% to 2% of the price." },
+  registration_charges: { label: "Registration", help: "Set by the state. Often a flat fee or about 1%." },
+  stamp_duty: { label: "Stamp duty", help: "Set by the state. Usually 5% to 7%, often lower for women buyers." },
   legal_charges: { label: "Legal / documentation" },
-  taxes: { label: "GST / taxes" },
-  parking_charges: { label: "Parking" },
-  maintenance: { label: "Maintenance (advance)" },
+  taxes: { label: "GST / taxes", help: "For example 18% GST on brokerage." },
+  parking_charges: { label: "Parking", help: "Covered parking, if charged separately." },
+  maintenance: { label: "Maintenance (advance)", help: "Often 12 months paid upfront at possession." },
   additional_charges: { label: "Other charges" },
   discount: { label: "Discount", help: "Taken off the total." },
 };
@@ -743,7 +743,7 @@ export function QuotationForm({
                         rows={3}
                         value={specialInstructions}
                         onChange={setSpecialInstructions}
-                        placeholder="e.g. Corner unit, park facing. Two covered parking slots included."
+                        placeholder="e.g. Park-facing unit on the 14th floor. One covered parking slot included."
                       />
                     </Field>
                   ) : null}
@@ -783,7 +783,7 @@ export function QuotationForm({
                       rows={2}
                       value={dealerNotes}
                       onChange={setDealerNotes}
-                      placeholder="e.g. Owner may go down to 2.28 Cr for a quick close"
+                      placeholder="e.g. Owner may accept ₹2.28 Cr for a quick close"
                     />
                     <p className="text-xs text-muted-foreground">Only you and your team see this. Never printed or sent.</p>
                   </div>
@@ -1085,7 +1085,7 @@ function ListingSummary({ l }: { l: ListingOption }) {
         <p className="text-muted-foreground">
           {[
             l.property_type,
-            l.bhk != null ? `${l.bhk} BHK` : null,
+            l.bhk != null ? `${Number(l.bhk)} BHK` : null,
             l.area != null ? `${Number(l.area).toLocaleString("en-IN")} ${l.area_unit || "sq ft"}` : null,
           ]
             .filter(Boolean)

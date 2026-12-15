@@ -15,12 +15,21 @@ import { cn } from "@/lib/utils";
 import { QuotationDocument, type QuotationDocData } from "./quotation-document";
 import { templateGuide, type QuotationLayout } from "./template-guide";
 
-/** Sample quote used only for template previews. Fictional buyer, phone and property. */
+/**
+ * Sample quote used only for template previews. Fictional buyer, phone and agency; amounts follow
+ * real Gurugram (Haryana) norms for a ₹2.3 Cr under-construction 3BHK on Dwarka Expressway:
+ * stamp duty 5% for a woman buyer (7% men, 6% joint), registration ₹50,000 (top slab, ₹90 L+),
+ * brokerage 1% plus 18% GST, 12 months' advance maintenance at ₹4.50/sq ft, 10% at booking
+ * including a ₹5 L token.
+ */
 function sampleFor(templateId: string): QuotationDocData {
   const t = getQuotationTemplate(templateId);
   const has = (k: string) => (t.fields as string[]).includes(k);
   const v = (k: string, n: number) => (has(k) ? n : 0);
-  const negotiated = 23100000;
+  const listed = 23500000; // ₹2.35 Cr, ~₹11,900 per sq ft on 1,975 sq ft super area
+  const negotiated = 23100000; // ₹2.31 Cr agreed
+  const token = 500000;
+  const brokerage = Math.round(negotiated * 0.01);
   const data: QuotationDocData = {
     quotation_number: "QT-SAMPLE-0042",
     template_id: templateId,
@@ -37,25 +46,25 @@ function sampleFor(templateId: string): QuotationDocData {
     area_unit: "sq ft",
     dealer_name: "Your agency",
     dealer_phone: "+91 00000 10000",
-    property_price: 23500000,
+    property_price: listed,
     negotiated_price: negotiated,
-    token_amount: v("token_amount", 500000),
-    booking_amount: v("booking_amount", 2310000),
-    brokerage: v("brokerage", 231000),
+    token_amount: v("token_amount", token),
+    booking_amount: v("booking_amount", Math.round(negotiated * 0.1) - token),
+    brokerage: v("brokerage", brokerage),
     registration_charges: v("registration_charges", 50000),
-    stamp_duty: v("stamp_duty", 1617000),
-    maintenance: v("maintenance", 198000),
-    parking_charges: v("parking_charges", 400000),
+    stamp_duty: v("stamp_duty", Math.round(negotiated * 0.05)),
+    maintenance: v("maintenance", Math.round(1975 * 4.5 * 12)),
+    parking_charges: v("parking_charges", 350000),
     legal_charges: v("legal_charges", 25000),
     additional_charges: 0,
-    taxes: v("taxes", 41580),
-    discount: v("discount", 100000),
+    taxes: v("taxes", has("brokerage") ? Math.round(brokerage * 0.18) : 0),
+    discount: 0,
     total: 0,
     payment_terms: has("payment_terms") ? t.defaultPaymentTerms : null,
     validity_date: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
-    possession_timeline: has("possession_timeline") ? "Ready to move" : null,
+    possession_timeline: has("possession_timeline") ? "December 2027 (under construction)" : null,
     special_instructions: has("special_instructions")
-      ? "Corner unit with an open park view. Two covered parking slots included."
+      ? "Tower A, 14th floor, park-facing. Construction-linked plan: 10% at booking, the rest in stages."
       : null,
     terms: t.defaultTerms,
     include_visit_invite: templateId === "visit_ready",

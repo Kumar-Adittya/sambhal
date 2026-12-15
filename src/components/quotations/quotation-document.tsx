@@ -53,7 +53,7 @@ function place(q: QuotationDocData) {
 function specs(q: QuotationDocData) {
   return [
     q.property_type || null,
-    q.bhk != null ? `${q.bhk} BHK` : null,
+    q.bhk != null ? `${Number(q.bhk)} BHK` : null,
     q.area != null ? `${Number(q.area).toLocaleString("en-IN")} ${q.area_unit || "sq ft"}` : null,
   ].filter(Boolean) as string[];
 }
@@ -101,7 +101,7 @@ function Meta({ q }: { q: QuotationDocData }) {
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs sm:text-right sm:[&>dd]:text-right">
       <dt className="text-muted-foreground">Quote no.</dt>
-      <dd className="font-mono">{q.quotation_number}</dd>
+      <dd className="whitespace-nowrap font-mono">{q.quotation_number}</dd>
       <dt className="text-muted-foreground">Date</dt>
       <dd>{formatDate(q.created_at || new Date())}</dd>
       <dt className="text-muted-foreground">Valid till</dt>
@@ -309,11 +309,12 @@ function Offer({ q }: { q: QuotationDocData }) {
         <div className="bg-card p-4">
           <p className="text-xs text-muted-foreground">Offer price</p>
           <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">{formatInr(offer)}</p>
+          {saving > 0 ? <p className="text-xs text-success">{formatInr(saving)} below listed price</p> : null}
         </div>
         <div className="bg-card p-4">
           <p className="text-xs text-muted-foreground">All-in total</p>
           <p className="mt-1 text-base font-medium tabular-nums">{formatInr(q.total)}</p>
-          {saving > 0 ? <p className="text-xs text-success">{formatInr(saving)} below listed price</p> : null}
+          <p className="text-xs text-muted-foreground">With charges and taxes</p>
         </div>
       </div>
 
@@ -384,7 +385,7 @@ function Proposal({ q }: { q: QuotationDocData }) {
   const service = sum(["brokerage"]);
   const highlights = [
     { label: "Type", value: q.property_type },
-    { label: "Configuration", value: q.bhk != null ? `${q.bhk} BHK` : null },
+    { label: "Configuration", value: q.bhk != null ? `${Number(q.bhk)} BHK` : null },
     { label: "Area", value: q.area != null ? `${Number(q.area).toLocaleString("en-IN")} ${q.area_unit || "sq ft"}` : null },
     { label: "Possession", value: q.possession_timeline },
   ].filter((h) => h.value);
