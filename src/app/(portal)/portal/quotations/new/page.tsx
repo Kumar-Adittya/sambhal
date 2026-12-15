@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { QuotationForm } from "@/components/forms/quotation-form";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ArrowLeft } from "lucide-react";
+import { PageHeader } from "@/components/portal/page-header";
 import { ensureSeeded, sql } from "@/lib/db";
 import { STANDARD_QUOTATION_TEMPLATES } from "@/lib/quotation";
 import { getLeads, getListings } from "@/lib/queries";
@@ -27,23 +28,20 @@ export default async function NewQuotationPage() {
         }));
 
   return (
-    <div className="space-y-4 animate-rise">
-      <div>
-        <Link href="/portal/quotations" className="text-sm text-[var(--muted-foreground)] hover:underline">
-          ← Quotations
+    <div className="space-y-5 animate-rise">
+      <div className="space-y-2">
+        <Link
+          href="/portal/quotations"
+          className="inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Quotations
         </Link>
-        <h1 className="mt-2 text-2xl font-semibold leading-8 tracking-tight text-foreground">New quotation</h1>
-        <p className="text-sm text-[var(--muted-foreground)]">
-          Pick an inventory property, choose a standard template, then send on WhatsApp or
-          download Excel / Word after saving.
-        </p>
+        <PageHeader
+          title="New quotation"
+          description="Five short steps: pick a template, the property and buyer, the price, the terms, then check it before you save or send."
+        />
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle className="font-display">Quotation builder</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <QuotationForm
+      <QuotationForm
             mode="create"
             dealerName={profile?.business_name || undefined}
             dealerPhone={profile?.whatsapp_number || profile?.mobile || undefined}
@@ -68,8 +66,6 @@ export default async function NewQuotationPage() {
             }))}
             templates={templates}
           />
-        </CardContent>
-      </Card>
     </div>
   );
 }

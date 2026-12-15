@@ -1,153 +1,189 @@
 "use client";
 
 import { Eye } from "lucide-react";
-import { useEffect } from "react";
-import { createPortal } from "react-dom";
+import { Button } from "@/components/ui/button";
 import {
-  getQuotationTemplate,
-  QUOTATION_FIELD_LABELS,
-  type QuotationTemplateId,
-} from "@/lib/quotation";
-import { formatInr } from "@/lib/utils";
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { getQuotationTemplate, type QuotationTemplateId } from "@/lib/quotation";
+import { cn } from "@/lib/utils";
+import { QuotationDocument, type QuotationDocData } from "./quotation-document";
+import { templateGuide, type QuotationLayout } from "./template-guide";
 
-const SAMPLE = {
-  number: "Q-2026-0042",
-  property: "3 BHK Sea-facing · Bandra West",
-  recipient: "Priya Sharma",
-  price: 18500000,
-  total: 19240000,
-  token: 200000,
-  booking: 1000000,
-};
+/**
+ * Sample quote used only for template previews. Fictional buyer, phone and agency; amounts follow
+ * real Gurugram (Haryana) norms for a ₹2.3 Cr under-construction 3BHK on Dwarka Expressway:
+ * stamp duty 5% for a woman buyer (7% men, 6% joint), registration ₹50,000 (top slab, ₹90 L+),
+ * brokerage 1% plus 18% GST, 12 months' advance maintenance at ₹4.50/sq ft, 10% at booking
+ * including a ₹5 L token.
+ */
+function sampleFor(templateId: string): QuotationDocData {
+  const t = getQuotationTemplate(templateId);
+  const has = (k: string) => (t.fields as string[]).includes(k);
+  const v = (k: string, n: number) => (has(k) ? n : 0);
+  const listed = 23500000; // ₹2.35 Cr, ~₹11,900 per sq ft on 1,975 sq ft super area
+  const negotiated = 23100000; // ₹2.31 Cr agreed
+  const token = 500000;
+  const brokerage = Math.round(negotiated * 0.01);
+  const data: QuotationDocData = {
+    quotation_number: "QT-SAMPLE-0042",
+    template_id: templateId,
+    status: "draft",
+    recipient_name: "Priya Sharma",
+    recipient_whatsapp: "+91 00000 10042",
+    property_code: "ACR-201",
+    property_title: "Vanya Heights 3BHK",
+    property_locality: "Sector 109, Dwarka Expressway",
+    property_city: "Gurugram",
+    property_type: "Apartment",
+    bhk: 3,
+    area: 1975,
+    area_unit: "sq ft",
+    dealer_name: "Your agency",
+    dealer_phone: "+91 00000 10000",
+    property_price: listed,
+    negotiated_price: negotiated,
+    token_amount: v("token_amount", token),
+    booking_amount: v("booking_amount", Math.round(negotiated * 0.1) - token),
+    brokerage: v("brokerage", brokerage),
+    registration_charges: v("registration_charges", 50000),
+    stamp_duty: v("stamp_duty", Math.round(negotiated * 0.05)),
+    maintenance: v("maintenance", Math.round(1975 * 4.5 * 12)),
+    parking_charges: v("parking_charges", 350000),
+    legal_charges: v("legal_charges", 25000),
+    additional_charges: 0,
+    taxes: v("taxes", has("brokerage") ? Math.round(brokerage * 0.18) : 0),
+    discount: 0,
+    total: 0,
+    payment_terms: has("payment_terms") ? t.defaultPaymentTerms : null,
+    validity_date: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
+    possession_timeline: has("possession_timeline") ? "December 2027 (under construction)" : null,
+    special_instructions: has("special_instructions")
+      ? "Tower A, 14th floor, park-facing. Construction-linked plan: 10% at booking, the rest in stages."
+      : null,
+    terms: t.defaultTerms,
+    include_visit_invite: templateId === "visit_ready",
+    created_at: new Date().toISOString(),
+  };
+  data.total =
+    negotiated +
+    data.brokerage +
+    data.registration_charges +
+    Number(data.stamp_duty || 0) +
+    data.maintenance +
+    Number(data.parking_charges || 0) +
+    Number(data.legal_charges || 0) +
+    data.additional_charges +
+    data.taxes -
+    data.discount;
+  return data;
+}
 
+/**
+ * Small wireframe of each template's structure, drawn in neutral tokens. It shows the shape of
+ * the document (what comes first, what is big), not a colour theme.
+ */
 export function QuotationTemplateMiniPreview({ templateId }: { templateId: string }) {
-  const template = getQuotationTemplate(templateId);
-  const { theme } = template;
+  const layout = templateGuide(templateId).layout;
   return (
-    <div
-      className="relative h-20 overflow-hidden rounded-md border border-black/5"
-      style={{ background: theme.paper }}
-      aria-hidden
-    >
-      <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: theme.accent }} />
-      <div className="space-y-1 p-2 pt-3">
-        <div
-          className="h-2 w-2/3 rounded-sm"
-          style={{ background: theme.accent, opacity: 0.85 }}
-        />
-        <div className="h-1.5 w-1/2 rounded-sm" style={{ background: theme.accentSoft }} />
-        <div className="mt-2 grid grid-cols-3 gap-1">
-          <div className="h-4 rounded-sm" style={{ background: theme.accentSoft }} />
-          <div className="h-4 rounded-sm" style={{ background: theme.accentSoft }} />
-          <div className="h-4 rounded-sm" style={{ background: theme.accent }} />
-        </div>
-      </div>
-      <div
-        className="absolute bottom-1 right-1 rounded px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-white"
-        style={{ background: theme.accent }}
-      >
-        {theme.layout}
-      </div>
+    <div className="h-24 overflow-hidden rounded-md border border-border bg-background p-2.5" aria-hidden>
+      <Wire layout={layout} />
     </div>
   );
 }
 
-export function QuotationTemplatePreviewSheet({ templateId }: { templateId: string }) {
-  const template = getQuotationTemplate(templateId);
-  const { theme } = template;
-  const moneyPreview = template.fields
-    .filter((f) =>
-      [
-        "property_price",
-        "negotiated_price",
-        "token_amount",
-        "booking_amount",
-        "brokerage",
-        "taxes",
-        "discount",
-      ].includes(f),
-    )
-    .slice(0, 6);
-
+function Bar({ w, h = "h-1.5", tone = "muted", className }: { w: string; h?: string; tone?: "muted" | "ink" | "primary"; className?: string }) {
   return (
     <div
-      className="overflow-hidden rounded-xl border shadow-lg"
-      style={{ background: theme.paper, color: theme.ink, borderColor: theme.accentSoft }}
-    >
-      <div className="px-5 py-4" style={{ background: theme.accent, color: "#fff" }}>
-        <p className="text-xs uppercase tracking-[0.18em] opacity-80">Sambhaal quotation</p>
-        <h3 className="mt-1 text-2xl" style={{ fontFamily: theme.headingFont }}>
-          {template.name}
-        </h3>
-        <p className="mt-1 text-sm opacity-90">{theme.mood}</p>
+      className={cn(
+        "rounded-[2px]",
+        h,
+        w,
+        tone === "ink" ? "bg-muted-foreground" : tone === "primary" ? "bg-primary" : "bg-border",
+        className,
+      )}
+    />
+  );
+}
+
+function Wire({ layout }: { layout: QuotationLayout }) {
+  if (layout === "estimate") {
+    return (
+      <div className="space-y-2">
+        <Bar w="w-1/3" />
+        <Bar w="w-1/2" h="h-4" tone="ink" />
+        <div className="space-y-1 pt-1">
+          <Bar w="w-full" />
+          <Bar w="w-full" />
+        </div>
       </div>
-      <div className="space-y-4 p-5">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-xs uppercase tracking-wide opacity-60">Prepared for</p>
-            <p className="text-lg font-medium">{SAMPLE.recipient}</p>
-            <p className="text-sm opacity-70">{SAMPLE.property}</p>
-          </div>
-          <div className="text-right">
-            <p className="font-mono text-xs opacity-60">{SAMPLE.number}</p>
-            <p className="text-xl font-semibold" style={{ color: theme.accent }}>
-              {formatInr(SAMPLE.total)}
-            </p>
-          </div>
+    );
+  }
+  if (layout === "visit") {
+    return (
+      <div className="space-y-1.5">
+        <Bar w="w-2/3" h="h-2" tone="ink" />
+        <div className="rounded-sm border border-primary bg-brand-soft p-1.5">
+          <Bar w="w-1/2" tone="primary" />
         </div>
-
-        {theme.layout === "invite" && (
-          <div
-            className="rounded-lg px-3 py-2 text-sm"
-            style={{ background: theme.accentSoft, color: theme.accent }}
-          >
-            Site visit invite included — reply with your preferred slot.
-          </div>
-        )}
-
-        {theme.layout === "offer" && (
-          <div className="grid grid-cols-2 gap-2 text-sm">
-            <div className="rounded-lg p-3" style={{ background: theme.accentSoft }}>
-              <p className="text-xs opacity-60">Token</p>
-              <p className="font-semibold">{formatInr(SAMPLE.token)}</p>
-            </div>
-            <div className="rounded-lg p-3" style={{ background: theme.accentSoft }}>
-              <p className="text-xs opacity-60">Booking</p>
-              <p className="font-semibold">{formatInr(SAMPLE.booking)}</p>
-            </div>
-          </div>
-        )}
-
-        <div className="overflow-hidden rounded-lg border" style={{ borderColor: theme.accentSoft }}>
-          <div
-            className="grid grid-cols-2 px-3 py-2 text-xs font-semibold uppercase tracking-wide"
-            style={{ background: theme.accentSoft }}
-          >
-            <span>Particulars</span>
-            <span className="text-right">Amount</span>
-          </div>
-          {moneyPreview.map((key, i) => (
-            <div
-              key={key}
-              className="grid grid-cols-2 border-t px-3 py-2 text-sm"
-              style={{ borderColor: theme.accentSoft }}
-            >
-              <span>{QUOTATION_FIELD_LABELS[key]}</span>
-              <span className="text-right tabular-nums">
-                {formatInr(SAMPLE.price - i * 120000)}
-              </span>
-            </div>
-          ))}
-          <div
-            className="grid grid-cols-2 border-t px-3 py-2 text-sm font-semibold"
-            style={{ borderColor: theme.accent, background: theme.accentSoft }}
-          >
-            <span>Total</span>
-            <span className="text-right">{formatInr(SAMPLE.total)}</span>
-          </div>
+        <Bar w="w-full" />
+        <Bar w="w-3/4" />
+      </div>
+    );
+  }
+  if (layout === "formal") {
+    return (
+      <div className="space-y-1.5">
+        <div className="flex justify-between border-b border-muted-foreground pb-1">
+          <Bar w="w-1/3" h="h-2" tone="ink" />
+          <Bar w="w-1/5" />
         </div>
-
-        <p className="text-xs leading-relaxed opacity-70">{template.defaultTerms}</p>
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="flex gap-1.5">
+            <Bar w="w-2" />
+            <Bar w="flex-1" />
+            <Bar w="w-1/5" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (layout === "offer") {
+    return (
+      <div className="space-y-1.5">
+        <div className="grid grid-cols-3 gap-1">
+          <Bar w="w-full" h="h-3" />
+          <Bar w="w-full" h="h-3" tone="ink" />
+          <Bar w="w-full" h="h-3" />
+        </div>
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex items-center gap-1.5">
+            <span className="h-2 w-2 shrink-0 rounded-full border border-primary" />
+            <Bar w="flex-1" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div className="-m-2.5 h-[calc(100%+1.25rem)]">
+      <div className="space-y-1.5 bg-muted p-2.5">
+        <Bar w="w-3/4" h="h-3" tone="ink" />
+        <div className="grid grid-cols-4 gap-1">
+          <Bar w="w-full" />
+          <Bar w="w-full" />
+          <Bar w="w-full" />
+          <Bar w="w-full" />
+        </div>
+      </div>
+      <div className="space-y-1 p-2.5">
+        <Bar w="w-1/3" h="h-2.5" tone="ink" />
+        <Bar w="w-full" />
       </div>
     </div>
   );
@@ -160,19 +196,21 @@ export function QuotationTemplatePreviewButton({
   templateId: string;
   onPreview: (id: QuotationTemplateId | string) => void;
 }) {
+  const g = templateGuide(templateId);
   return (
-    <button
+    <Button
       type="button"
-      aria-label="Preview template style"
-      title="Preview style & theme"
+      variant="ghost"
+      size="sm"
+      aria-label={`Preview ${g.short}`}
       onClick={(e) => {
         e.stopPropagation();
         onPreview(templateId);
       }}
-      className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] bg-white/90 text-[var(--foreground)] shadow-sm hover:bg-[var(--brand-soft)] hover:text-[var(--primary)]"
+      className="h-7 px-2 text-muted-foreground hover:text-foreground"
     >
-      <Eye className="h-4 w-4" />
-    </button>
+      <Eye /> Preview
+    </Button>
   );
 }
 
@@ -185,68 +223,26 @@ export function QuotationTemplatePreviewModal({
   onClose: () => void;
   onUse: () => void;
 }) {
-  const template = getQuotationTemplate(templateId);
-
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = prev;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [onClose]);
-
-  if (typeof document === "undefined") return null;
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/45 p-4"
-      style={{ top: 0, left: 0, right: 0, bottom: 0 }}
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${template.name} preview`}
-      onClick={onClose}
-    >
-      <div
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-[var(--card)] p-4 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-3 flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs uppercase tracking-wide text-[var(--muted-foreground)]">Template preview</p>
-            <h2 className="font-display text-xl text-[var(--primary)]">{template.name}</h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md px-2 py-1 text-sm text-[var(--muted-foreground)] hover:bg-[var(--muted)]"
-          >
-            Close
-          </button>
-        </div>
-        <QuotationTemplatePreviewSheet templateId={templateId} />
-        <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md border border-[var(--border)] px-4 py-2 text-sm"
-          >
+  const g = templateGuide(templateId);
+  return (
+    <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
+      <DialogContent wide className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{g.short}</DialogTitle>
+          <p className="mt-0.5 text-sm text-muted-foreground">{g.bestFor}. Shown with sample details.</p>
+        </DialogHeader>
+        <DialogBody className="bg-muted">
+          <QuotationDocument data={sampleFor(templateId)} />
+        </DialogBody>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>
             Keep browsing
-          </button>
-          <button
-            type="button"
-            onClick={onUse}
-            className="rounded-md bg-[var(--primary)] px-4 py-2 text-sm text-white"
-          >
+          </Button>
+          <Button type="button" onClick={onUse}>
             Use this template
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -2,6 +2,13 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Plus } from "lucide-react";
+import { PageHeader } from "@/components/portal/page-header";
+import {
+  QUOTATION_STATUS_ORDER,
+  QUOTATION_TEMPLATE_GUIDE,
+  quotationStatus,
+} from "@/components/quotations/template-guide";
 import { ListFilters, ListPagination } from "@/components/portal/list-toolbar";
 import { ViewLink } from "@/components/portal/view-link";
 import { matchesQuery, paginate, parsePage, spGet } from "@/lib/list-query";
@@ -35,17 +42,17 @@ export default async function QuotationsPage({
 
   return (
     <div className="space-y-5 animate-rise">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold leading-8 tracking-tight text-foreground">Quotations</h1>
-          <p className="text-sm text-[var(--muted-foreground)]">
-            {filtered.length} of {quotations.length} quotations
-          </p>
-        </div>
-        <Button asChild>
-          <Link href="/portal/quotations/new">New quotation</Link>
-        </Button>
-      </div>
+      <PageHeader
+        title="Quotations"
+        description={`${filtered.length} of ${quotations.length} quotations. Price quotes you've shared with buyers.`}
+        actions={
+          <Button asChild>
+            <Link href="/portal/quotations/new">
+              <Plus /> New quotation
+            </Link>
+          </Button>
+        }
+      />
 
       <ListFilters
         action="/portal/quotations"
@@ -57,13 +64,7 @@ export default async function QuotationsPage({
             label: "Status",
             options: [
               { value: "all", label: "All statuses" },
-              { value: "draft", label: "Draft" },
-              { value: "sent", label: "Sent" },
-              { value: "viewed", label: "Viewed" },
-              { value: "accepted", label: "Accepted" },
-              { value: "rejected", label: "Rejected" },
-              { value: "expired", label: "Expired" },
-              { value: "revised", label: "Revised" },
+              ...QUOTATION_STATUS_ORDER.map((s) => ({ value: s, label: quotationStatus(s).label })),
             ],
           },
           {
@@ -73,7 +74,7 @@ export default async function QuotationsPage({
               { value: "all", label: "All templates" },
               ...templates.map((t) => ({
                 value: t,
-                label: t.replaceAll("_", " "),
+                label: QUOTATION_TEMPLATE_GUIDE[t]?.short || t.replaceAll("_", " "),
               })),
             ],
           },
@@ -102,11 +103,11 @@ export default async function QuotationsPage({
                 {pageData.rows.map((item) => (
                   <tr key={item.id}>
                     <td className="font-mono text-xs">{item.quotation_number}</td>
-                    <td className="capitalize">{item.template_id.replaceAll("_", " ")}</td>
+                    <td>{QUOTATION_TEMPLATE_GUIDE[item.template_id]?.short || item.template_id.replaceAll("_", " ")}</td>
                     <td className="font-mono text-xs">{item.recipient_whatsapp || "—"}</td>
-                    <td>{formatInr(Number(item.total))}</td>
+                    <td className="tabular-nums">{formatInr(Number(item.total))}</td>
                     <td>
-                      <Badge>{item.status}</Badge>
+                      <Badge tone={quotationStatus(item.status).tone}>{quotationStatus(item.status).label}</Badge>
                     </td>
                     <td>{formatDate(item.validity_date)}</td>
                     <td>
