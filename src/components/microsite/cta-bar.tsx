@@ -6,13 +6,13 @@ import { Button } from "@/components/ui/button";
 import { cn, isFictionalPhone, whatsappLink } from "@/lib/utils";
 import { CallbackForm, EnquiryForm, SiteVisitForm } from "./lead-forms";
 
-type CtaSource =
+export type CtaSource =
   | "cta_whatsapp"
   | "cta_site_visit"
   | "cta_callback"
   | "cta_quotation";
 
-async function trackCta(payload: {
+export async function trackCta(payload: {
   accountId: string;
   slug: string;
   source: CtaSource;
@@ -77,7 +77,7 @@ export function CtaBar({
           disabled={isFictionalPhone(phone) || !whatsappLink(phone, waMessage)}
           title={
             isFictionalPhone(phone)
-              ? "WhatsApp is off on this demo site"
+              ? "WhatsApp is not available for this number"
               : !phone?.trim()
                 ? "WhatsApp number is not configured"
                 : undefined
