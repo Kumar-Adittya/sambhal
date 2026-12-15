@@ -202,6 +202,9 @@ export interface Brochure {
   pdf_url: string | null;
   download_count: number;
   generated_at: string;
+  /** Brochure-only details and per-brochure overrides of property values (migration 041). */
+  details?: Record<string, unknown> | null;
+  updated_at?: string | null;
 }
 
 export interface Quotation {
