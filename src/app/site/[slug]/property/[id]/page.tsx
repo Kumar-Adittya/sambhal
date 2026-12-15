@@ -2,7 +2,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  ArrowLeft,
   ArrowRight,
   Bath,
   BedDouble,
@@ -19,9 +18,13 @@ import {
 import { CtaBar } from "@/components/microsite/cta-bar";
 import { dealerPhone } from "@/components/microsite/dealer-contact";
 import { EnquiryForm } from "@/components/microsite/lead-forms";
-import { ListingCard } from "@/components/microsite/listing-card";
+import { SiteFooter, SiteHeader } from "@/components/microsite/site/blocks";
+import { PropertyCard } from "@/components/microsite/site/property-card";
+import { buildSiteCtx } from "@/components/microsite/site/site-context";
+import { LOOK } from "@/components/microsite/site/themes";
+import { availabilityLabel, floorLabel, priceLabel, purposeLabel, unitLabel } from "@/components/microsite/site-model";
+import { listProjects } from "@/lib/brands";
 import { PropertyGallery } from "@/components/microsite/property-gallery";
-import { SiteBrand } from "@/components/microsite/site-brand";
 import {
   getPublicDealer,
   getPublicListing,
@@ -29,7 +32,7 @@ import {
   trackWebsiteEvent,
 } from "@/lib/queries";
 import { resolveEnquirySource } from "@/lib/integrations/portals/attribution";
-import { formatInr, formatPropertyAddress, isFictionalPhone } from "@/lib/utils";
+import { formatPropertyAddress, isFictionalPhone } from "@/lib/utils";
 
 /** "2200.00" -> "2,200", "2.0" -> "2". Display only. */
 function num(value: number | string | null | undefined) {
@@ -106,14 +109,19 @@ export default async function PropertyDetailPage({
     meta: qrParam ? { qr_id: qrParam } : { attribution: enquirySource },
   });
 
-  const similar = (
-    await getPublicListings(dealer.account_id, {
-      locality: listing.locality,
-      category: listing.category,
-    })
-  )
-    .filter((l) => l.id !== listing.id)
-    .slice(0, 3);
+  const [inventory, projects] = await Promise.all([
+    getPublicListings(dealer.account_id),
+    listProjects(dealer.account_id).catch(() => []),
+  ]);
+  const ctx = buildSiteCtx(dealer, inventory, projects);
+  const look = LOOK[ctx.theme];
+  const project = listing.project_id ? projects.find((p) => p.id === listing.project_id) : null;
+  // Similar: same locality and category first, then same category elsewhere.
+  const sameKind = inventory.filter((l) => l.id !== listing.id && l.category === listing.category);
+  const similar = [
+    ...sameKind.filter((l) => l.locality === listing.locality),
+    ...sameKind.filter((l) => l.locality !== listing.locality),
+  ].slice(0, 3);
 
   // Only real listing photos — never a shared stock fallback (that made every empty listing look identical).
   const images = Array.isArray(listing.images) ? listing.images.filter(Boolean) : [];
@@ -133,8 +141,9 @@ export default async function PropertyDetailPage({
   const contactEmail = dealer.contact_email || dealer.email;
   const phoneIsDemo = isFictionalPhone(contactPhone);
   const listingKey = (listing.listing_type || "").toLowerCase();
-  const listingVerb = LISTING_VERB[listingKey] ?? label(listing.listing_type);
-  const unit = listing.area_unit || "sqft";
+  const listingVerb = purposeLabel(listing) || LISTING_VERB[listingKey] || label(listing.listing_type);
+  const unit = unitLabel(listing.area_unit);
+  const price = priceLabel(listing, "full");
 
   // Headline facts: only the ones this listing actually has.
   const highlights = [
@@ -145,7 +154,7 @@ export default async function PropertyDetailPage({
       label: Number(listing.bathrooms) === 1 ? "Bathroom" : "Bathrooms",
     },
     listing.area != null && { icon: Ruler, value: `${num(listing.area)} ${unit}`, label: "Super area" },
-    listing.carpet_area != null && { icon: Ruler, value: `${num(listing.carpet_area)} sqft`, label: "Carpet area" },
+    listing.carpet_area != null && { icon: Ruler, value: `${num(listing.carpet_area)} sq ft`, label: "Carpet area" },
     listing.floor_no && {
       icon: Layers,
       value: listing.total_floors ? `${listing.floor_no} of ${listing.total_floors}` : listing.floor_no,
@@ -160,22 +169,21 @@ export default async function PropertyDetailPage({
     { label: "Property type", value: label(listing.property_type) },
     { label: "Category", value: label(listing.category) },
     { label: "Listing", value: listingVerb },
-    { label: "Availability", value: label(listing.availability) },
+    { label: "Status", value: availabilityLabel(listing.availability) },
+    { label: "Project", value: project?.name || null },
     { label: "Bedrooms", value: listing.bhk != null ? `${num(listing.bhk)} BHK` : null },
     { label: "Bathrooms", value: num(listing.bathrooms) },
     { label: "Super area", value: listing.area != null ? `${num(listing.area)} ${unit}` : null },
-    { label: "Carpet area", value: listing.carpet_area != null ? `${num(listing.carpet_area)} sqft` : null },
-    { label: "Built-up area", value: listing.builtup_area != null ? `${num(listing.builtup_area)} sqft` : null },
+    { label: "Carpet area", value: listing.carpet_area != null ? `${num(listing.carpet_area)} sq ft` : null },
+    { label: "Built-up area", value: listing.builtup_area != null ? `${num(listing.builtup_area)} sq ft` : null },
     { label: "Furnishing", value: label(listing.furnishing) },
     {
       label: "Floor",
-      value: listing.floor_no
-        ? listing.total_floors
-          ? `${listing.floor_no} of ${listing.total_floors}`
-          : listing.floor_no
-        : null,
+      value: floorLabel(listing),
     },
-    { label: "Property ID", value: listing.property_code },
+    { label: "Price", value: price },
+    { label: "Negotiable", value: Number(listing.price) > 0 ? (listing.negotiable ? "Yes" : "No") : null },
+    { label: "Reference ID", value: listing.property_code },
   ].filter((d): d is { label: string; value: string } => Boolean(d.value));
 
   const initials = (dealer.owner_name || dealer.business_name)
@@ -188,25 +196,9 @@ export default async function PropertyDetailPage({
   const sectionTitle = "font-display text-[22px] leading-tight text-[var(--ms-ink)]";
 
   return (
-    <div className="min-h-screen bg-[var(--background)] pb-28 lg:pb-20">
-      <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-white/85 backdrop-blur supports-[backdrop-filter]:bg-white/70">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 md:px-6">
-          <SiteBrand
-            href={`/site/${slug}`}
-            name={dealer.business_name}
-            logoUrl={dealer.logo_url}
-            nameClassName="text-xl md:text-xl"
-          />
-          <Link
-            href={`/site/${slug}/search`}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-[var(--muted-foreground)] transition hover:bg-[var(--muted)] hover:text-[var(--ms-ink)]"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden />
-            <span className="hidden sm:inline">All properties</span>
-            <span className="sm:hidden">Back</span>
-          </Link>
-        </div>
-      </header>
+    <div className="ms-site ms-page min-h-screen overflow-x-clip bg-[var(--ms-bg)] text-[var(--ms-ink)]">
+      <div className="pb-28 lg:pb-20">
+      <SiteHeader ctx={ctx} look={look} />
 
       <main className="mx-auto max-w-6xl px-4 md:px-6">
         <nav aria-label="Breadcrumb" className="hidden py-4 text-[13px] text-[var(--muted-foreground)] md:block">
@@ -261,7 +253,7 @@ export default async function PropertyDetailPage({
 
             <div className="mt-6 flex flex-wrap items-end gap-x-3 gap-y-1 lg:hidden">
               <p className="text-[28px] font-semibold leading-none tracking-tight text-[var(--ms-ink)]">
-                {formatInr(listing.price)}
+                {price}
               </p>
               {listing.negotiable && (
                 <span className="pb-0.5 text-sm text-[var(--muted-foreground)]">Negotiable</span>
@@ -429,7 +421,7 @@ export default async function PropertyDetailPage({
                   </p>
                   <div className="mt-1 flex items-end gap-2">
                     <p className="text-[30px] font-semibold leading-none tracking-tight text-[var(--ms-ink)]">
-                      {formatInr(listing.price)}
+                      {price}
                     </p>
                     {listing.negotiable && (
                       <span className="pb-0.5 text-sm text-[var(--muted-foreground)]">Negotiable</span>
@@ -473,7 +465,7 @@ export default async function PropertyDetailPage({
             <div className="flex items-end justify-between gap-4">
               <div>
                 <h2 className={sectionTitle}>Similar properties</h2>
-                <p className="mt-1 text-sm text-[var(--muted-foreground)]">More in {listing.locality}</p>
+                <p className="mt-1 text-sm text-[var(--muted-foreground)]">{label(listing.category)} properties you may also like</p>
               </div>
               <Link
                 href={`/site/${slug}/search`}
@@ -484,7 +476,7 @@ export default async function PropertyDetailPage({
             </div>
             <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {similar.map((item) => (
-                <ListingCard key={item.id} listing={item} slug={slug} />
+                <PropertyCard key={item.id} listing={item} base={ctx.base} look={look} shape={ctx.shape} />
               ))}
             </div>
           </section>
@@ -496,7 +488,7 @@ export default async function PropertyDetailPage({
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
           <div className="min-w-0">
             <p className="truncate text-lg font-semibold leading-tight text-[var(--ms-ink)]">
-              {formatInr(listing.price)}
+              {price}
             </p>
             <p className="truncate text-xs text-[var(--muted-foreground)]">
               {listingVerb}
@@ -511,6 +503,8 @@ export default async function PropertyDetailPage({
           </a>
         </div>
       </div>
+      </div>
+      <SiteFooter ctx={ctx} look={look} />
     </div>
   );
 }

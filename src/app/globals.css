@@ -168,7 +168,7 @@ h3,
 .microsite h2,
 .microsite h3,
 .microsite .font-display {
-  font-family: Fraunces, Georgia, serif;
+  font-family: var(--font-fraunces), Fraunces, Georgia, serif;
   font-weight: 500;
   letter-spacing: normal;
 }
@@ -451,4 +451,100 @@ main:has(.route-loader-page) .route-loader-overlay {
 .portal-sidebar[data-collapsed="true"] .nav-brand { margin: 0.75rem 0.5rem 0.25rem; padding: 0.5rem 0; }
 @media (prefers-reduced-motion: reduce) {
   .portal-sidebar { transition: none; }
+}
+
+/* ───────────────────────── Dealer microsite themes ─────────────────────────
+ * Surface tokens per theme (brand colours come from the dealer: --ms-primary / --ms-accent, set
+ * with safe text variants in the microsite layout). Components use only these variables.
+ */
+.microsite {
+  --ms-bg: #ffffff;
+  --ms-surface: #ffffff;
+  --ms-ink: #17211c;
+  --ms-muted: #5b6168;
+  --ms-line: #e5e3de;
+  --ms-soft: #f4f2ee;
+  --ms-deep: #171614;
+  --ms-on-deep: #f6f3ee;
+}
+.microsite.ms-theme-luxury {
+  --ms-bg: #faf8f4;
+  --ms-ink: #1b1a17;
+  --ms-muted: #5e5a53;
+  --ms-line: #e6e0d6;
+  --ms-soft: #f1ece3;
+  --ms-deep: #1b1a17;
+}
+.microsite.ms-theme-marketplace {
+  --ms-bg: #f5f6f8;
+  --ms-ink: #0f1720;
+  --ms-muted: #535e6c;
+  --ms-line: #e1e5ea;
+  --ms-soft: #eef1f5;
+  --ms-deep: #0f1720;
+}
+.microsite.ms-theme-professional {
+  --ms-bg: #fbf8f3;
+  --ms-ink: #221d17;
+  --ms-muted: #5d554a;
+  --ms-line: #ebe3d6;
+  --ms-soft: #f3ece1;
+  --ms-deep: #2a241d;
+}
+
+/* Public site pages read at a 16px base (the portal keeps its compact 14px). */
+html:has(.ms-site) {
+  font-size: 16px;
+}
+
+/* Heading style option: "Modern" uses Geist for headings too. */
+.microsite.ms-font-sans h1,
+.microsite.ms-font-sans h2,
+.microsite.ms-font-sans h3,
+.microsite.ms-font-sans .font-display {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+/* Motion: quiet, never blocking. Content is visible by default; reveals only where supported. */
+@keyframes ms-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ms-settle {
+  from {
+    transform: scale(1.04);
+  }
+  to {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .microsite .ms-hero-in {
+    animation: ms-fade-up 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  .microsite .ms-hero-media .ms-img {
+    animation: ms-settle 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  @supports (animation-timeline: view()) {
+    .microsite .ms-reveal {
+      animation: ms-fade-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .microsite .ms-card .ms-img,
+  .microsite .ms-card,
+  .microsite .ms-card * {
+    transition: none !important;
+  }
 }

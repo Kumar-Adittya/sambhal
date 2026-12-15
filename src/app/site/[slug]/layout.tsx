@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { fraunces } from "@/components/microsite/fonts";
 import { MicrositeSiteFooter } from "@/components/microsite/site-footer";
 import { WhatsAppFab } from "@/components/microsite/whatsapp-fab";
 import { dealerPhone } from "@/components/microsite/dealer-contact";
+import { brandVars, readSiteConfig, resolvedFont, themeOf } from "@/components/microsite/site-model";
 import { getPublicDealer } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -25,25 +27,15 @@ export default async function MicrositeLayout({
   const dealer = await getPublicDealer(slug);
   if (!dealer) notFound();
 
-  const primary = dealer.primary_color || "#0F3D2E";
-  const accent = dealer.accent_color || "#C45C26";
+  const theme = themeOf(dealer.template_id).id;
+  const config = readSiteConfig(dealer.sections as Record<string, unknown> | null);
+  const font = resolvedFont(config, theme);
   const phone = dealerPhone(dealer);
 
   return (
     <div
-      className="microsite min-h-screen"
-      style={
-        {
-          "--ms-primary": primary,
-          "--ms-accent": accent,
-          "--ms-ink": "#17211c",
-          "--brand": primary,
-          "--primary": primary,
-          "--primary-foreground": "#ffffff",
-          "--ring": primary,
-          "--accent": accent,
-        } as React.CSSProperties
-      }
+      className={`microsite ${fraunces.variable} ms-theme-${theme} ms-font-${font} min-h-screen`}
+      style={{ ...brandVars(dealer.primary_color, dealer.accent_color), "--accent": dealer.accent_color || "#B8893E" } as React.CSSProperties}
     >
       {children}
       <MicrositeSiteFooter />
