@@ -173,6 +173,39 @@ h3,
   letter-spacing: normal;
 }
 
+/* Brochures read better in Geist (the serif was hard to read at small sizes), even on the microsite. */
+.microsite .brochure-doc h1,
+.microsite .brochure-doc h2,
+.microsite .brochure-doc h3 {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+/* Print / Save as PDF: A4 with margins, keep blocks whole, drop site chrome. */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  .microsite:has(.brochure-doc) > footer,
+  .microsite:has(.brochure-doc) a[aria-label="Chat on WhatsApp"] {
+    display: none !important;
+  }
+  .brochure-doc {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .brochure-doc section:not([data-flow]),
+  .brochure-doc figure,
+  .brochure-doc dl > div {
+    break-inside: avoid;
+  }
+  .brochure-doc h2 {
+    break-after: avoid;
+  }
+}
+
 .portal-shell {
   background: var(--background);
 }
