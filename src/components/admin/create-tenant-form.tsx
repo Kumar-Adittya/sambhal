@@ -14,10 +14,12 @@ export function CreateTenantForm() {
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // Capture before await — React nulls currentTarget after the event handler yields.
+    const formEl = e.currentTarget;
     setPending(true);
     setError(null);
     setResult(null);
-    const form = new FormData(e.currentTarget);
+    const form = new FormData(formEl);
     try {
       const res = await fetch("/api/admin/tenants", {
         method: "POST",
@@ -39,7 +41,7 @@ export function CreateTenantForm() {
         return;
       }
       setResult({ slug: data.slug, email: data.email });
-      e.currentTarget.reset();
+      formEl.reset();
       router.refresh();
     } finally {
       setPending(false);
