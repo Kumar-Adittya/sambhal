@@ -336,9 +336,18 @@ export async function processWhatsAppCampaignQueue(input: {
       break;
     }
 
-    await sql(`update campaign_messages set status = 'calling', updated_at = now() where id = $1`, [
-      message.id,
-    ]);
+    // Atomic claim: only one runner (dispatch loop or "Run now") may move this message
+    // from reserved to calling. A runner that loses the claim must not send.
+    const claimed = await sqlOne<{ id: string }>(
+      `update campaign_messages set status = 'calling', updated_at = now()
+       where id = $1 and status = 'reserved'
+       returning id`,
+      [message.id],
+    );
+    if (!claimed) {
+      skipped += 1;
+      continue;
+    }
 
     const result = await sendWhatsAppTemplate({
       accountId: input.accountId,

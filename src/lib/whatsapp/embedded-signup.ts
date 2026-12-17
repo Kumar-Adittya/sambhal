@@ -1,6 +1,7 @@
+import { waGraphVersion } from "@/lib/whatsapp/graph-version";
 import { randomBytes } from "node:crypto";
 import { ensureSeeded, sql, sqlOne } from "@/lib/db";
-import { saveWaCloudConfig } from "@/lib/whatsapp/cloud-api";
+import { findWaAssetOwnedElsewhere, saveWaCloudConfig } from "@/lib/whatsapp/cloud-api";
 import { getPlatformMetaRuntimeConfig } from "@/lib/whatsapp/platform-meta";
 
 /**
@@ -9,7 +10,7 @@ import { getPlatformMetaRuntimeConfig } from "@/lib/whatsapp/platform-meta";
  * Tokens are stored via existing saveWaCloudConfig encryption and never returned.
  */
 
-const GRAPH_VERSION = "v21.0";
+
 
 export async function embeddedSignupConfigured() {
   const cfg = await getPlatformMetaRuntimeConfig();
@@ -59,7 +60,7 @@ async function graphGetJson<T>(
   accessToken: string,
   search?: Record<string, string>,
 ): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
-  const version = process.env.WHATSAPP_GRAPH_VERSION?.trim() || GRAPH_VERSION;
+  const version = waGraphVersion();
   const url = new URL(`https://graph.facebook.com/${version}${path}`);
   if (search) {
     for (const [k, v] of Object.entries(search)) url.searchParams.set(k, v);
@@ -341,7 +342,7 @@ export async function exchangeEmbeddedSignupCode(input: {
     input.deps?.exchangeCode ||
     (async (args: { code: string; appId: string; appSecret: string }) => {
       const tokenUrl = new URL(
-        `https://graph.facebook.com/${process.env.WHATSAPP_GRAPH_VERSION?.trim() || GRAPH_VERSION}/oauth/access_token`,
+        `https://graph.facebook.com/${waGraphVersion()}/oauth/access_token`,
       );
       tokenUrl.searchParams.set("client_id", args.appId);
       tokenUrl.searchParams.set("client_secret", args.appSecret);
@@ -393,6 +394,15 @@ export async function exchangeEmbeddedSignupCode(input: {
   });
   if (!resolved.ok) {
     return { ok: false as const, error: resolved.error };
+  }
+
+  const ownedElsewhere = await findWaAssetOwnedElsewhere({
+    accountId: input.accountId,
+    phoneNumberId: resolved.phone_number_id,
+    wabaId: resolved.waba_id,
+  });
+  if (ownedElsewhere) {
+    return { ok: false as const, error: "wa_asset_owned_by_other_account" };
   }
 
   let tokenExpiresAt: string | null = debugged.expires_at;

@@ -1,3 +1,4 @@
+import { DEFAULT_WA_GRAPH_VERSION } from "@/lib/whatsapp/graph-version";
 /**
  * Sambhaal central Meta platform config (Super Admin).
  *
@@ -275,7 +276,7 @@ export async function getPlatformMetaRuntimeConfig(): Promise<PlatformMetaRuntim
     whatsapp_app_secret: waSecret.value,
     webhook_verify_token: verify.value,
     embedded_signup_config_id: es.value,
-    graph_api_version: graph.value || "v21.0",
+    graph_api_version: graph.value || DEFAULT_WA_GRAPH_VERSION,
     oauth_redirect_url: row?.oauth_redirect_url?.trim() || null,
     webhook_callback_path: row?.webhook_callback_path?.trim() || "/api/webhooks/whatsapp",
     required_permissions: asPermissionList(row?.required_permissions),

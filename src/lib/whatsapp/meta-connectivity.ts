@@ -1,3 +1,4 @@
+import { waGraphVersion } from "@/lib/whatsapp/graph-version";
 /**
  * Operator Meta connectivity probes — Graph calls only when server credentials exist.
  * Never fabricates success. Never returns secret values.
@@ -37,7 +38,7 @@ export type MetaProbeResult = {
 };
 
 function graphVersion() {
-  return process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0";
+  return waGraphVersion();
 }
 
 /**

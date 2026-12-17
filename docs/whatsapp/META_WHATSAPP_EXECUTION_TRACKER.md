@@ -10,7 +10,8 @@ Status: `done` · `in_progress` · `pending` · `blocked_manual` (needs Naman / 
 | # | Phase | Status | Notes |
 |---|---|---|---|
 | 1 | Repository audit | **done** | `META_WHATSAPP_AUDIT.md`, plan, this tracker. No code changed. |
-| 2 | Meta Developer App config | blocked_manual | Needs Naman in Meta Business Suite / developers.facebook.com. Dev-account email change is on a Meta security hold. |
+| 1b | Security fixes (Step 1) | **done (code)** | S1 webhook secret bound to owning tenant, S2 no new ciphertext with public key in prod (legacy rows still readable), S3 no default PIN, S4 one owner per phone/WABA (app guard + migration 042), S5 single refund per message, S6 atomic send claim, S7 tenant verify-token loop only without platform token, Graph default v25.0. Not merged/deployed. |
+| 2 | Meta Developer App config | blocked_manual | Steps in `META_APP_CONFIGURATION.md`. Dev-account email change is on a Meta security hold. |
 | 3 | Embedded Signup v4 / OAuth | pending | Waits on decision A/B and app config id |
 | 4 | Phone number config + health | pending | |
 | 5 | Webhooks | pending | S1 fix first |
@@ -27,7 +28,7 @@ Status: `done` · `in_progress` · `pending` · `blocked_manual` (needs Naman / 
 | Check | Result |
 |---|---|
 | `tsc --noEmit` | PASS |
-| `test:whatsapp` | 96/97 (gateway campaign queue test: `blocked: 1`, wallet) |
+| `test:whatsapp` | 96/97 at baseline (wallet fixture) → **105/105** after Step 1 |
 | `test:communications` (mock) | 47/47 |
 | Live webhook reachability | not checked (container can't reach sambhaalhub.com) |
 
@@ -74,4 +75,18 @@ Status: `done` · `in_progress` · `pending` · `blocked_manual` (needs Naman / 
 |---|---|
 | 2026-12-17 | Phase 1 audit only; no code changes until Naman reviews findings. |
 | 2026-12-17 | Backend/migration work approved by Naman's request as an exception to the UX-only rules. |
+| 2026-12-17 | Naman chose Option A: Sambhaal's own number first; dealer self-signup later. |
 | 2026-12-17 | No Vercel actions; production is Railway from `main`. No deploys or live sends without Naman's go-ahead. |
+
+## Step 1 verification (2026-12-17, local)
+
+| Check | Result |
+|---|---|
+| `tsc --noEmit` | PASS |
+| `test:whatsapp` | 105/105 (incl. new `security-step1.integration.test.ts`, 8 tests) |
+| `test:communications` | 47/47 |
+| `test:phase9b`, `test:portals`, `test:phase9e` | 15/15, 94/94, 18/18 |
+| `npm run build` (SKIP_DB_MIGRATE) | PASS |
+| Live Meta evidence | none yet |
+
+**Merge caution:** after this lands, production refuses to save new secrets if neither `PORTAL_CREDENTIALS_KEY` nor `N8N_WEBHOOK_SECRET` is set on Railway. Check Railway variables before merging.

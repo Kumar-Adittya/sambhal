@@ -202,6 +202,14 @@ describe("whatsapp gateway phases 5-9", () => {
       [accountA, campaign.id],
     );
 
+    // WhatsApp pricing is active (migrations 035/036): fund the wallet so the
+    // reservation succeeds and the test exercises the send path, not the balance gate.
+    await sql(
+      `insert into communication_wallets (account_id, balance_paise) values ($1, 100000)
+       on conflict (account_id) do update set balance_paise = greatest(communication_wallets.balance_paise, 100000)`,
+      [accountA],
+    );
+
     const resolved = await resolveCampaignWaTemplate({
       accountId: accountA,
       campaignId: campaign.id,

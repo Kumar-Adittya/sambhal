@@ -1,3 +1,4 @@
+import { waGraphVersion } from "@/lib/whatsapp/graph-version";
 /**
  * Meta Graph WhatsApp message template sync + component builders.
  */
@@ -299,7 +300,7 @@ async function syncWaTemplatesWithCreds(
   connectionId: string | null,
 ): Promise<{ ok: boolean; synced: number; error?: string }> {
 
-  const version = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0";
+  const version = waGraphVersion();
   let synced = 0;
   let url: string | null =
     `https://graph.facebook.com/${version}/${wabaId}/message_templates?limit=100`;

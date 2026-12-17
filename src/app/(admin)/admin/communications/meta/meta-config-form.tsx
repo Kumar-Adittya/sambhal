@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { DEFAULT_WA_GRAPH_VERSION } from "@/lib/whatsapp/graph-version";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -106,7 +107,7 @@ export function MetaConfigForm({ initial }: { initial: PublicConfig }) {
           <Input
             id="graph_api_version"
             name="graph_api_version"
-            defaultValue={initial.graph_api_version || "v21.0"}
+            defaultValue={initial.graph_api_version || DEFAULT_WA_GRAPH_VERSION}
             autoComplete="off"
           />
         </div>

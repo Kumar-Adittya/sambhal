@@ -87,7 +87,8 @@ export async function applyProviderEvent(input: {
       await releaseWallet({
         accountId: message.account_id,
         amountPaise: cost,
-        idempotencyKey: `release:${message.id}:${input.externalEventId}`,
+        // One refund per message, however many failed/bounced events arrive.
+        idempotencyKey: `release:${message.id}:provider_failure`,
         campaignId: message.campaign_id,
         reason: `provider_${mapped}`,
       });

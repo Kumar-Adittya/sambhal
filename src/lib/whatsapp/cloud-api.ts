@@ -1,3 +1,4 @@
+import { waGraphVersion } from "@/lib/whatsapp/graph-version";
 import { ensureSeeded, sql, sqlOne, withTransaction } from "@/lib/db";
 import {
   decryptPortalCredentials,
@@ -217,7 +218,7 @@ export async function getWaCredentialPublicStatus(accountId: string) {
 export async function hasWhatsAppWebhookAppSecretConfigured(): Promise<boolean> {
   const { getPlatformMetaRuntimeConfig } = await import("@/lib/whatsapp/platform-meta");
   const platform = await getPlatformMetaRuntimeConfig();
-  if (platform.whatsapp_app_secret) return true;
+  if (platform.whatsapp_app_secret || platform.meta_app_secret) return true;
   await ensureSeeded();
   const row = await sqlOne<{ ok: boolean }>(
     `select true as ok from wa_credentials where app_secret_encrypted is not null limit 1`,
@@ -226,9 +227,16 @@ export async function hasWhatsAppWebhookAppSecretConfigured(): Promise<boolean> 
 }
 
 /**
- * Multi-tenant Meta signature check: prefer the tenant matching phone_number_id / WABA,
- * then platform WHATSAPP_APP_SECRET, then other tenant secrets.
- * Dealers configure App Secret in UI — no redeploy required per tenant.
+ * Meta webhook signature check.
+ *
+ * Accepted secrets:
+ * 1. The platform Meta app secret (WHATSAPP_APP_SECRET / META_APP_SECRET, env or Super Admin).
+ * 2. A tenant's own app secret (manual / own-app tenants) — ONLY when every change in the
+ *    payload routes to that same tenant by phone_number_id (or WABA). A tenant secret can
+ *    never authenticate events for another tenant's phone/WABA or for unmapped assets.
+ *
+ * There is deliberately no "try every tenant secret" fallback: that would let any tenant
+ * who stored an app secret forge events into another tenant's inbox.
  */
 export async function verifyWhatsAppWebhookSignatureMultiTenant(
   rawBody: string,
@@ -245,57 +253,64 @@ export async function verifyWhatsAppWebhookSignatureMultiTenant(
     return verifyMetaWebhookSignature(rawBody, signatureHeader, s);
   };
 
-  let phoneNumberId: string | undefined;
-  let wabaId: string | undefined;
-  try {
-    const parsed = JSON.parse(rawBody) as {
-      entry?: { id?: string; changes?: { value?: { metadata?: { phone_number_id?: string } } }[] }[];
-    };
-    phoneNumberId = parsed.entry?.[0]?.changes?.[0]?.value?.metadata?.phone_number_id;
-    wabaId = parsed.entry?.[0]?.id;
-  } catch {
-    /* still try platform / scan */
-  }
-
-  if (phoneNumberId) {
-    const byPhone = await sqlOne<{ account_id: string }>(
-      `select account_id from account_wa where phone_number_id=$1
-       union
-       select account_id from wa_credentials where phone_number_id=$1
-       limit 1`,
-      [phoneNumberId],
-    );
-    if (byPhone) {
-      const creds = await getWaCredentialsServerOnly(byPhone.account_id);
-      if (trySecret(creds?.app_secret)) return true;
-    }
-  }
-  if (wabaId) {
-    const byWaba = await sqlOne<{ account_id: string }>(
-      `select account_id from account_wa where waba_id=$1
-       union
-       select account_id from wa_credentials where waba_id=$1
-       limit 1`,
-      [wabaId],
-    );
-    if (byWaba) {
-      const creds = await getWaCredentialsServerOnly(byWaba.account_id);
-      if (trySecret(creds?.app_secret)) return true;
-    }
-  }
-
   const { getPlatformMetaRuntimeConfig } = await import("@/lib/whatsapp/platform-meta");
   const platform = await getPlatformMetaRuntimeConfig();
   if (trySecret(platform.whatsapp_app_secret)) return true;
+  if (trySecret(platform.meta_app_secret)) return true;
 
-  const tenants = await sql<{ account_id: string }>(
-    `select account_id from wa_credentials where app_secret_encrypted is not null`,
-  );
-  for (const row of tenants) {
-    const creds = await getWaCredentialsServerOnly(row.account_id);
-    if (trySecret(creds?.app_secret)) return true;
+  const owner = await resolveSingleWebhookPayloadOwner(rawBody);
+  if (!owner) return false;
+  const creds = await getWaCredentialsServerOnly(owner);
+  return trySecret(creds?.app_secret);
+}
+
+/**
+ * Returns the one account that owns every change in a webhook payload, or null when the
+ * payload is unparseable, references unmapped assets, or spans more than one account.
+ */
+export async function resolveSingleWebhookPayloadOwner(rawBody: string): Promise<string | null> {
+  let parsed: {
+    entry?: { id?: string; changes?: { value?: { metadata?: { phone_number_id?: string } } }[] }[];
+  };
+  try {
+    parsed = JSON.parse(rawBody);
+  } catch {
+    return null;
   }
-  return false;
+  const entries = parsed.entry || [];
+  if (!entries.length) return null;
+  const owners = new Set<string>();
+  for (const entry of entries) {
+    const changes = entry.changes?.length ? entry.changes : [{}];
+    for (const change of changes) {
+      const phoneNumberId = change.value?.metadata?.phone_number_id?.trim();
+      const wabaId = entry.id?.trim();
+      let accountId: string | null = null;
+      if (phoneNumberId) {
+        const rows = await sql<{ account_id: string }>(
+          `select account_id from account_wa where phone_number_id=$1
+           union
+           select account_id from wa_credentials where phone_number_id=$1`,
+          [phoneNumberId],
+        );
+        if (rows.length !== 1) return null;
+        accountId = rows[0]!.account_id;
+      } else if (wabaId) {
+        const rows = await sql<{ account_id: string }>(
+          `select account_id from account_wa where waba_id=$1
+           union
+           select account_id from wa_credentials where waba_id=$1`,
+          [wabaId],
+        );
+        if (rows.length !== 1) return null;
+        accountId = rows[0]!.account_id;
+      }
+      if (!accountId) return null;
+      owners.add(accountId);
+      if (owners.size > 1) return null;
+    }
+  }
+  return owners.size === 1 ? [...owners][0]! : null;
 }
 
 function decryptField(blob: string | null | undefined): string | null {
@@ -357,6 +372,55 @@ export function __setWaSaveTxTestHook(
   waSaveTxTestHook = hook;
 }
 
+export class WaAssetOwnedElsewhereError extends Error {
+  constructor(public readonly field: "phone_number_id" | "waba_id") {
+    super(`wa_asset_owned_by_other_account:${field}`);
+    this.name = "WaAssetOwnedElsewhereError";
+  }
+}
+
+/**
+ * One WhatsApp phone number / WABA may belong to only one Sambhaal workspace.
+ * Checked before every save so a second tenant cannot claim (and receive webhooks for)
+ * an asset that is already connected elsewhere.
+ */
+export async function findWaAssetOwnedElsewhere(input: {
+  accountId: string;
+  phoneNumberId?: string | null;
+  wabaId?: string | null;
+}): Promise<"phone_number_id" | "waba_id" | null> {
+  // Demo seed placeholders ("demo-phone", "demo-waba") are shared across demo tenants.
+  const real = (v?: string | null) => {
+    const t = v?.trim();
+    return t && !t.startsWith("demo") ? t : undefined;
+  };
+  const phone = real(input.phoneNumberId);
+  const waba = real(input.wabaId);
+  if (phone) {
+    const row = await sqlOne<{ account_id: string }>(
+      `select account_id from (
+         select account_id from account_wa where phone_number_id=$1
+         union select account_id from wa_credentials where phone_number_id=$1
+         union select account_id from wa_phone_numbers where phone_number_id=$1
+       ) owners where account_id <> $2 limit 1`,
+      [phone, input.accountId],
+    );
+    if (row) return "phone_number_id";
+  }
+  if (waba) {
+    const row = await sqlOne<{ account_id: string }>(
+      `select account_id from (
+         select account_id from account_wa where waba_id=$1
+         union select account_id from wa_credentials where waba_id=$1
+         union select account_id from wa_connections where waba_id=$1
+       ) owners where account_id <> $2 limit 1`,
+      [waba, input.accountId],
+    );
+    if (row) return "waba_id";
+  }
+  return null;
+}
+
 export async function saveWaCloudConfig(input: {
   accountId: string;
   accessToken?: string;
@@ -369,6 +433,13 @@ export async function saveWaCloudConfig(input: {
   mode?: "demo" | "live";
 }) {
   await ensureSeeded();
+
+  const ownedElsewhere = await findWaAssetOwnedElsewhere({
+    accountId: input.accountId,
+    phoneNumberId: input.phoneNumberId,
+    wabaId: input.wabaId,
+  });
+  if (ownedElsewhere) throw new WaAssetOwnedElsewhereError(ownedElsewhere);
 
   const { dualWriteDefaultConnection, reconcileDefaultConnectionFromLegacy } =
     await import("@/lib/whatsapp/multi-connection");
@@ -576,7 +647,7 @@ export async function testWaConnection(accountId: string): Promise<{
     };
   }
 
-  const version = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0";
+  const version = waGraphVersion();
   try {
     const url = `https://graph.facebook.com/${version}/${creds.phone_number_id}?fields=display_phone_number,verified_name`;
     const res = await fetch(url, {
@@ -825,7 +896,7 @@ export async function sendWhatsAppText(input: {
     };
   }
 
-  const version = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0";
+  const version = waGraphVersion();
   try {
     const res = await fetch(
       `https://graph.facebook.com/${version}/${ctx.phoneNumberId}/messages`,
@@ -898,7 +969,7 @@ export async function subscribeWabaWebhookApps(accountId: string): Promise<{
   if (!creds?.access_token || !creds.waba_id) {
     return { ok: false, message: "missing_waba_or_token" };
   }
-  const version = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0";
+  const version = waGraphVersion();
   try {
     const postRes = await fetch(
       `https://graph.facebook.com/${version}/${creds.waba_id}/subscribed_apps`,
@@ -973,8 +1044,13 @@ export async function registerWhatsAppCloudNumber(accountId: string): Promise<{
   if (!creds?.access_token || !creds.phone_number_id) {
     return { ok: false, message: "missing_live_credentials" };
   }
-  const version = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0";
-  const pin = (process.env.WHATSAPP_CLOUD_REGISTER_PIN || "123456").replace(/\D/g, "").slice(0, 6) || "123456";
+  const version = waGraphVersion();
+  // The register PIN becomes the number's two-step verification PIN. Never use a
+  // guessable default: require an explicit 6-digit value from the environment.
+  const pin = (process.env.WHATSAPP_CLOUD_REGISTER_PIN || "").trim();
+  if (!/^\d{6}$/.test(pin)) {
+    return { ok: false, message: "register_pin_not_configured" };
+  }
   try {
     const res = await fetch(
       `https://graph.facebook.com/${version}/${creds.phone_number_id}/register`,
@@ -1163,7 +1239,7 @@ export async function sendWhatsAppTemplate(input: {
     };
   }
 
-  const version = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0";
+  const version = waGraphVersion();
   const templatePayload: Record<string, unknown> = {
     name,
     language: { code: language },
@@ -1333,7 +1409,7 @@ export async function sendWhatsAppMedia(input: {
     };
   }
 
-  const version = process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v21.0";
+  const version = waGraphVersion();
   const parsed = parseDataUrl(input.attachmentUrl);
   if (!parsed) {
     return {

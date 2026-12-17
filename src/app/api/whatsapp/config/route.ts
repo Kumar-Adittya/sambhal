@@ -9,7 +9,9 @@ import {
   sendLiveCertificationTemplate,
   subscribeWabaWebhookApps,
   testWaConnection,
+  WaAssetOwnedElsewhereError,
 } from "@/lib/whatsapp/cloud-api";
+import { CredentialsKeyNotConfiguredError } from "@/lib/integrations/portals/crypto";
 
 export async function GET() {
   await ensureSeeded();
@@ -178,23 +180,41 @@ export async function POST(request: Request) {
     tokenExpiresAt = new Date(Date.now() + 23 * 60 * 60 * 1000).toISOString();
   }
 
-  const status = await saveWaCloudConfig({
-    accountId: account.id,
-    accessToken,
-    webhookVerifyToken:
-      body.webhook_verify_token != null && String(body.webhook_verify_token).trim()
-        ? String(body.webhook_verify_token).trim()
-        : undefined,
-    appSecret:
-      body.app_secret != null && String(body.app_secret).trim()
-        ? String(body.app_secret).trim()
-        : undefined,
-    phoneNumberId: body.phone_number_id != null ? String(body.phone_number_id) : undefined,
-    wabaId: body.waba_id != null ? String(body.waba_id) : undefined,
-    displayNumber: body.display_number != null ? String(body.display_number) : undefined,
-    tokenExpiresAt,
-    mode: body.mode === "live" ? "live" : body.mode === "demo" ? "demo" : undefined,
-  });
+  let status: Awaited<ReturnType<typeof saveWaCloudConfig>>;
+  try {
+    status = await saveWaCloudConfig({
+      accountId: account.id,
+      accessToken,
+      webhookVerifyToken:
+        body.webhook_verify_token != null && String(body.webhook_verify_token).trim()
+          ? String(body.webhook_verify_token).trim()
+          : undefined,
+      appSecret:
+        body.app_secret != null && String(body.app_secret).trim()
+          ? String(body.app_secret).trim()
+          : undefined,
+      phoneNumberId: body.phone_number_id != null ? String(body.phone_number_id) : undefined,
+      wabaId: body.waba_id != null ? String(body.waba_id) : undefined,
+      displayNumber: body.display_number != null ? String(body.display_number) : undefined,
+      tokenExpiresAt,
+      mode: body.mode === "live" ? "live" : body.mode === "demo" ? "demo" : undefined,
+    });
+  } catch (error) {
+    if (error instanceof WaAssetOwnedElsewhereError) {
+      return NextResponse.json(
+        {
+          error: "wa_asset_owned_by_other_account",
+          field: error.field,
+          detail: "This WhatsApp number or business account is already connected to another workspace.",
+        },
+        { status: 409 },
+      );
+    }
+    if (error instanceof CredentialsKeyNotConfiguredError) {
+      return NextResponse.json({ error: "credentials_key_not_configured" }, { status: 503 });
+    }
+    throw error;
+  }
 
   // Auto connection test after save when live credentials present
   let testResult: Awaited<ReturnType<typeof testWaConnection>> | null = null;

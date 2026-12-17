@@ -69,7 +69,12 @@ export async function GET(request: Request) {
     });
   }
 
-  // Compat: per-tenant tokens that match Meta subscription (same token for all dealers)
+  // Compat: per-tenant verify tokens (own-app tenants). Only used when no platform
+  // verify token is configured, so unauthenticated GETs cannot force a decrypt of
+  // every tenant's token once the shared platform app is set up.
+  if (envToken) {
+    return NextResponse.json({ error: "verification_failed" }, { status: 403 });
+  }
   const accounts = await sql<{ account_id: string }>(
     `select account_id from wa_credentials where webhook_verify_token_encrypted is not null`,
   );
