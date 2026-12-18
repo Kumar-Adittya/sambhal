@@ -9,7 +9,7 @@ Do the steps in order. Stop and tell Claude at any screen that differs from what
 
 ## 0. Before you start (5 min)
 
-1. Sign in at https://business.facebook.com with the account that is **Admin** of the Sambhaal business portfolio. Settings → Business info → note the **Business portfolio ID**.
+1. Use the Sambhaal business portfolio **ID 2598610337287049** (confirmed by Naman 2026-12-18): https://business.facebook.com/latest/home?business_id=2598610337287049 . Sign in with the Facebook account that is **Admin** of this portfolio. The Facebook Page / Instagram (Sambhaalhub / sambhaalai) are tied to an older email/account; that doesn't matter for WhatsApp, as long as the app, the WABA and the System User all sit under portfolio 2598610337287049. Wherever a step below says "Sambhaal business portfolio", pick this one (check the ID in Settings → Business info if two portfolios have similar names).
 2. Open https://developers.facebook.com. If it shows the email-change **security hold**, finish or wait it out first; app settings cannot be saved while it is active.
 3. Have ready: a phone that can receive SMS/voice for the WhatsApp number you will use. The number **must not** be active on the WhatsApp or WhatsApp Business phone app (delete that account first, or use a fresh number).
 
