@@ -221,8 +221,11 @@ export function StudioSite() {
             <a href="#pricing">Pricing</a>
           </div>
           <a className="logo" href="#top" aria-label="Sambhaal Studio, top of page">
-            <small>Sambhaal</small>
-            <b>Studio</b>
+            <Emblem className="lm" />
+            <span className="lw">
+              <small>Sambhaal</small>
+              <b>Studio</b>
+            </span>
           </a>
           <div className="right">
             <BookLink placement="nav" className="btn light">
