@@ -15,6 +15,15 @@ import { DEMO_BOOKING_URL, DEMO_REQUEST_ENDPOINT } from "./site-config";
 const OPEN_EVENT = "sambhal:open-demo-request";
 export const DEMO_FORM_ENABLED = DEMO_REQUEST_ENDPOINT !== "";
 
+/** Opens the shared form from custom triggers (e.g. links styled by another page). */
+export function openDemoRequest(placement = "page") {
+  if (!DEMO_FORM_ENABLED) {
+    window.location.href = DEMO_BOOKING_URL;
+    return;
+  }
+  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: { placement } }));
+}
+
 type TriggerProps = {
   className?: string;
   children: React.ReactNode;
